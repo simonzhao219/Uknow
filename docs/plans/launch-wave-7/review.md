@@ -5,7 +5,7 @@
 範圍：`git log --first-parent 653e31e..4c1ce5f`（第 7 波晉升 #537，11/26 00:00 UTC 合進 main；`production` 核准後
 deploy-supabase run 45725637972 於 11/27 01:23 UTC 完成）。程式 PR 6 支：#531（S1）、#532＋#534（S2）、#533（S6）、#535（S3）、#536（S4）。
 61 檔，+4,444／−1,017 行；migration 2 支（`20261124000001`、`20261125000001`）。行號一律引用 main `4c1ce5f` 的樹。
-事實來源：`origin/claude/uknow-wave-7-lead` 的 `docs/plans/launch-wave-7/plan.md`（§0 W7-1～22、§8；#530 合併後即 develop 同一檔）。
+事實來源：develop 上的 `docs/plans/launch-wave-7/plan.md`（#530 合入 a19343b；§0 W7-1～22、§8）。
 
 審法：#531、#532、#534、#536 合併前都有獨立 Opus 審查（P0 0；P1 共 2 條，已在各 PR 修掉，見 plan §8），本輪只找那幾輪沒看到的**跨 PR 交互**。
 金流段（#534 讓對帳查單第一次真的會標 completed／failed，與 #536 單筆 heal、開通失敗告警自動標處理、#532 `QUERY03001` 改判的交互）
@@ -14,7 +14,7 @@ PR 未驗項各派一個子 agent，結論由本 session 讀碼或讀 Actions �
 
 **總結：P0 0、P1 1、P2 5。** 點名的跨 PR 交互都核實沒有金錢或資料錯誤（§1.1）。P1-1 是本輪最大的事：
 **Supabase 原生 GitHub 整合在 main push 時就部署了 Edge**，`production` 核准、W5-62／W6-38 的人工 4a 都只擋得住 workflow 自己那次（第二次）部署。
-本波無害（整合同一流程先套 migration、4a 也做了），但「核准前不會動到線上」這個假設在 CLAUDE.md、〈慣例〉、規則 14、README 都寫著，實際不成立。
+主 session 11/29 代查日誌已坐實（§3.2）。本波無害（整合同一流程先套 migration、4a 也做了），但「核准前不會動到線上」這個假設在 CLAUDE.md、〈慣例〉、規則 14、README 都寫著，實際不成立。
 需業主裁修法（§5-1），不開 hotfix。
 
 ## 1. 發現
@@ -55,9 +55,9 @@ P0 無。
   3. 整合部署不寫 `DEPLOY_SHA`，00:00～01:23 之間 `/health` 回報舊 sha、線上卻是新碼，sha 比對在這段失準。
   4. 錯的敘述：CLAUDE.md「核准前不會動到線上」、`deploy-supabase.yml:4-5`（「Database migrations 不在這裡」暗示 Edge 只在這裡）、
      規則 14 前提「兩者各走各的」（`.claude/rules/github-actions.md`）、`supabase/README.md:385-391`「Migration 由 Supabase 整合先套、Edge 後換」、〈慣例〉4a 段。
-  5. 同機制可能也作用在 develop（persistent branch）：若是，develop 在 CI 綠之前就換 Edge，`workflow_run` 等 CI 綠的設計（`deploy-supabase.yml:7-10`）同樣落空——**待主 session 查 develop 版本時間坐實**（§3.2 Q3）。
+  5. develop 也一樣（已坐實，§3.2 Q3）：b7e5e85 push 後、deploy-supabase develop run 完成前出現 v901／v902；#537 開啟後 Supabase Preview 又把 develop 換成 v904。develop 在 CI 綠之前、甚至在開晉升 PR 時就換 Edge，`workflow_run` 等 CI 綠的設計（`deploy-supabase.yml:7-10`）同樣落空。
 - 為什麼不是 P0：沒有錢或資料損失；migration 與 Edge 在整合內順序正確；本波 4a 在合併後 08:40（台北）就核過。
-- 待坐實：正式站 Edge `api` 版本歷史、11/26 00:00–00:15 的 `function_edge_logs` 版本、Dashboard 整合開關（已請主 session 代查，§3.2）。
+- 坐實（§3.2 Q2）：正式站 `function_edge_logs` 的版本 v245 最後見於 11/25 23:07；**v246 首見 11/26 00:07:06**（main 合併 00:00:36 之後、核准之前），跑到 11/27 01:22:48；v248 首見 01:23:17（核准後 workflow 部署）。Dashboard 整合開關待業主看（Q7）。
 - 建議修法：見 §5-1（業主裁）。不論選哪條，同一支 PR 要改掉上列錯的敘述、friction-log 記一筆；`/health` 建議另回報 Edge 自身版本或部署時間，不只 `DEPLOY_SHA`。
 
 ### 1.3 P2
@@ -79,7 +79,7 @@ P0 無。
 | 查詢路徑與 heal 同時處理同一張單、重複開通 | **推翻**：兩者撈單謂詞互斥；heal 另有 `for update skip locked` 與重驗謂詞 |
 | #531「維持不變」在預設推薦人狀態未知時說錯 | **推翻**：`freshDefaultReferrerAvailable` 恆為布林，讀取失敗整支 500（§1.1） |
 | `QUERY03001` 改判會把曾有回應的單靜默 expired | **推翻**：`payuni_response` 有值走 error＋改判前路徑（§1.1） |
-| P1-1 列 P0 | **未升**：無損失、整合內 migration 先於 Edge；但修法前每次晉升都同樣繞過核准，要在第 8 波晉升前定案 |
+| P1-1 列 P0 | **未升**：無損失、整合內 migration 先於 Edge（正式站 `schema_migrations` 沒有套用時間欄，順序以官方文件的步驟序為據）；但修法前每次晉升都同樣繞過核准，要在第 8 波晉升前定案 |
 | Deployment Queue Audit 11/26、11/27 兩次紅 | **不列**：正式站部署等核准約 25 小時，超過 6 小時開 issue 正是它的設計（規則 11 另一半防線） |
 | deploy-smoke sandbox 403 降 P2（W7-14 P2-3 反向判斷）會把正式端點紅降級 | **不列**：清單外網址一律算正式端點，step 中途壞掉落 P1（fail-safe）；尚無真實觸發（§2） |
 
@@ -92,7 +92,7 @@ P0 無。
 | #531 | 紅燈期望值寫錯（P2-b）；總 raw 上限 1984（W7-15） | 主 session 接受、業主裁 | 已驗（偏離已接受） |
 | #531 | api-tests 時序不穩 | 重跑轉綠 | **未列候選** → P2-5 |
 | #532／#534 | 真實 PayUni 查詢回應形狀 | develop 11/25 06:07 UTC 轉 success；正式站 4 輪全 success（首樣本 11/26 00:07） | 已驗 |
-| #532 | `QUERY03001` 確認查無 → 靜默 expired | pending `20261125150452JU8SL8` 約 11/29 07:04 UTC 達門檻 | **未驗：待真實觸發**（§3.2 Q6，主 session 代查中） |
+| #532 | `QUERY03001` 確認查無 → 靜默 expired | pending `20261125150452JU8SL8` 11/29 07:04 UTC 達門檻 | **未驗：待真實觸發**（§3.2 Q6，主 session 07:15 UTC 後補查） |
 | #532 | 單號格式只在新單被改壞時，正控仍成功（殘餘風險，靠 `sample_stale` 可見） | 已知限制 | 已記錄（另見 P2-3） |
 | #532 | sandbox 403 降 P2、反向判斷 | 11/24～11/28 deploy-smoke 18 次 success、0 次 failure | 未驗：待真實觸發 |
 | #534 | 同號多列、缺 TradeAmt、`PaymentDay` | 只有單元測試，無真實樣本 | 未驗：待真實觸發 |
@@ -117,19 +117,17 @@ R6 那種「每張棄單一則 LINE error」本波起應該消失，第一個樣
 - 正控首樣本 `2026112116002573IYU0`、之後 `20261126223743XB0HCA`，都是正式站真付款單——**正式站查詢路徑第一次有正向樣本**（R6 §3.3 Q1＝0 的缺口補上）。
 - 正控首兩輪的時間正是 P1-1 的現場證據，不是正控本身的問題。
 
-### 3.2 已請主 session 代跑的唯讀查詢（11/29 送出）
+### 3.2 主 session 代跑的唯讀查詢（11/29 06:10 UTC）
 
-| # | 查詢 | 目的 |
-|---|---|---|
-| Q1 | 正式站 Edge `api` 版本歷史（version、created_at） | P1-1：預期 11/26 00:0x 一版、11/27 01:23 一版（v248） |
-| Q2 | `function_edge_logs` 11/26 00:00–00:15、11/27 01:20–01:30 UTC 的版本／deployment_id | P1-1：00:07 那次對帳是不是新版 |
-| Q3 | develop Edge 版本時間 vs. develop push 與 deploy-supabase develop run | P1-1 第 5 點：develop 是否在 CI 綠前就換 Edge |
-| Q4 | 正式站 `schema_migrations` 兩支新版本的套用時間 | 整合「先 migrate 再 deploy」的順序 |
-| Q5 | `payuni_query_controls` 全部列＋11/26 00:07 帳本 summary 的 `positiveControl` | P1-1 交叉佐證 |
-| Q6 | `JU8SL8` 現況、門檻後那輪 summary 的 `notFound`／`queryFailures`、11/27 後告警數 | `QUERY03001` 改判第一個真實樣本 |
-| Q7 | Dashboard 整合「Deploy to production」與 branch 自動部署開關 | §5-1 修法前提 |
-
-結果回來後由主 session 記進 plan §8；若 Q1／Q2 推翻 P1-1（例如 11/26 00:0x 沒有新版本），P1-1 改列「疑點未解」、修法暫緩。
+| # | 查詢 | 結果 | 判讀 |
+|---|---|---|---|
+| Q1 | 正式站 Edge `api` 版本 | 目前 v248，updated_at 11/27 01:23:14 UTC；MCP 只回最新版 | 改以日誌坐實（Q2） |
+| Q2 | 正式站 `function_edge_logs` 的版本 | v245 最後 11/25 23:07:03；**v246 首見 11/26 00:07:06**、跑到 11/27 01:22:48；v248 首見 11/27 01:23:17；v247 未見流量 | **P1-1 坐實**：新 Edge 在核准前約 25 小時已上線 |
+| Q3 | develop Edge 版本 | v900 至 11/25 23:16:24；v901／902 未見流量（b7e5e85 push 約 23:18 到 workflow 部署之間）；v903 首見 23:28:51＝deploy-supabase run 45721641782 完成；v904 首見 11/26 00:07:03（#537 開啟後 Supabase Preview 部署）；目前 v907 | develop 也在 workflow 之外被換版，含晉升 PR 開啟／更新時（P1-1 第 5 點） |
+| Q4 | 正式站 `schema_migrations` 套用時間 | 兩支都在；該表沒有時間欄 | 套用時刻無從得知 |
+| Q5 | `payuni_query_controls` 與帳本 | 4 列：11/26～11/29 每日 00:07 皆 success、reason null；11/25 23:07 那輪 summary 無 `positiveControl`，11/26 00:07 那輪 `ran:true, outcome:success, fresh:true` | 與 Q2 一致：00:07 那輪已是新 Edge |
+| Q6 | 棄單 `JU8SL8`、11/27 後告警 | 06:10 UTC 仍 pending（07:04 才滿 4 天）；system_alerts 自 11/27 00:00 起 0 筆 | **未驗：待真實觸發**，主 session 07:15 UTC 後補查、記 plan §8 |
+| Q7 | Dashboard 整合開關 | 待業主看 | §5-1 修法前提 |
 
 ## 4. 流程
 
@@ -153,10 +151,10 @@ R6 那種「每張棄單一則 LINE error」本波起應該消失，第一個樣
 
 | # | 事 | 給誰 | 建議 |
 |---|---|---|---|
-| 1 | P1-1 修法：讓「main push 即部署 Edge」與核准閘門一致 | 業主裁決 | **建議 A：拿掉 `supabase/config.toml` 的 `[functions.api]`**，整合只套 migration、Edge 只由核准後的 workflow 部署（官方：config 未宣告函式時 deploy 步驟不部署、只出 warning；workflow 本來就帶 `--no-verify-jwt`，journey 拋棄式分支也是 CLI 部署）。前提：Q1～Q3、Q7 坐實；先在 develop 驗一輪（整合 log 出現「no functions declared」warning、Edge 版本只在 workflow 後才變）。其他選項：B 關掉 Dashboard「Deploy to production」（migration 也改由 workflow `db push`，要重寫規則 14 與 4a）；C 接受現況——「main push＝正式站 Edge 上線」，把人工閘移到晉升 PR 合併前、改寫 CLAUDE.md／〈慣例〉／規則 14／README |
-| 2 | `JU8SL8` 是否如預期靜默 expired、無新告警 | 主 session | 代查中（§3.2 Q6），結果記 plan §8 |
+| 1 | P1-1 修法：讓「main push 即部署 Edge」與核准閘門一致 | 業主裁決 | **建議 A：拿掉 `supabase/config.toml` 的 `[functions.api]`**，整合只套 migration、Edge 只由核准後的 workflow 部署（官方：config 未宣告函式時 deploy 步驟不部署、只出 warning；workflow 本來就帶 `--no-verify-jwt`，journey 拋棄式分支也是 CLI 部署）。前提：Q7（整合開關）確認；先在 develop 驗一輪（整合 log 出現「no functions declared」warning、Edge 版本只在 workflow 後才變）。其他選項：B 關掉 Dashboard「Deploy to production」（migration 也改由 workflow `db push`，要重寫規則 14 與 4a）；C 接受現況——「main push＝正式站 Edge 上線」，把人工閘移到晉升 PR 合併前、改寫 CLAUDE.md／〈慣例〉／規則 14／README |
+| 2 | `JU8SL8` 是否如預期靜默 expired、無新告警 | 主 session | 07:15 UTC 後補查（§3.2 Q6），結果記 plan §8 |
 | 3 | #539 排程 journey f70 紅 | 主 session | 派一個 Sonnet `/fix-bug` 或 triage session 讀 artifacts；是 sandbox 雜訊就照 SOP 註記關閉 |
-| 4 | `docs/plans/launch-wave-7/plan.md` 仍指向 `docs/plans/launch-wave-6/`（:6、:8、:14、:15 等） | 主 session | 本 PR 已刪該目錄；請在 #530 或下一支紀錄 PR 改成 `git show b7e5e85:docs/plans/launch-wave-6/<檔>`（本 PR 不碰該檔，避免與 #530 衝突） |
+| 4 | `docs/plans/launch-wave-7/plan.md` §0 上游仍指向 `docs/plans/launch-wave-6/`（:13、:14） | 主 session | 本 PR 已刪該目錄；請在下一支紀錄 PR 改成 `git show b7e5e85:docs/plans/launch-wave-6/<檔>`（plan 由主 session 維護，本 PR 不碰） |
 | 5 | 承接：320px 推薦樹三分頁、摺疊機實測、第一筆真付款發票、PostHog、`tel-national` 真機 | 業主 | 沿用 plan §6-3、§6-5 |
 
 ## 6. 升級進長期文件（launch-wave-7/ 退場依據，由第 8 波 R8 執行）
@@ -184,7 +182,7 @@ R6 那種「每張棄單一則 LINE error」本波起應該消失，第一個樣
 | 其餘（§1 時程、§2 工作分解、§7 名冊、§8 進度、dispatch-prompts.md） | 隨目錄刪除 | 一次性施工紀錄 |
 
 `scripts/`、`.github/`、`src/`、`supabase/`、`.claude/` 都沒有引用 `launch-wave-6/` 路徑，CI 不受影響；
-唯一引用在 `launch-wave-7/plan.md`（§5-4 交主 session）。
+唯一引用在 `launch-wave-7/plan.md` §0（§5-4 交主 session）。
 
 ### 6.2 第 7 波（R8 執行）
 
