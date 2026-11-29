@@ -10,8 +10,8 @@
 
 **上游**
 
-- `docs/plans/launch-wave-6/plan.md`：§0 裁決 W6-1～38（仍有效）、§4 晉升清單（4a 人工核對保留＝W6-38）、§5 第 7 波候選（含〈承接第 5 波〉）、§8 進度。
-- `docs/plans/launch-wave-6/review.md`（R6，P0 0／P1 1／P2 12）：§1.2 P1-1、§1.3 P2 表、§3 `QUERY03001` 判讀與工項、§5 待辦、§6.2 升級表（`launch-wave-6/` 退場依據，由本波 R7 執行）。
+- `git show b7e5e85:docs/plans/launch-wave-6/plan.md`（R7 #540 已退場）：§0 裁決 W6-1～38（仍有效）、§4 晉升清單（4a 人工核對保留＝W6-38）、§5 第 7 波候選（含〈承接第 5 波〉）、§8 進度。
+- `git show b7e5e85:docs/plans/launch-wave-6/review.md`（R6，P0 0／P1 1／P2 12）：§1.2 P1-1、§1.3 P2 表、§3 `QUERY03001` 判讀與工項、§5 待辦、§6.2 升級表（`launch-wave-6/` 退場依據，由本波 R7 執行）。
 - `docs/plans/friction-log.md` 的「2026-11-17｜第 6 波審查」節。
 - 第 5 波原文：`git show 252ebc6:docs/plans/launch-wave-5/{plan,review}.md`；第 4 波稽核：`git show 3a7f506:docs/plans/launch-wave-4/audit-*.md`。
 
@@ -59,6 +59,7 @@
 | W7-20 | #535 偏離：768–1023px 詳情頁標題 3xl→2xl（雙欄後標題欄約 356px，10 全形字會換行） | **接受**（業主 2026-11-25 實機看完：「OK」） |
 | W7-21 | 晉升時點 | **等 #535 合併後一起晉升**（被推翻：現在晉升、#535 留第 8 波）（業主 2026-11-25） |
 | W7-22 | R7 審查 session 何時開 | **現在就開**（上線約 50 小時，已過 W6-35 的 48 小時門檻）；先合 #530 再開；R7 一併查「production 核准是否擋得住 Edge 上線」（被推翻：再等幾天累積樣本）（業主 2026-11-29） |
+| W7-23 | 第 8 波何時展開 | **等 R7 交件、業主裁決 R7 題目後**，主 session 寫第 8 波交接檔、業主開新主 session（被推翻：現在就並行開）（業主 2026-11-29） |
 | W7-7 | 5 張 `QUERY03001` 過期單 | **結案**（業主 11/24 PayUni 後台查無、告警已標處理）；第 6 波業主待辦 #1 關閉。S2 測試夾具可引用這組事實當情境，但不得把單號寫進產品碼 |
 
 ## 1. 時程
@@ -128,6 +129,7 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | S4 | `session_01MQovbCnBaBPj9q5RuMCWqf` | Opus | `feature/payment-closeout` | #536 ✅ bc0f86a | 收工 |
 | S3 | `session_01MQovbEmiLwz2w5g6WJa6nT` | Sonnet | `feature/foldable-tablet-layout` | #535 ✅ b7e5e85 | 收工 |
 | S6 | `session_01MQovbE6b87q2pL3QQTXwmv` | Sonnet | `chore/playwright-upgrade` | #533 ✅ 27db22e | 收工 |
+| R7 | `session_01MQovbFH1iuFZcBzSEG396C` | Opus | `docs/wave7-review` | #540 ✅ 46eed6b | 收工 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -153,3 +155,5 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | 11/26 07:35 | develop push CI 45720261751 綠、deploy-supabase 45721641782 綠（含確認 migration 已套用）→ 開**晉升 PR #537**（develop b7e5e85 → main，draft、已訂閱；journey 全套跑中）。#530 於晉升後合併 | journey 綠 → 合 main → 4a 核對 → 業主核准 production → 正式站正控首個成功樣本 |
 | 11/26 08:40 | #537 journey 全套綠（journey-suite 23:34–23:59 UTC，25 分）、ci-ok 綠 → 轉 ready → **晉升 #537 合進 main（4c1ce5f）**；main push CI 45725584166 綠。**4a 核對通過**：正式站 schema_migrations 含 `20261124000001`、`20261125000001`；`payuni_query_controls` 在、wrapper 已 drop。deploy-supabase run 45725637972 waiting（等 production 核准；workflow_run 顯示 head b7e5e85，主 session 核對其 tree 818b4ef 與 main 4c1ce5f 完全相同） | 業主核准 production → 確認步驟／health sha → 正式站正控首個成功樣本 |
 | 11/29 11:30 | **第 7 波上線**：業主核准 production → deploy-supabase run 45725637972 全綠（11/27 01:23 UTC：確認 migration 已套用、部署、`/health` sha 比對）；正式站 Edge `api` v248 updated_at＝01:23:14 UTC。**上線後現場（W4-26，至 11/29 03:07 UTC）**：正控 4 輪全 success（首個樣本 11/26 00:07 UTC `2026112116002573IYU0`，之後 `20261126223743XB0HCA`）；reconcile 50 輪全 succeeded；部署後 system_alerts 0 則；會員 49；pending 1（`20261125150452JU8SL8`，約 11/29 07:04 UTC 達門檻，預期走「確認查無」靜默 expired）。**疑點（列 R7）**：正控首兩輪（11/26、11/27 00:07 UTC）早於 production 核准的 Edge 部署（11/27 01:23），而寫 `payuni_query_controls` 的程式只在新 Edge——疑 main push 時 Supabase GitHub 整合已先部署 Edge，production 核准實際上沒擋住 Edge 上線；本次無害（4a 已先做） | 合 #530；開 R7 |
+| 11/29 14:20 | 業主裁 **W7-22**（開 R7）、**W7-23**（等 R7 再展開第 8 波）。#530 合進 develop（a19343b）。主 session 代查 R7 Q1～Q7：正式站 Edge 日誌 v245 至 11/25 23:07、**v246 首見 11/26 00:07（main 合併 00:00、核准前）**、核准後 v248 01:23；develop v901／902 落在 push 與 workflow 部署之間、#537 開啟後又有 v904 → 坐實 Supabase GitHub 整合在 workflow 之外部署 Edge。**R7 交 #540**（P0 0、P1 1、P2 5；`launch-wave-6/` 退場；規格書 §13.2 補 W6-26、README 補 W6-13）→ 主 session 核規格書／README 改動符合原裁決 → **#540 合進 develop（46eed6b）** | 業主裁 R7 題目（P1-1 修法、#539） |
+| 11/29 20:20 | **QUERY03001 改判首個真實樣本**：正式站棄單 `20261125150452JU8SL8` 在 11/29 07:07 UTC 那輪滿 4 天 → **靜默 expired**（帳本 checked 1、notFound 1、expired 1、queryFailures 0），11/29 07:00 UTC 後 system_alerts 0 筆；後續 08:07～12:07 五輪 succeeded。W6-36 新判讀在正式站實證 | — |
