@@ -3560,7 +3560,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 處置：第 1 條（shim 腳本化）與第 2 條（守衛比對範圍）列入下次框架整併；第 3 條為可複用做法；第 4 條列第 7 波候選。
 
-## 2026-11-17｜誤擋／漏網（環境、流程）｜第 6 波審查（`docs/plans/launch-wave-6/review.md`）
+## 2026-11-17｜誤擋／漏網（環境、流程）｜第 6 波審查（`git show b7e5e85:docs/plans/launch-wave-6/review.md`）
 
 - **worker 重啟讓排程查詢延後一週才跑**（漏網，環境）：W6-35 排在 11/10 23:30 UTC 的上線後現場查詢，因主 session 的 worker 重啟沒有觸發，
   11/18 才跑。期間 `QUERY03001` 的 3 則 error 告警已推 LINE，判讀晚了一週。第 5 波已記「排程任務打進長 session 常被重啟打斷」（10/29），
@@ -3591,3 +3591,17 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   `docker exec -i supabase_db_<ref> psql -f` 重套即可，不必重啟。本機 CLI 3.4 下有 3 支 grant 測試（name-write-paths、rls-policies listings、
   scheduled-job-runs net schema）固定紅、與 diff 無關，疑 CLI 預設權限與 CI 不同；以 CI api-tests 為準。
 - **把關鍵防線做突變驗證**（可複用做法）：P0 級的「呼叫端雙保險」先拿掉再跑對應測試，確認會轉紅，再還原——比只看測試綠更能證明測試守得住。
+
+## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`docs/plans/launch-wave-7/review.md`）
+
+- **部署途徑的假設寫進四處文件，卻沒人對照平台文件查證**（漏網，流程）：CLAUDE.md「核准前不會動到線上」、〈慣例〉人工 4a、規則 14
+  「Migration 由整合、Edge 由 workflow，兩者各走各的」、`supabase/README.md` 部署段，都假設 Supabase GitHub 整合只套 migration。
+  官方文件寫明「Deploy to production」也會部署 `config.toml` 宣告的函式，本 repo 宣告了 `[functions.api]`。正式站正控首兩輪早於核准後部署
+  才露餡（R7 P1-1）。教訓：**閘門的前提是「沒有別條路能把東西送上線」**，寫閘門時要列出所有部署途徑（平台整合、CLI、Dashboard）並以平台
+  文件逐條排除，排不掉的寫進閘門文件；機械把關（規則 14）只驗得到 workflow 內的順序，驗不到 workflow 外的途徑。
+- **排程 journey 紅沒進 plan §8**（漏網，流程）：Journey Scheduled 46199704664（11/28）f70 紅 8 條、自動開了 #539，主 session 的 §8 與
+  上線後現場都沒提，R7 是從 Actions 清單看到的。處置：上線後現場查詢的清單加「上線後 Actions 失敗 run 與自動開的 issue」一項（第 8 波 plan §4）。
+- **第 6 波裁決原文的取回**：`launch-wave-6/` 已隨 R7 退場。產品碼、migration 註解裡的 `W6-x` 編號原文用
+  `git show b7e5e85:docs/plans/launch-wave-6/plan.md`（§0 裁決表）取回；R6 報告 `git show b7e5e85:docs/plans/launch-wave-6/review.md`。
+
+處置：第 1 條隨 R7 §5-1 的修法 PR 一起改文件；第 2 條交主 session 寫進第 8 波晉升清單。
