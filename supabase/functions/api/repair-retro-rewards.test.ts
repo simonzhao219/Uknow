@@ -94,7 +94,18 @@ Deno.test('repair_orphaned_payments：換線後的新付款孤兒仍可自癒（
       .eq('id', member.id);
     assertEquals(rewireErr, null);
 
-    const { subscriptionId } = await seedCompletedPayment(client, member.id, new Date());
+    // 時間基準取 DB 觸發器寫下的 changed_at（DB 時鐘），再往後 1 小時當付款時間：
+    // 不可用測試機的 new Date()——它與 DB now() 有時鐘偏差（CI 重跑才綠的根因），
+    // 偏差為負時 completed_at < changed_at，閘門就會（正確地）拒補。
+    const { data: stamped } = await client
+      .from('profiles')
+      .select('referred_by_changed_at')
+      .eq('id', member.id)
+      .single();
+    assertEquals(!!stamped?.referred_by_changed_at, true, '換線後 changed_at 應已寫入');
+    const paidAt = new Date(new Date(stamped!.referred_by_changed_at).getTime() + 3600_000);
+
+    const { subscriptionId } = await seedCompletedPayment(client, member.id, paidAt);
 
     const { error: repairErr } = await client.rpc('repair_orphaned_payments', {
       p_user_id: member.id,

@@ -489,8 +489,8 @@ Deno.test('classify_alert_sqlstate：40P01／40001／其他 → 互鎖／序列�
   }
 });
 
-// 被刪的「舊 wrapper 互鎖」測試原本順帶釘住 40P01 的文案；log_referral_reward_failure 內聯的分類表
-// 與 classify_alert_sqlstate 並存，這條防兩張表漂移。
+// 被刪的「舊 wrapper 互鎖」測試原本順帶釘住 40P01 的文案；log_referral_reward_failure 已改呼叫
+// classify_alert_sqlstate（20261130000003），這條釘住兩者文案一致、不再有第二張分類表。
 Deno.test('log_referral_reward_failure：sqlstate 40P01 → message 寫「資料庫互鎖」、與共用分類一致', async () => {
   const sql = postgres(DB_URL, { max: 1 });
   const referee = crypto.randomUUID();
@@ -507,5 +507,90 @@ Deno.test('log_referral_reward_failure：sqlstate 40P01 → message 寫「資料
   } finally {
     await sql`delete from public.system_alerts where context->>'referee' = ${referee}`;
     await sql.end();
+  }
+});
+
+// ------------------------------------------------------------
+// 第 8 波 S6：補 #536 接受的覆蓋缺口（R7 §6.3）
+// ------------------------------------------------------------
+Deno.test('complete_paid_pending_order：單號為空的開通失敗 → 告警寫「（查無單號）」、trade_no 為 null', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  let teardown = async () => {};
+  try {
+    const m = (await createTestUser(client, { name: '收尾 查無單號' })).id;
+    ids.push(m);
+    teardown = await failWrite(sql, 'subscriptions', `new.user_id = '${m}'::uuid`, 'open3');
+    const [o] = await sql`
+      insert into public.payment_orders (user_id, amount, status, payment_method, payuni_response)
+      values (${m}, 1200, 'pending', 'payuni', ${sql.json({ Status: 'SUCCESS', TradeAmt: '1200' })})
+      returning id`;
+    const [r] = await sql`select public.complete_paid_pending_order(${o.id}::uuid) as r`;
+    assertEquals(r.r.outcome, 'failed');
+
+    const alerts = await openAlerts(sql, o.id);
+    assertEquals(alerts.length, 1, JSON.stringify(alerts));
+    assertLine(alerts[0], ['（查無單號）', '自動開通失敗']);
+    assertEquals(alerts[0].context.kind, 'open_failed');
+    assertEquals(alerts[0].context.trade_no ?? null, null);
+  } finally {
+    await teardown();
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('log_referral_side_effect_failure：3a-bis 同會員未處理的告警不重複推、標處理後可再推', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  const referee = crypto.randomUUID();
+  const push = () =>
+    sql`select public.log_referral_side_effect_failure(
+      'default_referrer', ${referee}::uuid, null::uuid, null::uuid, 'P0001', 'boom')`;
+  try {
+    await push();
+    await push();
+    assertEquals((await sideEffectAlerts(sql, referee, 'default_referrer')).length, 1, '去重');
+
+    await sql`
+      update public.system_alerts set resolved_at = now()
+      where source = 'apply_referral_side_effects' and context->>'user_id' = ${referee}`;
+    await push();
+    assertEquals(
+      (await sideEffectAlerts(sql, referee, 'default_referrer')).length,
+      2,
+      '舊告警已標處理，新一次失敗要再推',
+    );
+  } finally {
+    await sql`delete from public.system_alerts where context->>'user_id' = ${referee}`;
+    await sql.end();
+  }
+});
+
+Deno.test('complete_paid_pending_order：告警寫入本身擲錯 → 仍回 failed、不連坐丟錯', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  let teardown = async () => {};
+  const SIG = 'public.classify_alert_sqlstate(text)';
+  const [orig] = await sql`select pg_get_functiondef(to_regprocedure(${SIG})) as def`;
+  try {
+    const m = (await createTestUser(client, { name: '收尾 告警壞掉' })).id;
+    ids.push(m);
+    teardown = await failWrite(sql, 'subscriptions', `new.user_id = '${m}'::uuid`, 'open4');
+    const id = await seedPaidPending(sql, m, tradeNo20());
+    // 告警文案要呼叫 classify_alert_sqlstate；讓它擲錯＝告警寫入路徑壞掉。
+    await sql.unsafe(`
+      create or replace function public.classify_alert_sqlstate(p_sqlstate text)
+      returns text language plpgsql as $f$ begin raise exception 'alert broke'; end $f$;`);
+
+    const [r] = await sql`select public.complete_paid_pending_order(${id}::uuid) as r`;
+    assertEquals(r.r.outcome, 'failed', '告警壞掉也要照常回報開通失敗');
+    assertEquals((await openAlerts(sql, id)).length, 0, '告警沒寫成，但不得連坐');
+  } finally {
+    await teardown();
+    await sql.unsafe(orig.def);
+    await sql.end();
+    await deleteTestUsers(client, ids);
   }
 });
