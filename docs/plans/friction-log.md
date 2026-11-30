@@ -3618,3 +3618,16 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   不必先下載 53MB 的 artifacts。
 
 處置：交主 session 轉業主裁決排程去留。
+
+## 2026-11-30｜漏網修復（流程、環境）｜部署閘門（第 8 波 S1；R7 P1-1、W7-24）
+
+- **閘門前提改成機械把關**：拿掉 `supabase/config.toml` 的 `[functions.api]`，Supabase GitHub 整合的 deploy 步驟不再部署 Edge（官方：
+  「If the directory has functions but the config file declares none, the step deploys nothing and finishes with a warning」）。
+  `check-workflows.py` 規則 15 擋回歸：config 宣告 functions 即紅、`functions deploy` 沒帶 `--no-verify-jwt` 即紅（拿掉宣告後旗標是
+  `verify_jwt=false` 的唯一來源，漏帶＝PayUni 回調全被 gateway 擋）。
+- **可觀測性補洞**：`/health` 加 `edgeVersion`（`DENO_DEPLOYMENT_ID` 解析，與 `function_edge_logs` 版本同號）。`sha` 只有 workflow 會寫，
+  第 7 波整合部署那 25 小時 sha 比對失準；版本不論誰部署都會變。
+- **可複用原則**（承 2026-11-29 第 1 條）：設定檔的「宣告」本身可能就是一條部署途徑——平台整合讀哪些段、會做什麼，要查官方文件
+  逐段確認，不要把 config 當成被動設定。仍在 workflow 外的是人為途徑（Dashboard、手動 CLI），靠 `edgeVersion` 事後可見。
+
+處置：本 PR（`fix/edge-deploy-gate`）收；develop 驗證交主 session（PR 內文的驗證步驟）。

@@ -140,7 +140,7 @@ CI 會紅。**改規格書措辭導致抽取式失配也會紅**——閘門不�
   症狀是付款直接失敗(`PayUni 環境變數未設定`);真正會打進真金流的是
   「develop 上把 `PAYUNI_SANDBOX` 設成 false 又擺著正式憑證」這種人為設錯。
 - **正式站部署需人工核准**:main 的部署綁 GitHub `production` 環境,
-  在 Settings → Environments 設 required reviewer。核准前不會動到線上。
+  在 Settings → Environments 設 required reviewer。核准前 Edge 不換版(前提:config.toml 不宣告 functions,規則 15);migration 不受核准管。
 - 晉升 SOP(develop→main):(a) develop 上 CI 綠;(b) 開晉升 PR
   (develop→main)——**journey 全套會自動在這個 PR 上跑**(30-90 分鐘,
   真後端拋棄式分支);(c) 綠了以 merge commit 合併——`journey-full` 沒
