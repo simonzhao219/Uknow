@@ -87,7 +87,7 @@ describe('resultLabel', () => {
 
   it('無法判定時帶出原因', () => {
     expect(resultLabel('undeterminable', 'changed_after').text).toBe(
-      '無法判定：付款後推薦關係有變動',
+      '無法判定：推薦關係在付款後才寫入或有變動（含晚到開通）',
     );
     expect(resultLabel('undeterminable', 'no_subscription').text).toBe('無法判定：找不到對應訂閱');
   });

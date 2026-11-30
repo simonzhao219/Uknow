@@ -201,6 +201,7 @@ describe('ReferralAuditSheet 各區', () => {
     expect(sec.getByText(/新推薦人C/).closest('li')?.textContent).toContain(
       '現有資料無法確認是否生效',
     );
+    expect(sec.getByText('這裡的時間是付款時點；晚到開通時資料實際寫入較晚')).toBeTruthy();
   });
 
   it('推薦人資料兩處不一致時寫資訊提示', async () => {
@@ -429,8 +430,55 @@ describe('ReferralAuditSheet 獨立審查補強', () => {
     );
     const sec = within(await screen.findByRole('region', { name: '付款與三代獎金' }));
     expect(await sec.findByText('無法判定：推薦人資料兩處不一致')).toBeTruthy();
-    expect(sec.getByText('依現況鏈為 收獎人1（僅供參考）')).toBeTruthy();
+    expect(sec.getByText('現況推薦鏈為 收獎人1，付款當時可能不同（僅供參考）')).toBeTruthy();
     expect(sec.queryByText('應給 收獎人1')).toBeNull();
+  });
+
+  it('多代無法判定時行動指引每張卡只出現一次，實發與現況鏈照列', async () => {
+    renderSheet(
+      loaders({
+        loadPayments: vi.fn(async () => ({
+          total: 1,
+          items: [
+            item([
+              gen(1, { result: 'undeterminable', reason: 'changed_after' }),
+              gen(2, {
+                result: 'undeterminable',
+                reason: 'changed_after',
+                expectedId: 'n2',
+                expectedName: '新推薦人',
+                actualId: 'o2',
+                actualName: '舊推薦人',
+              }),
+              gen(3, {
+                result: 'undeterminable',
+                reason: 'changed_after',
+                expectedId: null,
+                expectedName: null,
+              }),
+            ]),
+          ],
+        })),
+      }),
+    );
+    const sec = within(await screen.findByRole('region', { name: '付款與三代獎金' }));
+    expect(
+      await sec.findAllByText('無法判定：推薦關係在付款後才寫入或有變動（含晚到開通）'),
+    ).toHaveLength(3);
+    expect(sec.getAllByText('請停下回報業主，勿依現況補發')).toHaveLength(1);
+    expect(sec.getByText('現況推薦鏈為 新推薦人，付款當時可能不同（僅供參考）')).toBeTruthy();
+    expect(sec.getByText(/實發 舊推薦人/)).toBeTruthy();
+  });
+
+  it('沒有無法判定的付款卡不顯示行動指引', async () => {
+    renderSheet(
+      loaders({
+        loadPayments: vi.fn(async () => ({ total: 1, items: [item([gen(1), gen(2), gen(3)])] })),
+      }),
+    );
+    const sec = within(await screen.findByRole('region', { name: '付款與三代獎金' }));
+    await sec.findByText('已顯示 1 / 1 筆');
+    expect(sec.queryByText('請停下回報業主，勿依現況補發')).toBeNull();
   });
 
   it('付款載入更多在途時停用，回來的結果以 eventId 去重', async () => {
