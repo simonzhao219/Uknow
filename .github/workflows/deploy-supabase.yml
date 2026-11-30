@@ -222,9 +222,9 @@ jobs:
 
           # Edge 自身版本（DENO_DEPLOYMENT_ID 解析，與 function_edge_logs 的 version 同號）。
           # 記進 summary 才能事後比對「版本只在本 workflow 之後才變」（第 8 波 S1）。
-          edge_version="$(printf '%s' "$health" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else v)' 2>/dev/null || echo unknown)"
-          echo "- Edge 版本：\`v${edge_version}\`（commit \`${DEPLOY_SHA:0:7}\`）" >> "$GITHUB_STEP_SUMMARY"
-          echo "Edge 版本：v${edge_version}"
+          edge_version="$(printf '%s' "$health" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else f"v{v}")' 2>/dev/null || echo unknown)"
+          echo "- Edge 版本：\`${edge_version}\`（commit \`${DEPLOY_SHA:0:7}\`）" >> "$GITHUB_STEP_SUMMARY"
+          echo "Edge 版本：${edge_version}"
 
           # ----------------------------------------------------------------
           # 金流環境的可觀測性閘門。

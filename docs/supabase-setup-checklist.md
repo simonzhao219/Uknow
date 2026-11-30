@@ -453,8 +453,12 @@ log 管線另存一份 auth 事件（含 email），purge 刪不到，依雲端�
 
 > 設定來源是部署指令的 `--no-verify-jwt`（`deploy-supabase.yml`、`journey.yml`），**不是** `supabase/config.toml`——
 > config 刻意不宣告 `[functions.api]`，否則 Supabase GitHub 整合會繞過 workflow 直接部署（第 8 波 S1；R7 P1-1）。
-> 兩者由 `scripts/check-workflows.py` 規則 15 把關。手動部署（Dashboard、CLI、MCP）時自己帶 `--no-verify-jwt`，
-> 事後到 Dashboard → Edge Functions → `api` → Details 確認 `verify_jwt` 為 `false`。
+> 兩者由 `scripts/check-workflows.py` 規則 15 把關（只管 config 與 workflow）。手動部署各自表達：
+> - CLI：`supabase functions deploy api --no-verify-jwt`
+> - Supabase MCP `deploy_edge_function`：傳 `verify_jwt: false`
+> - Dashboard：Edge Functions → `api` → Details 關掉 JWT 驗證開關
+>
+> 事後都到 Dashboard → Edge Functions → `api` → Details 確認 `verify_jwt` 為 `false`。
 
 ---
 

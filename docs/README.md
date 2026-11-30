@@ -154,7 +154,8 @@ high／critical 會晚兩天才被看見（issue #467）。dispatch 也驗不到
   部署 job 內同名步驟（`scripts/check-remote-migrations.py`）是核准**後**的第二道防線，不取代這一步——新 Edge 配舊 DB 會讓建單全 500。
   核准擋得住 Edge 的前提是 `supabase/config.toml` 不宣告 functions（規則 15；第 8 波 S1 之前不成立，R7 P1-1：整合在晉升 PR
   開啟與 main 合併時就重部署正式站 Edge）。核准前順手看正式站 `/health` 的 `edgeVersion`（或 `function_edge_logs` 版本序列）
-  仍是上一版；變了就是有 workflow 外的部署，停下回報、不核准。migration 不受核准管：整合在 main push 時就套用。
+  仍是上一版；變了就是有 workflow 外的部署，停下回報、不核准。首次晉升（正式站還是沒有 `edgeVersion` 欄位的舊 Edge，第 8 波即是）
+  以 Supabase MCP `list_edge_functions` 的 `api` 函式 `version`／`updated_at` 核准前不變為準。migration 不受核准管：整合在 main push 時就套用。
 
 **凍結期只許 hotfix。**（第 1 波裁決 8）晉升後的凍結窗口內，main 只收「營運中發現、
 定義明確、不動註冊／付款／登入主幹、無 migration」的修正，而且照樣走晉升 PR＋業主核准
