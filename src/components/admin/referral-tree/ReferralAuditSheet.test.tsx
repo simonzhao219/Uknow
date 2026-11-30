@@ -201,7 +201,7 @@ describe('ReferralAuditSheet 各區', () => {
     expect(sec.getByText(/新推薦人C/).closest('li')?.textContent).toContain(
       '現有資料無法確認是否生效',
     );
-    expect(sec.getByText('這裡的時間是付款時點；晚到開通時資料實際寫入較晚')).toBeTruthy();
+    expect(sec.getByText('這裡的時間是付款時點；晚到開通時資料實際寫入較晚。')).toBeTruthy();
   });
 
   it('推薦人資料兩處不一致時寫資訊提示', async () => {

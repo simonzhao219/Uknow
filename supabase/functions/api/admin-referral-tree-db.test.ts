@@ -22,6 +22,7 @@ import {
   ensureEdgeFunctionEnv,
   payForUser,
   requestWithdrawal,
+  runWrittenAtBackfill,
 } from './test-helpers.ts';
 
 ensureEdgeFunctionEnv();
@@ -1039,11 +1040,7 @@ Deno.test('admin_referral_payment_audit：回填後的晚到列 → 下游無法
               set referred_by_changed_at = po.completed_at, referred_by_written_at = null
               from public.payment_orders po
               where p.id = ${a} and po.id = ${o.id}`;
-    await sql.begin(async (tx) => {
-      await tx`alter table public.profiles disable trigger trg_profiles_updated`;
-      await tx`select public.backfill_referred_by_written_at()`;
-      await tx`alter table public.profiles enable trigger trg_profiles_updated`;
-    });
+    await runWrittenAtBackfill(sql);
 
     assertEquals(
       results((await paymentAudit(sql, x))!.items[0]),

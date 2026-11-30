@@ -6,6 +6,7 @@
 // ============================================================
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import postgres from 'npm:postgres@3';
+import { runWrittenAtBackfill } from './test-helpers.ts';
 
 const DB_URL = Deno.env.get('SUPABASE_DB_URL') ??
   'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -152,14 +153,7 @@ async function legacyMember(sql: postgres.Sql, ref: string, changedAt: string | 
   return id;
 }
 
-/** 與 migration 相同的序列：暫停 updated_at 觸發器 → 回填 → 恢復。 */
-async function runBackfill(sql: postgres.Sql) {
-  await sql.begin(async (tx) => {
-    await tx`alter table public.profiles disable trigger trg_profiles_updated`;
-    await tx`select public.backfill_referred_by_written_at()`;
-    await tx`alter table public.profiles enable trigger trg_profiles_updated`;
-  });
-}
+const runBackfill = runWrittenAtBackfill;
 
 const T1 = '2026-03-01T01:00:00.000Z';
 const T1_PLUS_10M = '2026-03-01T01:10:00.000Z';
@@ -255,5 +249,16 @@ Deno.test('backfill_referred_by_written_at：重跑冪等、已有值不覆寫�
 
     await sql`update public.profiles set name = '回填後一般更新' where id = ${m}`;
     assert(ms((await stamps(sql, m)).updated)! > ms(beforeM.updated)!, 'updated_at 觸發器已恢復');
+  });
+});
+
+Deno.test('referred_by_written_at 回填：一次性執行，不在 DB 留下可重跑的回填函式', async () => {
+  await withSql(async (sql) => {
+    const [r] = await sql`
+      select to_regprocedure('public.backfill_referred_by_written_at()') as fn,
+             (select tgenabled from pg_trigger
+              where tgname = 'trg_profiles_updated' and tgrelid = 'public.profiles'::regclass) as enabled`;
+    assertEquals(r.fn, null);
+    assertEquals(r.enabled, 'O', 'migration 結束後 updated_at 觸發器已恢復');
   });
 });
