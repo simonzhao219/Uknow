@@ -2484,7 +2484,7 @@ async function persistRawResponseBestEffort(merTradeNo: string, data: Record<str
  * 與 logSystemAlertOnce 的去重鍵同一套比對（context->>k = v），寫入端與收斂端才對得上。
  * best-effort：標不掉只是告警多掛一輪，不能讓呼叫端失敗。
  */
-async function resolveSystemAlerts(source: string, dedupe: Record<string, string>) {
+export async function resolveSystemAlerts(source: string, dedupe: Record<string, string>) {
   try {
     let q = sb().from('system_alerts').update({ resolved_at: new Date().toISOString() })
       .eq('source', source);
@@ -2500,9 +2500,10 @@ async function resolveSystemAlerts(source: string, dedupe: Record<string, string
  * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
  * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
  */
-async function resolveOrderOpenAlertsBestEffort(orderId: string) {
+// deno-lint-ignore no-explicit-any
+async function resolveOrderOpenAlertsBestEffort(orderId: string, client: any = sb()) {
   try {
-    const { error } = await sb().rpc('resolve_order_open_alerts', { p_order_id: orderId });
+    const { error } = await client.rpc('resolve_order_open_alerts', { p_order_id: orderId });
     if (error) console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, error);
   } catch (e) {
     console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, e);
@@ -2831,6 +2832,10 @@ async function resolveOrderFromPayUni(
       '付款處理失敗，需人工介入',
       'error',
     );
+    // W8-10（審查 P2-1）：RPC 擲錯與寫告警之間，同單可能已被另一條路徑（notify 重送、heal）
+    // 開通並先跑過收斂——那時這則還不存在、標不到。寫完再收斂一次：訂單仍未 completed 時
+    // 是 no-op（函式內有守衛），所以不會誤標真正的失敗。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: false, message: error.message };
   }
 
@@ -3096,6 +3101,8 @@ export async function reconcilePendingOrders(
           'PayUni 回報已付款但對帳收斂失敗——請人工確認會籍',
           'error',
         );
+        // W8-10（審查 P2-1）：同上——resolveFn 失敗到這則寫入之間若同單已被開通，補收斂一次。
+        await resolveOrderOpenAlertsBestEffort(order.id, client);
       }
     } catch (e) {
       // 刻意維持 warning（#460 P1-3 評估過）：例外多半是查詢端 HTTP／網路故障，
