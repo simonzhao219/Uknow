@@ -27,6 +27,7 @@
 | W8-6 | S5 何時開 | S2 合併後開（同區函式 `process_successful_payment` 周邊，並行會互相 rebase migration 基準；沿 W7-5） |
 | W8-7 | 合併前獨立審查 | **S1、S2 各派獨立 Opus 審查員，開成雲端 session**（交接 §3：背景 subagent 會被 worker 重啟殺掉）；S6 純測試由主 session 親審 |
 | W8-8 | S3（交接表的 f70）| 依 W8-3 不派工；W5-60 f70 缺章留候選 |
+| W8-10 | #544 獨立審查（P0 0、P1 0、P2 4、nit 2） | **本 PR 修** P2-1（resolve_failed／付款處理失敗寫告警後再呼叫一次 resolveOrderOpenAlertsBestEffort，關掉 notify 先收斂的競態窗）、P2-2（正控 resolveSystemAlerts 補真 DB 測試）、P2-4（order_not_found 同單號不誤標的測試）；P2-3 部分索引是否被用到＝主 session 合併後在 develop 跑 EXPLAIN，PR 內文不宣稱已用上；n1（develop no_sample 時 sample_stale 不標）記已知限制 |
 | W8-9 | #546 獨立審查（P0 0、P1 0、P2 6） | **本 PR 修** P2-1（規則 15a 改 tomllib，涵蓋 `remotes.*.functions`、方括號空白、dotted key）、P2-2（develop 驗證改用 MCP `list_edge_functions` 的 api version／updated_at＋deploy 步驟印 edgeVersion；SQL 統一 `log_attributes['version']`）、P2-3（首次晉升正式站無 edgeVersion，以 MCP 版本不變為準）、P2-4（config 註解與 checklist 手動部署三種寫法）、P2-5（15b 去行尾註解、`\b`、排除 echo／引號）、nit 行號；**P2-6 列第 9 波候選**（先 `secrets set DEPLOY_SHA` 再 deploy，未換碼也會過 sha 比對；未變更 bundle 被跳過時版本不遞增，硬性要求會讓純文件合併的部署紅） |
 
 ## 1. 時程
@@ -66,9 +67,10 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 | 修 W8-9 |
-| S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 | CI 中 |
-| S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | — | 施工 |
+| S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
+| S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 | 修 W8-10 |
+| S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
+| S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 | 主 session 審過；等 rebase＋CI |
 | S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
 | S1 審 | `session_01MQovbBmpiJrHDRW3pyuZ1X` | Opus | — | 審 #546 | 收工（P0 0／P1 0／P2 6） |
 
@@ -80,6 +82,9 @@
 | 11/30 14:26 | 開 **#543**（本檔，draft，已訂閱）。開 S1、S2（Opus）、S6（Sonnet），tag `uknow-wave-8`；prompt 只放指標，正本是本分支的 `dispatch-prompts.md` | 等各 session 回報；業主回報 W8-4、向 PayUni 申請重置額度 |
 | 11/30 14:50 | #543 首個 run 的 ci-ok 紅＝第二次 push 取消了該 run（cancelled），新 head 全綠。S1 交 **#546**（紅 6d79c06／綠 af6d9fd；拿掉 `[functions.api]`、check-workflows 規則 15、`/health` 加 edgeVersion；hash 以 PR 內文為準）→ 照 W8-7 開獨立審查（名冊「S1 審」）。S6 交 **#545**，主 session 親審（migration 對基準 20261115000001 只差 v_reason、分類表與 classify_alert_sqlstate 一致、Deno 測試依序執行，替換全域函式的那支不互擾）、CI 全綠 → **#545 合進 develop（b4c966c）**，S6 收工。未驗：PhotoPicker 逾時根因是推論、本機未重現。S2 要的告警形狀唯讀 SQL 兩次卡在核准視窗被 worker 重啟關掉，S2 先照程式碼形狀施工。照 W8-5 開 S4 | 審 #546；S2 交件；業主核准代跑 SQL |
 | 11/30 15:00 | 開 S4（`session_01MQovbDJhrt9AiufQTi9FyE`）。#546 獨立審查交件：P0 0／P1 0／P2 6，官方文件逐字核實（未宣告 functions＝deploy 步驟不部署、只出 warning；persistent branch 的 deploy 不受 remotes 限制；DENO_DEPLOYMENT_ID＝`{ref}_{function_id}_{version}`）→ 主 session 定 **W8-9**，退回 S1。S1 已 rebase 到 b4c966c。S2 交 **#544**（migration `20261130000002`、共用 `resolve_order_open_alerts`、部分索引 `idx_system_alerts_open_by_source`；CI 中） | S1 修 W8-9；#544 CI 綠後派獨立審查 |
+| 11/30 15:15 | S1 修 W8-9（紅 e39b97f／綠 9bb6467），主 session 核 delta（self-test 73 條、全 repo 掃描綠）、CI 全綠。合併前基準：develop `api` v918（07:01:41 UTC）、正式站 v248（11/27 01:23 UTC）→ **#546 合進 develop（c0c116e，約 07:14 UTC）** | develop 驗證 |
+| 11/30 15:25 | **S1 develop 驗證通過**：合併後 07:14:46 MCP 仍 v918；develop `function_edge_logs` 06:55～07:40 只有 v918（最後 07:07）與 v920（首見 07:23:14），**無 v919 流量**；deploy-supabase run 46373280045「部署 Edge Function」07:23:08～12，v920 updated_at＝07:23:10，煙霧測試「線上函式已是 c0c116e、Edge 版本：v920」。v919 推定是同一 run 的 `secrets set DEPLOY_SHA`（07:23:06～08；第 7 波 v247→v248 同樣一次部署跳兩號）。整合 log 原文（no functions declared）未看——只在 Dashboard，W8-4 待業主 | 晉升時核對正式站 v248 在核准前不變（§4） |
+| 11/30 15:20 | S4 #547 主 session 審過（selectAllPages 全序排序＋count 對帳、首頁剛好 1000 列才從頭分頁、提領搜尋 151 偵測→422；nit：無 count 分支註解與行為不符）；真 DB 1001 列案例與紅燈 36b479d 已補（hash 以 PR 內文為準）；bundle 總 raw 1983.6／1984、entry gzip 316.4／316.5（預算內）。#544 獨立審查交件 P0 0／P1 0／P2 4 → 主 session 定 **W8-10**，退回 S2 | S4 rebase→CI→合；S2 修 W8-10 |
 
 ---
 
