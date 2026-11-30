@@ -27,6 +27,7 @@
 | W8-6 | S5 何時開 | S2 合併後開（同區函式 `process_successful_payment` 周邊，並行會互相 rebase migration 基準；沿 W7-5） |
 | W8-7 | 合併前獨立審查 | **S1、S2 各派獨立 Opus 審查員，開成雲端 session**（交接 §3：背景 subagent 會被 worker 重啟殺掉）；S6 純測試由主 session 親審 |
 | W8-8 | S3（交接表的 f70）| 依 W8-3 不派工；W5-60 f70 缺章留候選 |
+| W8-11 | 晉升時點 | **develop 實證完（S2 告警被標、部分索引、S1 第二樣本）就先晉升**，S5 延下一次晉升（被推翻：等 S5 一起；先晉升但隔天才開 PR）（業主 2026-12-01） |
 | W8-10 | #544 獨立審查（P0 0、P1 0、P2 4、nit 2） | **本 PR 修** P2-1（resolve_failed／付款處理失敗寫告警後再呼叫一次 resolveOrderOpenAlertsBestEffort，關掉 notify 先收斂的競態窗）、P2-2（正控 resolveSystemAlerts 補真 DB 測試）、P2-4（order_not_found 同單號不誤標的測試）；P2-3 部分索引是否被用到＝主 session 合併後在 develop 跑 EXPLAIN，PR 內文不宣稱已用上；n1（develop no_sample 時 sample_stale 不標）記已知限制 |
 | W8-9 | #546 獨立審查（P0 0、P1 0、P2 6） | **本 PR 修** P2-1（規則 15a 改 tomllib，涵蓋 `remotes.*.functions`、方括號空白、dotted key）、P2-2（develop 驗證改用 MCP `list_edge_functions` 的 api version／updated_at＋deploy 步驟印 edgeVersion；SQL 統一 `log_attributes['version']`）、P2-3（首次晉升正式站無 edgeVersion，以 MCP 版本不變為準）、P2-4（config 註解與 checklist 手動部署三種寫法）、P2-5（15b 去行尾註解、`\b`、排除 echo／引號）、nit 行號；**P2-6 列第 9 波候選**（先 `secrets set DEPLOY_SHA` 再 deploy，未換碼也會過 sha 比對；未變更 bundle 被跳過時版本不遞增，硬性要求會讓純文件合併的部署紅） |
 
