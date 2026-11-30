@@ -152,6 +152,9 @@ high／critical 會晚兩天才被看見（issue #467）。dispatch 也驗不到
 - 雲端 worker 常重啟：重啟後先讀 notifications，再看 `git status` 與該波 plan §8，不憑記憶判斷進度；排定時間的查詢重啟後要自己補跑（第 6 波延了一週）。
 - **核准 `production` 前的人工確認**（W5-62）：develop 最近一次部署的「確認 migration 已套用」步驟為綠，且正式站 `schema_migrations` 已含本次新版本；
   部署 job 內同名步驟（`scripts/check-remote-migrations.py`）是核准**後**的第二道防線，不取代這一步——新 Edge 配舊 DB 會讓建單全 500。
+  核准擋得住 Edge 的前提是 `supabase/config.toml` 不宣告 functions（規則 15；第 8 波 S1 之前不成立，R7 P1-1：整合在晉升 PR
+  開啟與 main 合併時就重部署正式站 Edge）。核准前順手看正式站 `/health` 的 `edgeVersion`（或 `function_edge_logs` 版本序列）
+  仍是上一版；變了就是有 workflow 外的部署，停下回報、不核准。migration 不受核准管：整合在 main push 時就套用。
 
 **凍結期只許 hotfix。**（第 1 波裁決 8）晉升後的凍結窗口內，main 只收「營運中發現、
 定義明確、不動註冊／付款／登入主幹、無 migration」的修正，而且照樣走晉升 PR＋業主核准

@@ -242,7 +242,8 @@ PR #275(2026-08-09)為躲 sandbox 額度上限把晉升閘門改成 webhook,註�
 `暫時至 YYYY-MM-DD:理由`,過期即紅;修法是改回 sandbox,或延期並寫理由。
 
 **規則 14 — `deploy-supabase.yml` 部署前必須先確認 migration 已套用**
-Migration 由 Supabase 整合套用、Edge 由這支 workflow 部署,兩者各走各的;新 Edge 先於
+Migration 由 Supabase 整合套用、Edge 只由這支 workflow 部署(前提是規則 15:config 不宣告
+functions;第 8 波之前整合也部署 Edge,這條前提不成立,R7 P1-1);新 Edge 先於
 它依賴的 migration 上線時,建單等 RPC 全部 500(第 5 波 #514 審查 P2-2、W5-62)。
 呼叫 `scripts/check-remote-migrations.py` 的 step 必須排在第一個 `supabase secrets set`
 (寫 DEPLOY_SHA)／`supabase functions deploy` 之前(旗標寫在子指令前也認得);確認 step
@@ -251,6 +252,14 @@ Migration 由 Supabase 整合套用、Edge 由這支 workflow 部署,兩者各�
 `always()`,確認失敗時它仍會執行)。比順序只看非註解行(同規則 12 的理由)。範圍只有 `deploy-supabase.yml`
 (檔案不存在即紅,防改名靜默失效);`journey.yml` 部署的是拋棄式分支,schema 由 branch
 replay 建立,不在範圍。
+
+**規則 15 — `supabase/config.toml` 不得宣告 functions;`supabase functions deploy` 必帶 `--no-verify-jwt`**
+Supabase GitHub 整合的 deploy 步驟會部署 config 宣告的 `[functions.<slug>]`,push／merge／開 PR 都觸發,
+不經 CI、不經 `production` 核准——第 7 波正式站 Edge 早於核准 25 小時換版(R7 P1-1、W7-24)。不宣告時官方
+行為是「deploys nothing and finishes with a warning」,Edge 只剩 `deploy-supabase.yml`(與 journey 拋棄式
+分支)以 CLI 部署。(a) config 出現非註解的 `[functions.` 段即紅;(b) 拿掉宣告後 `verify_jwt=false`
+只剩旗標表達,任何 workflow 的 `functions deploy` 指令(反斜線續行視為同一行、只看非註解行)沒帶
+`--no-verify-jwt` 即紅——漏帶時 gateway 驗 JWT,PayUni 付款回調全被擋。
 
 ## reusable workflow 的兩個地雷
 

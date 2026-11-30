@@ -1,8 +1,20 @@
 name: Deploy Supabase Edge Functions
 
 # ============================================================================
-# 部署 Edge Function。Database migrations 不在這裡——Supabase 原生 GitHub
-# 整合會在合併進 main 時自動套用。
+# 部署 Edge Function——**這是 Edge 唯一的部署途徑**。Database migrations 不在
+# 這裡：Supabase 原生 GitHub 整合在 push 到 develop／main 時自動套用。
+#
+# ⚠️ 「唯一」的前提是 supabase/config.toml **不宣告** `[functions.<slug>]`
+# （第 8 波 S1；W7-24、R7 P1-1）。整合的 deploy 步驟會部署 config 宣告的
+# 函式，push／merge／開 PR 都觸發、不經 CI 也不經 production 核准——第 7 波
+# 正式站 Edge 因此早於核准 25 小時換版（v246 首見 11/26 00:07 UTC，核准後
+# workflow 部署的 v248 在 11/27 01:23）。拿掉宣告後整合「deploys nothing and
+# finishes with a warning」（Supabase 官方 Branching／GitHub integration 文件）。
+# check-workflows.py 規則 15 把關：config 不得宣告 functions、每個
+# `functions deploy` 必帶 --no-verify-jwt（verify_jwt=false 的唯一來源）。
+# 仍在 workflow 外的途徑：Dashboard 手動部署、本機 CLI——人為操作，不屬自動
+# 途徑；/health 的 edgeVersion（平台注入的 DENO_DEPLOYMENT_ID）不論誰部署都會
+# 變，「sha 沒變、版本變了」即有 workflow 外的部署。
 #
 # ⚠️ 觸發改為 workflow_run（等 CI 綠），不再是 push。
 # 原本 `on: push` 與 ci.yml **平行起跑**：函式往往在 api-tests 還沒開始
@@ -207,6 +219,12 @@ jobs:
             echo "::error::部署後 2 分鐘內 /health 仍未回報 $DEPLOY_SHA —— 線上可能不是這一版,請檢查"
             exit 1
           fi
+
+          # Edge 自身版本（DENO_DEPLOYMENT_ID 解析，與 function_edge_logs 的 version 同號）。
+          # 記進 summary 才能事後比對「版本只在本 workflow 之後才變」（第 8 波 S1）。
+          edge_version="$(printf '%s' "$health" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else v)' 2>/dev/null || echo unknown)"
+          echo "- Edge 版本：\`v${edge_version}\`（commit \`${DEPLOY_SHA:0:7}\`）" >> "$GITHUB_STEP_SUMMARY"
+          echo "Edge 版本：v${edge_version}"
 
           # ----------------------------------------------------------------
           # 金流環境的可觀測性閘門。

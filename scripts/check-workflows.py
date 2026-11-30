@@ -159,6 +159,7 @@ CANCEL_IN_PROGRESS_FALSE = re.compile(r"^\s*cancel-in-progress\s*:\s*false\s*$",
 #         2026-10-26 擴及 `supabase start`(api-tests 一天四次死在拉映像:ECR
 #         `Data limit exceeded`、ghcr `toomanyrequests`,都在任何測試跑之前)。
 FUNCTIONS_DEPLOY = re.compile(r"supabase\s+(?:functions\s+deploy|start)\b")
+DEPLOY_ONLY = re.compile(r"supabase\b[^\n]*?\bfunctions\s+deploy\b")
 RETRY_LOOP = re.compile(r"^\s*for\s+\w+\s+in\b", re.M)
 SLEEP_CALL = re.compile(r"\bsleep\s+\S")
 
@@ -292,6 +293,18 @@ def naming_violations(text: str, filename: str = "<inline>") -> list[str]:
                 "api-tests 一天四次)。兩者都冪等,重試無害。"
                 "修法:同一個 step 內用 for 迴圈包住指令,失敗時 sleep 後重試"
                 "(迴圈沒有 sleep 等於連環硬打限流)。"
+            )
+
+    # 規則 15(b):每個 `supabase functions deploy` 必須帶 --no-verify-jwt。config.toml 不再
+    #         宣告 verify_jwt(規則 15a),旗標是唯一來源;漏帶＝gateway 驗 JWT,PayUni
+    #         回調(不帶 Supabase JWT)全被擋。只看非註解行;反斜線續行視為同一指令。
+    for bl in _steps(text):
+        code = "\n".join(l for l in bl.splitlines() if not l.lstrip().startswith("#"))
+        joined = re.sub(r"\\\n\s*", " ", code)
+        if any(DEPLOY_ONLY.search(l) and "--no-verify-jwt" not in l for l in joined.splitlines()):
+            found.append(
+                "supabase functions deploy 沒帶 --no-verify-jwt——config.toml 不宣告 functions(規則 15a),"
+                "旗標是 verify_jwt=false 的唯一來源;漏帶時 gateway 驗 JWT,PayUni 付款回調全被擋。"
             )
 
     # 規則 14:deploy-supabase.yml 寫 DEPLOY_SHA 或部署 Edge 之前,必須先跑
@@ -513,8 +526,22 @@ def required_workflow_violations(filenames: list[str]) -> list[str]:
 SUPABASE_CONFIG = ROOT / "supabase" / "config.toml"
 
 
+FUNCTIONS_SECTION = re.compile(r"^\s*\[functions\.", re.M)
+
+
 def config_violations(text: str) -> list[str]:
-    """規則 15(a):config.toml 不得宣告 functions(red 階段 stub)。"""
+    """規則 15(a):config.toml 不得宣告 `[functions.<slug>]`。
+
+    Supabase GitHub 整合的 deploy 步驟會部署 config 宣告的函式——push／merge／開 PR
+    都會,不經 CI、不經 `production` 核准(R7 P1-1:第 7 波正式站 Edge 早於核准 25 小時
+    換版)。不宣告時官方行為是「deploys nothing and finishes with a warning」。
+    """
+    if FUNCTIONS_SECTION.search(text):
+        return [
+            "宣告了 [functions.<slug>]——Supabase GitHub 整合會在 push／merge／開 PR 時直接部署它,"
+            "繞過 deploy-supabase.yml 的 CI 綠燈與 production 核准(R7 P1-1)。"
+            "拿掉整段;verify_jwt 由 workflow 的 --no-verify-jwt 旗標表達(規則 15b)。"
+        ]
     return []
 
 

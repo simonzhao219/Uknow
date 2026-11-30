@@ -7,6 +7,7 @@ import { cors } from 'npm:hono@4/cors';
 import { etag, RETAINED_304_HEADERS } from 'npm:hono@4/etag';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { decryptPayUni, encryptPayUni, generatePayUniHash } from './crypto.ts';
+import { readEdgeVersion } from './edge-version.ts';
 import {
   signMemberToken,
   verifyMemberToken,
@@ -5080,6 +5081,8 @@ app.get('/health', async (c) => {
     ok: true,
     ts: new Date().toISOString(),
     sha: read('DEPLOY_SHA') ?? 'unknown',
+    // sha 只有 workflow 部署會更新；edgeVersion 不論誰部署都會變（edge-version.ts）。
+    ...readEdgeVersion(read),
     payuniMode: resolvePayuniMode(read),
     payuniConfigured: isPayuniConfigured(read),
     // 與 payuniConfigured 同一個理由：這個設定沒有任何外顯訊號。缺 secret 時
