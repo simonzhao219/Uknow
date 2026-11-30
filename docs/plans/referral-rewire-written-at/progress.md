@@ -9,8 +9,8 @@
 
 | # | 階段 | 狀態 | 紅燈 commit | 綠燈 commit |
 |---|---|---|---|---|
-| 1 | 欄位＋觸發器（`referred_by_written_at`） | ✅ 綠 | d19d0e6b | （本 commit） |
-| 2 | 回填 `backfill_referred_by_written_at()` | ⬜ 未開始 | | |
+| 1 | 欄位＋觸發器（`referred_by_written_at`） | ✅ 綠 | d19d0e6b | 23dc3942 |
+| 2 | 回填 `backfill_referred_by_written_at()` | ✅ 綠 | 050340a5 | （本 commit） |
 | 3 | 查帳閘門 `admin_referral_evaluate_event` | ⬜ 未開始 | | |
 | 4 | 前端文案（W8-14） | ⬜ 未開始 | | |
 | 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ⬜ 未開始 | | |
