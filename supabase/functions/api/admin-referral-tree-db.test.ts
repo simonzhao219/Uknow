@@ -959,6 +959,11 @@ Deno.test('admin_referral_payment_audit：本人推薦人由這筆付款晚到�
               from public.payment_orders po
               where p.id = ${x} and po.id = ${item.event_id}`;
     assertEquals(results((await paymentAudit(sql, x))!.items[0]), ['paid', 'paid', 'paid']);
+    const g1 = (await paymentAudit(sql, x))!.items[0].generations[0];
+    assertEquals([g1.expected_id, g1.actual_id], [
+      item.generations[0].actual_id,
+      item.generations[0].actual_id,
+    ]);
   });
 });
 
@@ -1046,6 +1051,114 @@ Deno.test('admin_referral_payment_audit：回填後的晚到列 → 下游無法
     );
     const own = (await paymentAudit(sql, a))!.items.find((i) => i.event_id === o.id)!;
     assertEquals(own.generations[0].reason, null, '本人那筆不因自己的晚到寫入變成無法判定');
+  });
+});
+
+// 首購預設推薦人三條真實寫入路徑（plan §1 情境 3a／3b／3c）：本人那筆都不得變成無法判定。
+// ⚠️ 改動全域單列 reward_config.default_referrer_code，finally 還原（同 default-referrer.test.ts）。
+async function withDefaultReferrer(
+  sql: postgres.Sql,
+  track: (ids: string[]) => void,
+  tag: string,
+  fn: (r: string, code: string) => Promise<void>,
+) {
+  const [r] = await insertUsers(sql, [`付查 預設 ${tag} R`]);
+  track([r]);
+  await subscribe(sql, r);
+  const code = `dfr${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
+  await sql`insert into public.referral_codes (user_id, code, status) values (${r}, ${code}, 'active')`;
+  const [orig] = await sql`select default_referrer_code from public.reward_config where id = true`;
+  try {
+    await fn(r, code);
+  } finally {
+    await sql`update public.reward_config set default_referrer_code = ${orig.default_referrer_code}
+              where id = true`;
+  }
+}
+
+Deno.test('admin_referral_payment_audit：首購付款內套用預設推薦人 → 本人那筆照常判定', async () => {
+  await withSql(async (sql, track) => {
+    await withDefaultReferrer(sql, track, '付款內', async (r, code) => {
+      await sql`update public.reward_config set default_referrer_code = ${code} where id = true`;
+      const [x] = await insertUsers(sql, ['付查 預設 付款內 X']);
+      track([x]);
+      const { error } = await payForUser(adminClient(), x);
+      assertEquals(error, null);
+      const [p] = await sql`
+        select referred_by_user_id, referred_by_written_at > referred_by_changed_at as late
+        from public.profiles where id = ${x}`;
+      assertEquals(
+        [p.referred_by_user_id, p.late],
+        [r, true],
+        '前置：付款交易內寫入，實際寫入晚於付款時點',
+      );
+      const item = (await paymentAudit(sql, x))!.items[0];
+      assertEquals(item.generations[0].result, 'paid');
+      assertEquals(item.generations[0].actual_id, r);
+    });
+  });
+});
+
+Deno.test('admin_referral_payment_audit：預設推薦人由 repair 事後補套 → 本人那筆照常判定', async () => {
+  await withSql(async (sql, track) => {
+    await withDefaultReferrer(sql, track, 'repair', async (r, code) => {
+      await sql`update public.reward_config set default_referrer_code = null where id = true`;
+      const [x] = await insertUsers(sql, ['付查 預設 repair X']);
+      track([x]);
+      assertEquals((await payForUser(adminClient(), x)).error, null);
+      // 模擬付款當下周邊失敗：沒有 active 推薦碼＝repair_orphaned_payments 的候選 (a)。
+      await sql`delete from public.referral_codes where user_id = ${x}`;
+      await sql`update public.reward_config set default_referrer_code = ${code} where id = true`;
+      await sql`select public.repair_orphaned_payments(${x}::uuid)`;
+
+      const [p] = await sql`select referred_by_user_id from public.profiles where id = ${x}`;
+      assertEquals(p.referred_by_user_id, r, '前置：repair 事後補套預設推薦人');
+      const item = (await paymentAudit(sql, x))!.items[0];
+      assertEquals(item.generations[0].result, 'paid');
+      assertEquals(item.generations[0].actual_id, r);
+    });
+  });
+});
+
+Deno.test('admin_referral_payment_audit：照 README 手動補綁後自癒 → 本人那筆照常判定', async () => {
+  await withSql(async (sql, track) => {
+    await withDefaultReferrer(sql, track, '手動', async (r, code) => {
+      await sql`update public.reward_config set default_referrer_code = null where id = true`;
+      const [x] = await insertUsers(sql, ['付查 預設 手動 X']);
+      track([x]);
+      const { tradeNo, error } = await payForUser(adminClient(), x);
+      assertEquals(error, null);
+      // supabase/README.md〈補綁預設推薦人〉第 3 步，時點以子查詢取。
+      await sql.begin(async (tx) => {
+        await tx`select set_config('uknow.referred_by_changed_at',
+                   (select completed_at::text from public.payment_orders where transaction_id = ${tradeNo}), true)`;
+        await tx`update public.profiles
+                 set referred_by_user_id = ${r}, referred_by_code = ${code}, referred_by_is_default = true
+                 where id = ${x} and referred_by_user_id is null`;
+      });
+      await sql`select public.repair_orphaned_payments(${x}::uuid)`;
+
+      const item = (await paymentAudit(sql, x))!.items[0];
+      assertEquals(item.generations[0].result, 'paid');
+      assertEquals(item.generations[0].actual_id, r);
+    });
+  });
+});
+
+Deno.test('admin_referral_payment_audit：晚到換線之後的付款 → 第 2 代照常判定給新推薦人', async () => {
+  await withSql(async (sql, track) => {
+    const { x, a, item } = await paidChain(sql, track, '晚到之後');
+    const n = await lateRewire(sql, track, a, item.at, '1 millisecond');
+    assertEquals(
+      results((await paymentAudit(sql, x))!.items.find((i) => i.event_id === item.event_id)!),
+      ['undeterminable', 'undeterminable', 'undeterminable'],
+      '換線寫入前的那筆仍無法判定',
+    );
+
+    assertEquals((await payForUser(adminClient(), x)).error, null);
+    const later = (await paymentAudit(sql, x))!.items.find((i) => i.event_id !== item.event_id)!;
+    assertEquals(later.generations[1].result, 'paid');
+    assertEquals(later.generations[1].actual_id, n);
   });
 });
 
