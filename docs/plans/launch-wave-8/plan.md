@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-19 | #548 獨立審查（P0 0、P1 0、P2 4、nit 3） | **本 PR 修** P2-1（一次性回填函式於 migration 尾端 drop）、P2-2（`lock_timeout`）、P2-3（PR 註明紅燈為本機觀察）、P2-4（刪除不成立的毫秒窗口殘留）、n1、n2；n3 視 bundle 空間；**U4（批次 heal 同交易內 set_config 付款時點可能沿用到下一位）列第 9 波候選**，併 W8-16；U1（hosted 能否 disable trigger、tgenabled 復原）主 session 合併後實證 |
 | W8-18 | 晉升前 S2 正控收斂未實證（develop 換新 sandbox、正控每日 05:07 UTC） | **現在開晉升 PR**，列未驗項（CI 真 DB 測試保證）（被推翻：等隔天正控；等新商店正控全綠）（業主 2026-12-01） |
 | W8-11 | 晉升時點 | **develop 實證完（S2 告警被標、部分索引、S1 第二樣本）就先晉升**，S5 延下一次晉升（被推翻：等 S5 一起；先晉升但隔天才開 PR）（業主 2026-12-01） |
 | W8-10 | #544 獨立審查（P0 0、P1 0、P2 4、nit 2） | **本 PR 修** P2-1（resolve_failed／付款處理失敗寫告警後再呼叫一次 resolveOrderOpenAlertsBestEffort，關掉 notify 先收斂的競態窗）、P2-2（正控 resolveSystemAlerts 補真 DB 測試）、P2-4（order_not_found 同單號不誤標的測試）；P2-3 部分索引是否被用到＝主 session 合併後在 develop 跑 EXPLAIN，PR 內文不宣稱已用上；n1（develop no_sample 時 sample_stale 不標）記已知限制 |
@@ -76,7 +77,8 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
 | S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 ✅ 99e128d | 收工 |
-| S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548（規劃） | 修訂規劃 |
+| S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548 | 修 W8-19 |
+| S5 審 | `session_01MQovbC3waJ9APFpwF3qKU8` | Opus | — | 審 #548 | 收工（P0 0／P1 0／P2 4） |
 | T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | #549 ✅ 32f835e | 收工 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
 | S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 ✅ 7afdfc3 | 收工 |
@@ -103,6 +105,7 @@
 | 12/01 01:15 | **#544 develop 實證**：`20261130000003`／`000004` 已套；`idx_system_alerts_open_by_source` 在 `enable_seqscan=off` 下被去重查詢用到（3 列時 seq scan 屬預期）；正控每日 05:07 UTC，合併後未跑到，兩則舊告警仍開著（未驗，W8-18）。**S1 第二樣本**：develop `function_edge_logs` v920（07:23）→v922（07:39，#547）→v924（16:39，#544）→v929（17:06，#549），皆只在各自 deploy-supabase run 內出現；v925～928 無流量（推定業主換 3 把 secret＋sha 寫入）。業主裁 **W8-18** | 開晉升 PR |
 | 12/01 02:10 | 開**晉升 PR #550**（develop 32f835e → main，draft、已訂閱；journey 全套跑中）。業主回報新 sandbox 電子發票已啟用（驗證等晉升 journey 跑完再 dispatch，避免搶 preview branch 名額）。**S1 在晉升 PR 上實證**：Supabase 整合對 develop 的 Preview 回 Edge Functions ⚠️「Only Functions declared in config.toml will be automatically deployed」＝不部署（W8-4 缺的 warning 原文到手）；開 PR 後 develop 仍 v929（第 7 波 #537 開 PR 時 develop 被換成 v904）、**正式站仍 v248** | journey 綠 → 合 main → 4a → 業主核准 production |
 | 12/01 02:16 | **#550 journey-full 紅**（job 142069127463，14 failed／91 passed／43 skipped）：根因＝A0 首購在 PayUni sandbox 被商店級拒單 `UPP02085 商店尚未啟用電子發票`（交易 18:13:58 UTC 建單，業主回報已啟用之後），其餘 13 條皆為連帶（f10 第 0 代建置失敗、f70 各章 Locator 不可見）。**交接 §A／§C-6 的「journey-full 走 webhook 模式不受影響」不成立**：本 run `payment_mode: sandbox`（規則 13 的 webhook 暫時期早已結束）——PayUni sandbox 狀態直接擋晉升。非程式回歸 | 業主核對新商店電子發票設定 → 重跑 journey-full 一次 |
+| 12/01 02:55 | 18:31 UTC 再核：正式站仍 v248。業主晉升處置待裁（1A 核對發票後重跑／1B webhook 暫時／1C 暫放／1D 關 #550 與 S5 一起晉升）。S5 交 **#548**（業主在 S5 親打 /tdd-implement；五階段紅綠，hash 以 PR 內文為準；偏離：業主互動選項授權改紅燈測試的造情境法，因 postgres.js 截斷微秒；bundle 總 raw 1984.0／1984 剩約 10 B，增量在 AdminDashboard lazy chunk）→ 派獨立審查 → P0 0／P1 0／P2 4 → 主 session 定 **W8-19**，退回 S5 | 業主裁晉升處置；S5 修 W8-19 |
 
 ---
 
