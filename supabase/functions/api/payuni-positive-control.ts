@@ -76,6 +76,16 @@ export type PositiveControlDeps = {
     message: string,
     severity: 'info' | 'warning' | 'error',
   ) => Promise<void>;
+  /**
+   * 把 `source`＋`dedupe` 每個欄位都相同的未處理告警標 resolved_at（R7 P2-3）。
+   * best-effort：自己吞錯，標不掉只是告警多掛一輪。
+   */
+  resolveAlerts: (source: string, dedupe: Record<string, string>) => Promise<void>;
+  /**
+   * PayUni 是正式環境（resolvePayuniMode＝production）。sandbox（develop）沒有真實付款，
+   * 樣本必然變舊，sample_stale 只在正式站寫。
+   */
+  production: boolean;
   now: () => Date;
 };
 

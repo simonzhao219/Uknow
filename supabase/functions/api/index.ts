@@ -2479,6 +2479,23 @@ async function persistRawResponseBestEffort(merTradeNo: string, data: Record<str
   }
 }
 
+/**
+ * 自動標處理（第 8 波 S2）：`source`＋`dedupe` 每個欄位都相同的未處理告警標 resolved_at。
+ * 與 logSystemAlertOnce 的去重鍵同一套比對（context->>k = v），寫入端與收斂端才對得上。
+ * best-effort：標不掉只是告警多掛一輪，不能讓呼叫端失敗。
+ */
+async function resolveSystemAlerts(source: string, dedupe: Record<string, string>) {
+  try {
+    let q = sb().from('system_alerts').update({ resolved_at: new Date().toISOString() })
+      .eq('source', source);
+    for (const [k, v] of Object.entries(dedupe)) q = q.eq(`context->>${k}`, v);
+    const { error } = await q.is('resolved_at', null);
+    if (error) console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, error);
+  } catch (e) {
+    console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, e);
+  }
+}
+
 // ============================================================
 // 工具：把邊緣函數這端發生的失敗寫進 system_alerts，讓卡單/失敗有
 // 地方可查。跟 SQL 那邊的 log_system_alert() 是同一張表，只是這裡是
@@ -3247,6 +3264,8 @@ app.post('/internal/reconcile-pending-payments', async (c) => {
             ...positiveControlDbDeps(sb),
             query: payUniQueryRaw,
             alertOnce: logSystemAlertOnce,
+            resolveAlerts: resolveSystemAlerts,
+            production: resolvePayuniMode((k) => Deno.env.get(k)) === 'production',
             now: () => new Date(),
           }).catch((e) => {
             console.error('[reconcile-pending-payments] 正控例外，本輪不改判:', e);

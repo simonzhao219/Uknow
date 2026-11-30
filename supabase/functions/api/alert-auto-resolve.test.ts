@@ -1,0 +1,397 @@
+// ============================================================
+// 第 8 波 S2：同單已 completed 就自動標掉三種開通失敗告警（R7 P2-1＋W7-18；
+// migration 20261130000002_alert_auto_resolve）。
+//
+// 三種告警（同一張單的「付了錢、沒開通」在三個出口各寫一則）：
+//   * resolveOrderFromPayUni「付款處理失敗，需人工介入」（notify／對帳查詢路徑的 RPC 擲錯；
+//     context.kind=process_failed，舊列沒有 kind、以 message 認）
+//   * reconcile-pending-payments `resolve_failed`（對帳查詢路徑收斂失敗）
+//   * complete_paid_pending_orders `open_failed`（heal 單筆開通擲錯）
+// 三條收斂路徑（heal／notify／查詢）共用 resolve_order_open_alerts(order_id)：
+// 訂單必須已 completed 才標；只標同單；冪等。
+// ============================================================
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+import postgres from 'npm:postgres@3';
+import { encryptPayUni, generatePayUniHash } from './crypto.ts';
+import {
+  adminClient,
+  createTestUser,
+  deleteTestUsers,
+  ensureEdgeFunctionEnv,
+} from './test-helpers.ts';
+
+// 與 payuni-notify*.test.ts／reconcile-converge.test.ts 同一組值：各檔都在模組載入時寫環境變數。
+const KEY = '0123456789abcdef0123456789abcdef';
+const IV = '0123456789ab';
+const PRICE = 1200;
+
+ensureEdgeFunctionEnv();
+Deno.env.set('PAYUNI_MER_ID', 'TESTMER');
+Deno.env.set('PAYUNI_HASH_KEY', KEY);
+Deno.env.set('PAYUNI_HASH_IV', IV);
+Deno.env.set('PAYUNI_SANDBOX', 'false');
+Deno.env.set('FRONTEND_URL', 'https://frontend.test');
+Deno.env.set('RECONCILE_SECRET', 'reconcile-converge-test-secret');
+
+const { app } = await import('./index.ts');
+
+const DB_URL = Deno.env.get('SUPABASE_DB_URL') ??
+  'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+type Sql = postgres.Sql;
+
+const PROCESS_FAILED_MSG = '付款處理失敗，需人工介入';
+const RESOLVE_SIG = 'public.resolve_order_open_alerts(uuid)';
+
+let seq = 0;
+const tradeNo = (tag: string) => `AR${tag}${String(Date.now()).slice(-10)}${seq++}`;
+
+async function seedPending(sql: Sql, userId: string, t: string, paid: boolean) {
+  const [o] = await sql`
+    insert into public.payment_orders
+      (user_id, amount, status, payment_method, transaction_id, payuni_response, created_at)
+    values (${userId}, ${PRICE}, 'pending', 'payuni', ${t},
+      ${
+    paid
+      ? sql.json({ Status: 'SUCCESS', MerTradeNo: t, TradeNo: `PU-${t}`, TradeAmt: '1200' })
+      : null
+  },
+      now() - interval '1 hour')
+    returning id`;
+  return o.id as string;
+}
+
+/** 三種開通失敗告警各一則（舊格式的付款處理失敗：沒有 kind）。 */
+async function seedOpenAlerts(sql: Sql, orderId: string, t: string) {
+  await sql`select public.log_system_alert('resolveOrderFromPayUni', 'error', ${PROCESS_FAILED_MSG},
+    ${sql.json({ merTradeNo: t, error: 'deadlock detected' })})`;
+  await sql`select public.log_system_alert('reconcile-pending-payments', 'error', 'x',
+    ${sql.json({ reason: 'resolve_failed', tradeNo: t, message: 'deadlock detected' })})`;
+  await sql`select public.log_system_alert('complete_paid_pending_orders', 'error', 'x',
+    ${sql.json({ kind: 'open_failed', order_id: orderId, trade_no: t })})`;
+}
+
+type Row = { source: string; reason: string | null; open: boolean };
+
+/** 同單的所有告警（以單號或 order id 認），標出是否仍未處理。 */
+async function alertsOf(sql: Sql, orderId: string, t: string): Promise<Row[]> {
+  return (await sql`
+    select source, coalesce(context->>'kind', context->>'reason') as reason,
+      resolved_at is null as open
+    from public.system_alerts
+    where context->>'order_id' = ${orderId} or context->>'merTradeNo' = ${t}
+      or context->>'tradeNo' = ${t}
+    order by source, created_at`) as unknown as Row[];
+}
+
+async function cleanup(sql: Sql, orderId: string, t: string) {
+  await sql`delete from public.system_alerts
+    where context->>'order_id' = ${orderId} or context->>'merTradeNo' = ${t}
+      or context->>'tradeNo' = ${t}`;
+}
+
+// 以觸發器讓該會員的 subscriptions 寫入擲錯（＝開通失敗）；回傳拆除函式。
+async function failOpen(sql: Sql, userId: string, tag: string) {
+  const fn = `s2_fail_${tag}`;
+  await sql.unsafe(`
+    create or replace function public.${fn}() returns trigger language plpgsql as $f$
+    begin
+      if new.user_id = '${userId}'::uuid then raise exception 'injected open failure'; end if;
+      return new;
+    end $f$;
+    create trigger ${fn} before insert on public.subscriptions
+      for each row execute function public.${fn}();`);
+  return async () => {
+    await sql.unsafe(`drop trigger if exists ${fn} on public.subscriptions;
+      drop function if exists public.${fn}();`);
+  };
+}
+
+async function orderStatus(sql: Sql, id: string) {
+  const [o] = await sql`select status from public.payment_orders where id = ${id}`;
+  return o.status as string;
+}
+
+// ------------------------------------------------------------
+// 共用函式本身
+// ------------------------------------------------------------
+
+Deno.test('resolve_order_open_alerts：已 completed → 只標同單三種告警，別張單與金額不符不動、重跑回 0', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('A');
+  const other = tradeNo('B');
+  let id = '';
+  let otherId = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 本單' })).id;
+    const n = (await createTestUser(client, { name: '收斂 別單' })).id;
+    ids.push(m, n);
+    id = await seedPending(sql, m, t, true);
+    otherId = await seedPending(sql, n, other, true);
+    assertEquals((await sql`select public.complete_paid_pending_order(${id}::uuid) as r`)[0].r, {
+      outcome: 'completed',
+    });
+    await seedOpenAlerts(sql, id, t);
+    await seedOpenAlerts(sql, otherId, other);
+    // 同單但不是開通失敗：金額不符、找不到訂單——不在收斂範圍。
+    await sql`select public.log_system_alert('resolveOrderFromPayUni', 'error', '金額不符',
+      ${sql.json({ reason: 'amount_mismatch', merTradeNo: t })})`;
+    await sql`select public.log_system_alert('reconcile-pending-payments', 'error', '查無狀態',
+      ${sql.json({ reason: 'unknown_trade_status', tradeNo: t })})`;
+
+    const [r1] = await sql`select public.resolve_order_open_alerts(${id}::uuid) as n`;
+    assertEquals(r1.n, 3);
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'complete_paid_pending_orders', reason: 'open_failed', open: false },
+      { source: 'reconcile-pending-payments', reason: 'resolve_failed', open: false },
+      { source: 'reconcile-pending-payments', reason: 'unknown_trade_status', open: true },
+      { source: 'resolveOrderFromPayUni', reason: null, open: false },
+      { source: 'resolveOrderFromPayUni', reason: 'amount_mismatch', open: true },
+    ]);
+    assert((await alertsOf(sql, otherId, other)).every((a) => a.open), '別張單的告警不得被標');
+
+    const [r2] = await sql`select public.resolve_order_open_alerts(${id}::uuid) as n`;
+    assertEquals(r2.n, 0, '冪等');
+  } finally {
+    await cleanup(sql, id, t);
+    await cleanup(sql, otherId, other);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('resolve_order_open_alerts：訂單仍 pending → 不標任何告警', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('P');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 未開通' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, true);
+    await seedOpenAlerts(sql, id, t);
+    const [r] = await sql`select public.resolve_order_open_alerts(${id}::uuid) as n`;
+    assertEquals(r.n, 0);
+    assert((await alertsOf(sql, id, t)).every((a) => a.open), '還沒開通，告警要留著');
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('resolve_order_open_alerts：anon／authenticated 不可執行', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const rows = await sql`
+      select role, has_function_privilege(role, ${RESOLVE_SIG}, 'execute') as can
+      from unnest(array['anon', 'authenticated']) as role`;
+    assertEquals(rows.map((x) => [x.role, x.can]), [['anon', false], ['authenticated', false]]);
+  } finally {
+    await sql.end();
+  }
+});
+
+Deno.test('system_alerts：未處理告警有依 source 的部分索引（去重 exists 不掃整個 source）', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const rows = await sql`
+      select indexdef from pg_indexes
+      where schemaname = 'public' and tablename = 'system_alerts'
+        and indexname = 'idx_system_alerts_open_by_source'`;
+    assertEquals(rows.length, 1);
+    assert(String(rows[0].indexdef).includes('WHERE (resolved_at IS NULL)'), rows[0].indexdef);
+  } finally {
+    await sql.end();
+  }
+});
+
+// ------------------------------------------------------------
+// 三條收斂路徑
+// ------------------------------------------------------------
+
+Deno.test('heal 收斂：complete_paid_pending_order 開通成功 → 同單三種告警全標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('H');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 heal' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, true);
+    await seedOpenAlerts(sql, id, t);
+    const [r] = await sql`select public.complete_paid_pending_order(${id}::uuid) as r`;
+    assertEquals(r.r.outcome, 'completed');
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false, false, false]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+async function postNotify(data: Record<string, string>) {
+  const encryptInfo = await encryptPayUni(data, KEY, IV);
+  const hashInfo = await generatePayUniHash(encryptInfo, KEY, IV);
+  const form = new FormData();
+  form.set('EncryptInfo', encryptInfo);
+  form.set('HashInfo', hashInfo);
+  const res = await app.request('/api/webhooks/payuni/notify', { method: 'POST', body: form });
+  return (await res.json()).Status as string;
+}
+
+Deno.test('notify 收斂：開通擲錯寫 process_failed → 重送成功 → 該告警標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('N');
+  let id = '';
+  let teardown = async () => {};
+  try {
+    const m = (await createTestUser(client, { name: '收斂 notify' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    const paid = { Status: 'SUCCESS', MerTradeNo: t, TradeNo: `PU-${t}`, TradeAmt: '1200' };
+
+    teardown = await failOpen(sql, m, 'notify');
+    assertEquals(await postNotify(paid), 'FAILED');
+    const [a] = await sql`
+      select severity, message, context from public.system_alerts
+      where source = 'resolveOrderFromPayUni' and context->>'merTradeNo' = ${t}`;
+    assertEquals([a.severity, a.message, a.context.kind], [
+      'error',
+      PROCESS_FAILED_MSG,
+      'process_failed',
+    ]);
+
+    await teardown();
+    teardown = async () => {};
+    assertEquals(await postNotify(paid), 'SUCCESS');
+    assertEquals(await orderStatus(sql, id), 'completed');
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'resolveOrderFromPayUni', reason: 'process_failed', open: false },
+    ]);
+  } finally {
+    await teardown();
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('notify 收斂：訂單早已 completed、同單仍掛著告警 → 重送 notify 時標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('C');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 已完成' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, true);
+    await sql`select public.complete_paid_pending_order(${id}::uuid)`;
+    await seedOpenAlerts(sql, id, t);
+    assertEquals(
+      await postNotify({ Status: 'SUCCESS', MerTradeNo: t, TradeNo: `PU-${t}`, TradeAmt: '1200' }),
+      'SUCCESS',
+    );
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false, false, false]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+/** 只攔 PayUni 的請求；Supabase 的請求照常送到本機 DB（同 reconcile-converge.test.ts）。 */
+async function withPayUni<T>(decrypted: Record<string, string>, fn: () => Promise<T>) {
+  const encryptInfo = await encryptPayUni(decrypted, KEY, IV);
+  const real = globalThis.fetch;
+  globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(url).hostname.endsWith('payuni.com.tw')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ Status: 'SUCCESS', EncryptInfo: encryptInfo }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
+    return real(input, init);
+  };
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+async function runReconcile() {
+  const res = await app.request('/api/internal/reconcile-pending-payments', {
+    method: 'POST',
+    headers: {
+      'x-internal-secret': 'reconcile-converge-test-secret',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ trigger: 'manual' }),
+  });
+  await res.body?.cancel();
+}
+
+Deno.test('查詢＋heal 收斂（R7 P2-1）：查詢路徑開通擲錯留兩則 error → 下一輪 heal 開通 → 兩則都標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('Q');
+  let id = '';
+  let teardown = async () => {};
+  try {
+    const m = (await createTestUser(client, { name: '收斂 查詢' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    const paid = { MerTradeNo: t, TradeStatus: '1', TradeAmt: String(PRICE) };
+
+    teardown = await failOpen(sql, m, 'query');
+    await withPayUni(paid, runReconcile);
+    assertEquals(await orderStatus(sql, id), 'pending');
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'reconcile-pending-payments', reason: 'resolve_failed', open: true },
+      { source: 'resolveOrderFromPayUni', reason: 'process_failed', open: true },
+    ]);
+
+    await teardown();
+    teardown = async () => {};
+    // 查詢回應已存成 SUCCESS → 這一輪由 heal pre-pass 開通（不再走查詢）。
+    await withPayUni(paid, runReconcile);
+    assertEquals(await orderStatus(sql, id), 'completed');
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false, false]);
+  } finally {
+    await teardown();
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('查詢收斂：查詢路徑直接開通成功 → 同單既有告警標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('R');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 查詢成功' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await seedOpenAlerts(sql, id, t);
+    await withPayUni({ MerTradeNo: t, TradeStatus: '1', TradeAmt: String(PRICE) }, runReconcile);
+    assertEquals(await orderStatus(sql, id), 'completed');
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false, false, false]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
