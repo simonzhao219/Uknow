@@ -89,3 +89,19 @@
 測試：Deno 測試要有超過 1000 列的案例（seed 1001+ 列，證明不截斷或會擲錯）；前端改動有 vitest。
 流程：`git checkout -B fix/postgrest-row-cap origin/develop`，`npm install -g deno`，跑 `/fix-bug`（對話內規劃、自審一輪、紅綠相位 commit）。正式站量級（刊登數、會員數、單人最多一代數）要的話 send_message 給主 session 代跑唯讀 SQL。
 ```
+
+## S5. 後台推薦樹：換線實際寫入時點（Opus，三段式，`feature/referral-rewire-written-at`）
+
+```text
+工項 S5（plan.md §B S5；R6 P2-4、W7-1、W7-5、W8-6）。有完成才上（W8-1）；沒完成順延第 9 波。
+出處（逐字讀）：`git show b7e5e85:docs/plans/launch-wave-6/review.md` §1.3 P2-4（`20261116000004:81-84`、`:114`；`20261117000001:199`——`changed_at` 取付款時點）與 §1.4「P2-4 升 P1：未升」的理由。情境：U 的新約單 T1 付款但 notify 遺失、待開通；U 的被推薦人 D 在 T2 付款，當時 edge 仍指舊推薦人 O，第 2 代發給 O；T3 自癒把 U 換到 N，`changed_at` 回填成 T1。後台審 D 在 T2 的付款時，閘門判「可判定」，鏈上第 2 代是 N、實發是 O → 標紅「收獎人不符」，客服可能據此誤補發給 N。
+建議修法（規劃比較後定）：另記換線實際寫入時點（例：`referred_by_written_at`），推薦樹閘門改成「付款時點或寫入時點任一晚於被審付款」即判「不可判定」；最低限度在詳情加一句「該會員有晚到開通的新約單時，結果僅供參考」。
+規劃必答：寫入時點從哪幾條路徑寫（0d 換線、heal、notify、後台手動）與既有資料怎麼回填（歷史列無法得知真實寫入時點時的保守值）；閘門改動對 W6-15～19、W6-21（規格書 §13.2）既有判讀的影響；migration 以相關函式最新定義為基準（`process_successful_payment` 與推薦樹函式，S2 #544 剛動過 `complete_paid_pending_order`／`20261130000004`，現算）；前端 `AdminReferralTree` 若動要量 bundle（總 JS raw 1983.6／1984 kB、entry gzip 316.4／316.5，W7-12）；正式站 migration 安全（新舊 Edge × 新舊 DB）。
+不在範圍：R6 P2-5、P2-6、P2-10、W6-16（第 9 波候選）。
+流程：
+1. `git checkout -B feature/referral-rewire-written-at origin/develop`，`npm install -g deno`，跑 `/plan-feature referral-rewire-written-at`（自動接 /review-plan）。讀規格書 §7、§13.2、supabase/README.md 推薦樹段。
+2. /review-plan 後**停下**，send_message 回報主 session（摘要、開放問題、需業主裁決的題目＋建議）。
+3. 業主會在本 session 親打 `/tdd-implement referral-rewire-written-at`。
+4. 需要正式站／develop 資料（有無晚到開通的新約單、換線筆數），send_message 給主 session 代跑唯讀 SQL。
+5. 收尾照 /tdd-implement：刪規劃檔、規格書 §13.2 與 supabase/README.md 同步、check-spec-drift.py、check-migration-versions.py。合併前主 session 會派獨立審查。
+```

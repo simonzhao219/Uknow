@@ -17,7 +17,7 @@
 | W8-1 | 本波範圍 | **S1、S2 必上**；S4、S6 有完成才上；S5 有完成才上（被推翻：只 S1 必上；S1＋S2＋S4 必上；S1～S6 全必上） |
 | W8-2 | 首批派工 | **S1（Opus）＋S2（Opus）＋S6（Sonnet）同時開**（被推翻：只開 S1＋S2；只開 S1；S1＋S2＋S4） |
 | W8-3 | 排程 journey 去留（交接 §2-6） | **(b)＋(c)：停用排程，業主同步向 PayUni 申請重置 sandbox 額度**，恢復後再開（被推翻：改 webhook 模式；只申請重置；先不動）。主 session 已在本分支把 `journey-scheduled.yml` 的 `schedule:` 註解掉（≤10 行 CI 修補），workflow_dispatch 保留 |
-| W8-4 | 整合開關（交接 §2-1） | 業主去 Dashboard 看後回報；S1 先讀碼與規劃，回報後再定 develop 驗證步驟 |
+| W8-4 | 整合開關（交接 §2-1） | 業主去 Dashboard 看後回報；S1 先讀碼與規劃，回報後再定 develop 驗證步驟。**11/30 結案（主 session）**：MCP `list_branches` 顯示正式站 `main` 綁 git main（persistent develop 綁 develop），加上第 7 波 main push 即部署 Edge 的實證＝「Deploy to production」開著；S1 已在 develop 實證生效，不再需要業主看 Dashboard（整合 log warning 原文未看，列未驗） |
 
 **主 session 定的**
 
@@ -68,9 +68,9 @@
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
-| S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 | 修 W8-10 |
+| S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 ✅ 99e128d | 收工 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
-| S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 | 主 session 審過；等 rebase＋CI |
+| S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 ✅ 7afdfc3 | 收工 |
 | S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
 | S1 審 | `session_01MQovbBmpiJrHDRW3pyuZ1X` | Opus | — | 審 #546 | 收工（P0 0／P1 0／P2 6） |
 
@@ -85,6 +85,9 @@
 | 11/30 15:15 | S1 修 W8-9（紅 e39b97f／綠 9bb6467），主 session 核 delta（self-test 73 條、全 repo 掃描綠）、CI 全綠。合併前基準：develop `api` v918（07:01:41 UTC）、正式站 v248（11/27 01:23 UTC）→ **#546 合進 develop（c0c116e，約 07:14 UTC）** | develop 驗證 |
 | 11/30 15:25 | **S1 develop 驗證通過**：合併後 07:14:46 MCP 仍 v918；develop `function_edge_logs` 06:55～07:40 只有 v918（最後 07:07）與 v920（首見 07:23:14），**無 v919 流量**；deploy-supabase run 46373280045「部署 Edge Function」07:23:08～12，v920 updated_at＝07:23:10，煙霧測試「線上函式已是 c0c116e、Edge 版本：v920」。v919 推定是同一 run 的 `secrets set DEPLOY_SHA`（07:23:06～08；第 7 波 v247→v248 同樣一次部署跳兩號）。整合 log 原文（no functions declared）未看——只在 Dashboard，W8-4 待業主 | 晉升時核對正式站 v248 在核准前不變（§4） |
 | 11/30 15:20 | S4 #547 主 session 審過（selectAllPages 全序排序＋count 對帳、首頁剛好 1000 列才從頭分頁、提領搜尋 151 偵測→422；nit：無 count 分支註解與行為不符）；真 DB 1001 列案例與紅燈 36b479d 已補（hash 以 PR 內文為準）；bundle 總 raw 1983.6／1984、entry gzip 316.4／316.5（預算內）。#544 獨立審查交件 P0 0／P1 0／P2 4 → 主 session 定 **W8-10**，退回 S2 | S4 rebase→CI→合；S2 修 W8-10 |
+| 11/30 15:30 | S4 rebase、nit 改成缺 count 即擲錯、CI 全綠 → **#547 合進 develop（7afdfc3）**，S4 收工。未驗：提領頁 422 文案未在真瀏覽器目視 | — |
+| 11/30 15:45 | 業主在場：主 session 代跑告警形狀查詢（兩環境）——develop 未處理＝`payuni-positive-control` 兩則（control_failed error、sample_stale warning，11/24 21:07 UTC，皆帶 reason、無 kind／merTradeNo）；正式站未處理 0；全歷史 `resolveOrderFromPayUni`／`reconcile-pending-payments`／`complete_paid_pending_orders`：正式站只有 expired_query_failed 5 則、develop 0——**從未出現「付款處理失敗」**，舊字形風險不存在 → 轉 S2。W8-4 以 MCP 分支清單＋第 7 波實證結案。主 session 在業主 Gmail 擬 PayUni 客服草稿（重置 sandbox 額度＋附帶詢問 403；未寄，待業主填商店代號後寄出） | 業主寄 PayUni 信 |
+| 12/01 00:30 | S2 修 W8-10（8d5018a；主 session 核 delta：寫告警後再收斂一次、守衛保證未 completed 不誤標）、CI 全綠（Supabase Preview 紅＝改號，非閘門）→ **#544 合進 develop（99e128d）**，S2 收工。**必上 S1、S2 全數合併**。照 W8-6 開 S5 | develop 實證：EXPLAIN 部分索引、兩則正控告警被標；業主裁晉升時點 |
 
 ---
 
