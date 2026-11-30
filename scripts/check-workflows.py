@@ -509,6 +509,24 @@ def required_workflow_violations(filenames: list[str]) -> list[str]:
     ]
 
 
+# 規則 15 的對象:supabase/config.toml(W7-24;第 8 波 S1)
+SUPABASE_CONFIG = ROOT / "supabase" / "config.toml"
+
+
+def config_violations(text: str) -> list[str]:
+    """規則 15(a):config.toml 不得宣告 functions(red 階段 stub)。"""
+    return []
+
+
+CONFIG_CASES: list[tuple[str, str, int]] = [
+    ("只有 project_id → 通過", 'project_id = "abc"\n', 0),
+    ("宣告 [functions.api] → 違規(R7 P1-1 事故形態)", 'project_id = "abc"\n\n[functions.api]\nverify_jwt = false\n', 1),
+    ("縮排的 [functions.x] 一樣算宣告 → 違規", '  [functions.other]\n  enabled = true\n', 1),
+    ("註解掉的宣告與說明文字 → 通過", '# [functions.api] 已拿掉,見規則 15\n# functions 由 workflow 部署\n', 0),
+    ("[edge_runtime] 等其他段 → 通過(本規則只管 functions 宣告)", '[edge_runtime]\npolicy = "per_worker"\n', 0),
+]
+
+
 REQUIRED_CASES: list[tuple[str, list[str], int]] = [
     ("deploy-supabase.yml 存在 → 通過", ["ci.yml", "deploy-supabase.yml"], 0),
     ("deploy-supabase.yml 被改名或刪除 → 違規", ["ci.yml", "deploy-edge.yml"], 1),
@@ -519,6 +537,10 @@ def self_test() -> int:
     failures: list[str] = []
     for label, names, want in REQUIRED_CASES:
         got = len(required_workflow_violations(names))
+        if got != want:
+            failures.append(f"  FAIL: {label} — 預期 {want} 筆違規,實得 {got}")
+    for label, text, want in CONFIG_CASES:
+        got = len(config_violations(text))
         if got != want:
             failures.append(f"  FAIL: {label} — 預期 {want} 筆違規,實得 {got}")
     for label, snippet, want in CASES:
@@ -535,7 +557,10 @@ def self_test() -> int:
         print("check-workflows 表格案例未過:")
         print("\n".join(failures))
         return 1
-    print(f"check-workflows self-test: OK（{len(CASES) + len(NAMING_CASES) + len(REQUIRED_CASES)} 條案例）")
+    print(
+        f"check-workflows self-test: OK（"
+        f"{len(CASES) + len(NAMING_CASES) + len(REQUIRED_CASES) + len(CONFIG_CASES)} 條案例）"
+    )
     return 0
 
 
@@ -548,6 +573,10 @@ def scan() -> int:
     for msg in required_workflow_violations(names):
         print(f"FAIL: {msg}")
         fail = 1
+    if SUPABASE_CONFIG.is_file():
+        for msg in config_violations(SUPABASE_CONFIG.read_text(encoding="utf-8")):
+            print(f"FAIL: {SUPABASE_CONFIG.relative_to(ROOT)}: {msg}")
+            fail = 1
     for path in sorted(WORKFLOW_DIR.glob("*.yml")) + sorted(WORKFLOW_DIR.glob("*.yaml")):
         text = path.read_text(encoding="utf-8")
         for msg in list(violations(text)) + naming_violations(text, path.name):
@@ -582,7 +611,7 @@ def _r14(
     deploy = (
         "      - name: 部署\n        run: |\n"
         "          for attempt in 1 2 3; do\n"
-        "            supabase functions deploy api --project-ref x && exit 0\n"
+        "            supabase functions deploy api --project-ref x --no-verify-jwt && exit 0\n"
         "            sleep 30\n"
         "          done\n"
     )
@@ -821,6 +850,51 @@ NAMING_CASES: list[tuple[str, str, str, int]] = [
         ),
         "x.yml",
         0,
+    ),
+    # --- 規則 15(b):config.toml 不再宣告 verify_jwt,旗標是唯一來源(第 8 波 S1) ---
+    (
+        "supabase functions deploy 沒帶 --no-verify-jwt → 違規(PayUni 回調不帶 JWT,會被 gateway 擋)",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --use-api --project-ref x && exit 0\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        1,
+    ),
+    (
+        "旗標換行寫在下一行(反斜線續行)→ 通過",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --use-api \\\n"
+            "              --project-ref x --no-verify-jwt && exit 0\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        0,
+    ),
+    (
+        "只有註解提到 --no-verify-jwt、指令本身沒帶 → 違規",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          # 記得 --no-verify-jwt\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --project-ref x && exit 0\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        1,
     ),
     # --- 規則 13:webhook 模式必須帶未過期的到期日(2026-10-07) ---
     (
