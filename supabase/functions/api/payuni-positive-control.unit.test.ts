@@ -36,6 +36,7 @@ function harness(over: Partial<PositiveControlDeps> = {}) {
   const records: ControlRecord[] = [];
   const alerts: Alert[] = [];
   const queried: string[] = [];
+  const resolved: { source: string; dedupe: Record<string, string> }[] = [];
   const deps: PositiveControlDeps = {
     latest: () => Promise.resolve(null),
     pickSample: () => Promise.resolve({ tradeNo: 'SAMPLE1', completedAt: SAMPLE_AT }),
@@ -51,10 +52,15 @@ function harness(over: Partial<PositiveControlDeps> = {}) {
       alerts.push({ source, dedupe, message, severity });
       return Promise.resolve();
     },
+    resolveAlerts: (source, dedupe) => {
+      resolved.push({ source, dedupe });
+      return Promise.resolve();
+    },
+    production: true,
     now: () => NOW,
     ...over,
   };
-  return { deps, records, alerts, queried };
+  return { deps, records, alerts, queried, resolved };
 }
 
 const errorAlerts = (alerts: Alert[]) => alerts.filter((a) => a.severity === 'error');
@@ -303,6 +309,83 @@ Deno.test('正控樣本 14 天整（含）以內 → 不寫 warning', async () =
   const h = harness({ pickSample: () => Promise.resolve({ tradeNo: 'EDGE1', completedAt: edge }) });
   await runPositiveControl(h.deps);
   assertEquals(h.alerts, []);
+});
+
+// ------------------------------------------------------------
+// 自動標處理（R7 P2-3）：正控轉成功標掉 control_failed；樣本不再變舊標掉 sample_stale；
+// sandbox（develop）沒有真實付款、樣本必然變舊，sample_stale 不寫、既有的標掉
+// ------------------------------------------------------------
+
+const resolvedReasons = (r: { source: string; dedupe: Record<string, string> }[]) =>
+  r.map((x) => [x.source, x.dedupe.reason]);
+
+Deno.test('正控自動標處理：本輪 success → 標掉 control_failed（只標同 reason）', async () => {
+  const h = harness();
+  await runPositiveControl(h.deps);
+  assertEquals(resolvedReasons(h.resolved).filter(([, r]) => r === 'control_failed'), [
+    [CONTROL_ALERT_SOURCE, 'control_failed'],
+  ]);
+  assertEquals(h.resolved.every((x) => Object.keys(x.dedupe).length === 1), true);
+});
+
+Deno.test('正控自動標處理：本輪 failed／no_sample → 不標 control_failed', async () => {
+  for (
+    const over of [
+      { query: () => Promise.resolve({ raw: { Status: 'QUERY03001' }, decrypted: null }) },
+      { pickSample: () => Promise.resolve(null) },
+    ] as Partial<PositiveControlDeps>[]
+  ) {
+    const h = harness(over);
+    await runPositiveControl(h.deps);
+    assertEquals(resolvedReasons(h.resolved).filter(([, r]) => r === 'control_failed'), []);
+  }
+});
+
+Deno.test('正控自動標處理：本輪沒跑（沿用最近一次 success）→ 不標任何告警', async () => {
+  const h = harness({
+    latest: () => Promise.resolve({ checkedAt: ago(1 * HOUR), outcome: 'success' }),
+  });
+  await runPositiveControl(h.deps);
+  assertEquals(h.resolved, []);
+});
+
+Deno.test('正控自動標處理：正式站樣本 14 天內 → 標掉 sample_stale；超過 → 寫 warning、不標', async () => {
+  const fresh = harness();
+  await runPositiveControl(fresh.deps);
+  assertEquals(resolvedReasons(fresh.resolved).filter(([, r]) => r === 'sample_stale'), [
+    [CONTROL_ALERT_SOURCE, 'sample_stale'],
+  ]);
+
+  const old = ago(SAMPLE_STALE_DAYS * 24 * HOUR + 1);
+  const stale = harness({
+    pickSample: () => Promise.resolve({ tradeNo: 'OLD1', completedAt: old }),
+  });
+  await runPositiveControl(stale.deps);
+  assertEquals(resolvedReasons(stale.resolved).filter(([, r]) => r === 'sample_stale'), []);
+  assertEquals(stale.alerts.map((a) => a.dedupe.reason), ['sample_stale']);
+});
+
+Deno.test('正控 sandbox：樣本超過 14 天 → 不寫 sample_stale、把既有的標掉，改判不受影響', async () => {
+  const old = ago(SAMPLE_STALE_DAYS * 24 * HOUR + 1);
+  const h = harness({
+    production: false,
+    pickSample: () => Promise.resolve({ tradeNo: 'OLD1', completedAt: old }),
+  });
+  const s = await runPositiveControl(h.deps);
+  assertEquals(s.fresh, true);
+  assertEquals(h.alerts, []);
+  assertEquals(resolvedReasons(h.resolved).filter(([, r]) => r === 'sample_stale'), [
+    [CONTROL_ALERT_SOURCE, 'sample_stale'],
+  ]);
+});
+
+Deno.test('正控 sandbox：失敗仍寫 control_failed error（只有 sample_stale 分環境）', async () => {
+  const h = harness({
+    production: false,
+    query: () => Promise.resolve({ raw: { Status: 'QUERY03001' }, decrypted: null }),
+  });
+  await runPositiveControl(h.deps);
+  assertEquals(errorAlerts(h.alerts).map((a) => a.dedupe.reason), ['control_failed']);
 });
 
 // ------------------------------------------------------------

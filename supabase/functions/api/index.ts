@@ -7,6 +7,7 @@ import { cors } from 'npm:hono@4/cors';
 import { etag, RETAINED_304_HEADERS } from 'npm:hono@4/etag';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { decryptPayUni, encryptPayUni, generatePayUniHash } from './crypto.ts';
+import { readEdgeVersion } from './edge-version.ts';
 import {
   signMemberToken,
   verifyMemberToken,
@@ -37,6 +38,7 @@ import { extractPayUniTrades, pickSameTrade, withQueryPayTime } from './payuni-q
 import { createReferralInviteHandlers, type ReferralInviteDeps } from './referral-invite.ts';
 import { adminAuthorizer, createAdminReferralTreeHandlers } from './admin-referral-tree.ts';
 import { deriveNodeStatus } from './node-status.ts';
+import { selectAllPages, selectInChunks } from './paging.ts';
 import {
   ACCOUNT_SUSPENDED,
   ALREADY_ACTIVE_MESSAGE,
@@ -1378,6 +1380,8 @@ app.get('/admin/features', (c) => {
 // 所有 /admin/** 路由統一守門：requireAuth + profiles.is_admin。
 // ============================================================
 
+const WITHDRAWAL_SEARCH_CAP = 150;
+
 // GET /admin/withdrawals?status=
 // 提領單列表（含申請人資料與身分證照片簽名網址）
 app.get('/admin/withdrawals', async (c) => {
@@ -1398,9 +1402,20 @@ app.get('/admin/withdrawals', async (c) => {
   // 空集合要當成「查無此人」而不是「不篩」，否則搜尋不到的字串會回傳全部。
   let searchUserIds: string[] | null = null;
   if (search) {
-    const { data: hits } = await client.from('profiles')
+    // 命中上限 WITHDRAWAL_SEARCH_CAP：再多的 id 塞不進 .in() 的 URL，也不該靜默截斷——
+    // 多撈 1 筆偵測超量，超過就明確回 422 請使用者縮小條件。
+    const { data: hits, error: hitsErr } = await client.from('profiles')
       .select('id')
-      .ilike('name', `%${search}%`);
+      .ilike('name', `%${search}%`)
+      .order('id', { ascending: true })
+      .limit(WITHDRAWAL_SEARCH_CAP + 1);
+    if (hitsErr) {
+      console.error('[admin/withdrawals] 會員搜尋失敗:', hitsErr);
+      return c.json({ error: { message: '查詢提領單失敗' } }, 500);
+    }
+    if ((hits ?? []).length > WITHDRAWAL_SEARCH_CAP) {
+      return c.json({ error: { message: '符合的會員過多，請輸入更完整的姓名' } }, 422);
+    }
     searchUserIds = (hits ?? []).map((p: any) => p.id);
   }
 
@@ -2464,6 +2479,37 @@ async function persistRawResponseBestEffort(merTradeNo: string, data: Record<str
   }
 }
 
+/**
+ * 自動標處理（第 8 波 S2）：`source`＋`dedupe` 每個欄位都相同的未處理告警標 resolved_at。
+ * 與 logSystemAlertOnce 的去重鍵同一套比對（context->>k = v），寫入端與收斂端才對得上。
+ * best-effort：標不掉只是告警多掛一輪，不能讓呼叫端失敗。
+ */
+export async function resolveSystemAlerts(source: string, dedupe: Record<string, string>) {
+  try {
+    let q = sb().from('system_alerts').update({ resolved_at: new Date().toISOString() })
+      .eq('source', source);
+    for (const [k, v] of Object.entries(dedupe)) q = q.eq(`context->>${k}`, v);
+    const { error } = await q.is('resolved_at', null);
+    if (error) console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, error);
+  } catch (e) {
+    console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, e);
+  }
+}
+
+/**
+ * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
+ */
+// deno-lint-ignore no-explicit-any
+async function resolveOrderOpenAlertsBestEffort(orderId: string, client: any = sb()) {
+  try {
+    const { error } = await client.rpc('resolve_order_open_alerts', { p_order_id: orderId });
+    if (error) console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, error);
+  } catch (e) {
+    console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, e);
+  }
+}
+
 // ============================================================
 // 工具：把邊緣函數這端發生的失敗寫進 system_alerts，讓卡單/失敗有
 // 地方可查。跟 SQL 那邊的 log_system_alert() 是同一張表，只是這裡是
@@ -2743,6 +2789,8 @@ async function resolveOrderFromPayUni(
     return { ok: false, message: 'order not found' };
   }
   if (order.status === 'completed') {
+    // 早已開通（例：heal 先完成）卻仍有同單開通失敗告警掛著 → 一併標掉（第 8 波 S2）。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: true, status: 'SUCCESS' };
   }
 
@@ -2779,12 +2827,20 @@ async function resolveOrderFromPayUni(
     // 我方入帳流程炸掉，必須人工介入。
     await logSystemAlert(
       'resolveOrderFromPayUni',
-      { merTradeNo: MerTradeNo, error: error.message },
+      // kind 給收斂端（resolve_order_open_alerts）認；message 是舊列的認法，改了要同步該函式。
+      { merTradeNo: MerTradeNo, error: error.message, kind: 'process_failed' },
       '付款處理失敗，需人工介入',
       'error',
     );
+    // W8-10（審查 P2-1）：RPC 擲錯與寫告警之間，同單可能已被另一條路徑（notify 重送、heal）
+    // 開通並先跑過收斂——那時這則還不存在、標不到。寫完再收斂一次：訂單仍未 completed 時
+    // 是 no-op（函式內有守衛），所以不會誤標真正的失敗。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: false, message: error.message };
   }
+
+  // notify／對帳查詢兩條收斂路徑：開通了 → 同單三種開通失敗告警標掉（heal 在 SQL 端呼叫同一支）。
+  await resolveOrderOpenAlertsBestEffort(order.id);
 
   // 機會性補跑：如果這次呼叫的周邊邏輯（推薦碼/獎勵/任務進度）因為
   // 任何原因沒完全跑完，這裡立刻再試一次，不用等使用者剛好回來看
@@ -3045,6 +3101,8 @@ export async function reconcilePendingOrders(
           'PayUni 回報已付款但對帳收斂失敗——請人工確認會籍',
           'error',
         );
+        // W8-10（審查 P2-1）：同上——resolveFn 失敗到這則寫入之間若同單已被開通，補收斂一次。
+        await resolveOrderOpenAlertsBestEffort(order.id, client);
       }
     } catch (e) {
       // 刻意維持 warning（#460 P1-3 評估過）：例外多半是查詢端 HTTP／網路故障，
@@ -3232,6 +3290,8 @@ app.post('/internal/reconcile-pending-payments', async (c) => {
             ...positiveControlDbDeps(sb),
             query: payUniQueryRaw,
             alertOnce: logSystemAlertOnce,
+            resolveAlerts: resolveSystemAlerts,
+            production: resolvePayuniMode((k) => Deno.env.get(k)) === 'production',
             now: () => new Date(),
           }).catch((e) => {
             console.error('[reconcile-pending-payments] 正控例外，本輪不改判:', e);
@@ -4221,40 +4281,18 @@ export function maskNameByGen(raw: string | null | undefined, gen: number): stri
   return chars.length === 2 ? chars[0] + '•' : chars[0] + '•••' + chars[chars.length - 1];
 }
 
-// .in() 分批：PostgREST 的 .in() 走 URL query，上千個 UUID 會爆 URL 長度上限，
-// 一律切塊撈再合併。查詢失敗擲出，
-// 由各 handler 統一回 500——先前「錯誤靜默轉空樹」會讓使用者誤以為沒有下線。
-const IN_CHUNK = 150;
-async function selectInChunks(
-  client: any,
-  table: string,
-  columns: string,
-  col: string,
-  ids: string[],
-): Promise<any[]> {
-  const out: any[] = [];
-  for (let i = 0; i < ids.length; i += IN_CHUNK) {
-    const { data, error } = await client.from(table).select(columns).in(
-      col,
-      ids.slice(i, i + IN_CHUNK),
-    );
-    if (error) throw new Error(`${table} 查詢失敗: ${error.message}`);
-    out.push(...(data ?? []));
-  }
-  return out;
-}
-
 // 觀看者的 3 代子樹（edges + enrichment）一次載齊。
 // edges 三條索引查詢極便宜；enrichment 目前一律全撈（search 需要全體真名）。
 // attention 只需要一代的狀態，卻同樣載整張三代樹——日後若 profiling 顯示
 // attention／children 端點太重，從這裡細分（attention 只撈一代是第一刀）。
 async function loadNetwork(client: any, viewerId: string) {
-  const { data: gen1Raw, error: gen1Err } = await client
-    .from('referral_edges')
-    .select('referee_user_id, referred_at')
-    .eq('referrer_user_id', viewerId);
-  if (gen1Err) throw new Error(`referral_edges 查詢失敗: ${gen1Err.message}`);
-  const gen1Edges = gen1Raw ?? [];
+  const gen1Edges = await selectAllPages<any>((from, to) =>
+    client
+      .from('referral_edges')
+      .select('referee_user_id, referred_at', { count: 'exact' })
+      .eq('referrer_user_id', viewerId)
+      .order('referee_user_id', { ascending: true })
+      .range(from, to), 'referral_edges');
   const gen1Ids = gen1Edges.map((e: any) => e.referee_user_id);
 
   const gen2Edges = gen1Ids.length
@@ -4264,6 +4302,7 @@ async function loadNetwork(client: any, viewerId: string) {
       'referee_user_id, referrer_user_id, referred_at',
       'referrer_user_id',
       gen1Ids,
+      ['referee_user_id'],
     )
     : [];
   const gen2Ids = gen2Edges.map((e: any) => e.referee_user_id);
@@ -4275,6 +4314,7 @@ async function loadNetwork(client: any, viewerId: string) {
       'referee_user_id, referrer_user_id, referred_at',
       'referrer_user_id',
       gen2Ids,
+      ['referee_user_id'],
     )
     : [];
   const gen3Ids = gen3Edges.map((e: any) => e.referee_user_id);
@@ -4298,9 +4338,16 @@ async function loadNetwork(client: any, viewerId: string) {
 
   const [profiles, listings, accounts] = allIds.length
     ? await Promise.all([
-      selectInChunks(client, 'profiles', 'id, name, suspended_at', 'id', allIds),
-      selectInChunks(client, 'listings', 'user_id, id', 'user_id', allIds),
-      selectInChunks(client, 'user_account_status', 'user_id, status, end_date', 'user_id', allIds),
+      selectInChunks(client, 'profiles', 'id, name, suspended_at', 'id', allIds, ['id']),
+      selectInChunks(client, 'listings', 'user_id, id', 'user_id', allIds, ['id']),
+      selectInChunks(
+        client,
+        'user_account_status',
+        'user_id, status, end_date',
+        'user_id',
+        allIds,
+        ['user_id'],
+      ),
     ])
     : [[], [], []];
   const profMap: Record<string, any> = Object.fromEntries(profiles.map((p: any) => [p.id, p]));
@@ -5080,6 +5127,8 @@ app.get('/health', async (c) => {
     ok: true,
     ts: new Date().toISOString(),
     sha: read('DEPLOY_SHA') ?? 'unknown',
+    // sha 只有 workflow 部署會更新；edgeVersion 不論誰部署都會變（edge-version.ts）。
+    ...readEdgeVersion(read),
     payuniMode: resolvePayuniMode(read),
     payuniConfigured: isPayuniConfigured(read),
     // 與 payuniConfigured 同一個理由：這個設定沒有任何外顯訊號。缺 secret 時
