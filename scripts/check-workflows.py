@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,6 +161,20 @@ CANCEL_IN_PROGRESS_FALSE = re.compile(r"^\s*cancel-in-progress\s*:\s*false\s*$",
 #         `Data limit exceeded`、ghcr `toomanyrequests`,都在任何測試跑之前)。
 FUNCTIONS_DEPLOY = re.compile(r"supabase\s+(?:functions\s+deploy|start)\b")
 DEPLOY_ONLY = re.compile(r"supabase\b[^\n]*?\bfunctions\s+deploy\b")
+NO_VERIFY_JWT = re.compile(r"--no-verify-jwt(?![\w-])")
+QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
+
+
+def _deploy_without_jwt_flag(line: str) -> bool:
+    """規則 15(b) 的單行判斷:先挖掉引號字串(echo 訊息、--project-ref "${{ … }}")與行尾
+    # 註解,剩下的才是指令本體(審查 P2-5);echo 開頭的行不是部署。"""
+    body = TRAILING_COMMENT.sub("", QUOTED.sub("''", line)).strip()
+    if body.startswith("echo ") or not DEPLOY_ONLY.search(body):
+        return False
+    return not NO_VERIFY_JWT.search(body)
+
+
 RETRY_LOOP = re.compile(r"^\s*for\s+\w+\s+in\b", re.M)
 SLEEP_CALL = re.compile(r"\bsleep\s+\S")
 
@@ -301,7 +316,7 @@ def naming_violations(text: str, filename: str = "<inline>") -> list[str]:
     for bl in _steps(text):
         code = "\n".join(l for l in bl.splitlines() if not l.lstrip().startswith("#"))
         joined = re.sub(r"\\\n\s*", " ", code)
-        if any(DEPLOY_ONLY.search(l) and "--no-verify-jwt" not in l for l in joined.splitlines()):
+        if any(_deploy_without_jwt_flag(l) for l in joined.splitlines()):
             found.append(
                 "supabase functions deploy 沒帶 --no-verify-jwt——config.toml 不宣告 functions(規則 15a),"
                 "旗標是 verify_jwt=false 的唯一來源;漏帶時 gateway 驗 JWT,PayUni 付款回調全被擋。"
@@ -526,19 +541,29 @@ def required_workflow_violations(filenames: list[str]) -> list[str]:
 SUPABASE_CONFIG = ROOT / "supabase" / "config.toml"
 
 
-FUNCTIONS_SECTION = re.compile(r"^\s*\[functions\.", re.M)
-
-
 def config_violations(text: str) -> list[str]:
-    """規則 15(a):config.toml 不得宣告 `[functions.<slug>]`。
+    """規則 15(a):config.toml 不得宣告 functions——頂層 `functions`,或任何 `remotes.<env>.functions`。
 
     Supabase GitHub 整合的 deploy 步驟會部署 config 宣告的函式——push／merge／開 PR
     都會,不經 CI、不經 `production` 核准(R7 P1-1:第 7 波正式站 Edge 早於核准 25 小時
     換版)。不宣告時官方行為是「deploys nothing and finishes with a warning」。
+    以 TOML 解析而非 regex(審查 P2-1):`[ functions.api ]`、dotted key
+    `functions.api.verify_jwt`、`[remotes.x.functions.api]` 都是合法宣告。tomllib 是
+    標準庫(3.11+),不違反免依賴安裝的契約。解析失敗即紅:判斷不了就不放行。
     """
-    if FUNCTIONS_SECTION.search(text):
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        return [f"supabase/config.toml 無法以 TOML 解析({e})——判斷不了有沒有宣告 functions,不放行。"]
+    where = []
+    if "functions" in data:
+        where.append("functions")
+    remotes = data.get("remotes")
+    if isinstance(remotes, dict):
+        where += [f"remotes.{k}.functions" for k, v in remotes.items() if isinstance(v, dict) and "functions" in v]
+    if where:
         return [
-            "宣告了 [functions.<slug>]——Supabase GitHub 整合會在 push／merge／開 PR 時直接部署它,"
+            f"宣告了 {'、'.join(where)}——Supabase GitHub 整合會在 push／merge／開 PR 時直接部署它,"
             "繞過 deploy-supabase.yml 的 CI 綠燈與 production 核准(R7 P1-1)。"
             "拿掉整段;verify_jwt 由 workflow 的 --no-verify-jwt 旗標表達(規則 15b)。"
         ]

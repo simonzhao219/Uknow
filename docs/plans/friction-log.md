@@ -3630,4 +3630,8 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 - **可複用原則**（承 2026-11-29 第 1 條）：設定檔的「宣告」本身可能就是一條部署途徑——平台整合讀哪些段、會做什麼，要查官方文件
   逐段確認，不要把 config 當成被動設定。仍在 workflow 外的是人為途徑（Dashboard、手動 CLI），靠 `edgeVersion` 事後可見。
 
+- **獨立審查補洞（W8-9）**：規則 15 初版用 regex 認 `[functions.`，漏掉 `[ functions.api ]`、dotted key 與 `[remotes.<env>.functions.<slug>]`；
+  15b 只看「行內有沒有旗標字串」，行尾註解會讓漏帶過關、echo 訊息會誤擋。改成 TOML 解析＋挖掉引號與註解後再比對。
+  **可複用原則**：把關設定檔語意時用該格式的解析器（標準庫有就用），不要用 regex 猜語法；表格案例要列出格式允許的等價寫法。
+
 處置：本 PR（`fix/edge-deploy-gate`）收；develop 驗證交主 session（PR 內文的驗證步驟）。

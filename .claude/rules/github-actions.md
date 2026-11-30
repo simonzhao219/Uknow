@@ -257,9 +257,11 @@ replay 建立,不在範圍。
 Supabase GitHub 整合的 deploy 步驟會部署 config 宣告的 `[functions.<slug>]`,push／merge／開 PR 都觸發,
 不經 CI、不經 `production` 核准——第 7 波正式站 Edge 早於核准 25 小時換版(R7 P1-1、W7-24)。不宣告時官方
 行為是「deploys nothing and finishes with a warning」,Edge 只剩 `deploy-supabase.yml`(與 journey 拋棄式
-分支)以 CLI 部署。(a) config 出現非註解的 `[functions.` 段即紅;(b) 拿掉宣告後 `verify_jwt=false`
-只剩旗標表達,任何 workflow 的 `functions deploy` 指令(反斜線續行視為同一行、只看非註解行)沒帶
-`--no-verify-jwt` 即紅——漏帶時 gateway 驗 JWT,PayUni 付款回調全被擋。
+分支)以 CLI 部署。(a) config 以 TOML 解析,頂層有 `functions`、或任何 `remotes.<env>` 底下有
+`functions` 即紅(含 `[ functions.api ]`、dotted key;官方 remotes 也能帶 functions),解析失敗也紅;
+(b) 拿掉宣告後 `verify_jwt=false` 只剩旗標表達,任何 workflow 的 `functions deploy` 指令沒帶完整的
+`--no-verify-jwt` 即紅——反斜線續行視為同一行;先挖掉引號字串與行尾 `#` 註解再判斷,`echo` 行不算部署。
+漏帶時 gateway 驗 JWT,PayUni 付款回調全被擋。本機 `supabase functions serve` 不在把關範圍。
 
 ## reusable workflow 的兩個地雷
 
