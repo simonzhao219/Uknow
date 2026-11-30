@@ -78,6 +78,7 @@ import {
   setCachedListings,
 } from '../utils/homeListingsCache';
 import { prefersReducedMotion } from '../utils/motionPreference';
+import { fetchAllListings as fetchListingsPaged } from '../utils/fetchAllListings';
 
 // 把某張刊登卡捲到畫面中央。手機與桌機兩套版面同時在 DOM 裡（CSS 切換顯示），所以挑
 // 「看得見」的那個；找不到任何一張時回 false，呼叫端退回既有的捲動位置。
@@ -316,12 +317,17 @@ export function HomePage() {
     }
     try {
       const supabase = createClient();
-      const { data: listings, error } = await supabase
-        .from('public_listings')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const listings = await fetchListingsPaged<any>(
+        () =>
+          supabase.from('public_listings').select('*').order('created_at', { ascending: false }),
+        (from, to) =>
+          supabase
+            .from('public_listings')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to),
+      );
       setCachedListings(listings || []);
       setServiceProviders(listings || []);
       setLoadError(false);
