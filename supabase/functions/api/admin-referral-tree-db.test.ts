@@ -952,10 +952,12 @@ Deno.test('admin_referral_payment_audit：本人推薦人由這筆付款晚到�
   // 0d 晚到 heal、3a-bis 由 repair 事後補、README 手動補綁：changed_at 都記這筆付款的 completed_at。
   await withSql(async (sql, track) => {
     const { x, item } = await paidChain(sql, track, '本人晚到');
-    await sql`update public.profiles
-              set referred_by_changed_at = ${item.at}::timestamptz,
-                  referred_by_written_at = ${item.at}::timestamptz + interval '3 hours'
-              where id = ${x}`;
+    // 時點一律在 DB 端取：postgres.js 把 timestamptz 參數當 JS Date 序列化，微秒會被截掉。
+    await sql`update public.profiles p
+              set referred_by_changed_at = po.completed_at,
+                  referred_by_written_at = po.completed_at + interval '3 hours'
+              from public.payment_orders po
+              where p.id = ${x} and po.id = ${item.event_id}`;
     assertEquals(results((await paymentAudit(sql, x))!.items[0]), ['paid', 'paid', 'paid']);
   });
 });
@@ -986,10 +988,11 @@ Deno.test('admin_referral_payment_audit：任務續約 credit 無本人豁免 �
       insert into public.reward_transactions
         (user_id, type, amount, generation, referee_user_id, source_claim_id, description)
       values (${a}, 'referral_reward', 100, 1, ${x}, ${claim.id}, 't')`;
-    await sql`update public.profiles
-              set referred_by_changed_at = ${claim.claimed_at}::timestamptz,
-                  referred_by_written_at = ${claim.claimed_at}::timestamptz + interval '1 hour'
-              where id = ${x}`;
+    await sql`update public.profiles p
+              set referred_by_changed_at = k.claimed_at,
+                  referred_by_written_at = k.claimed_at + interval '1 hour'
+              from public.referral_king_rewards k
+              where p.id = ${x} and k.id = ${claim.id}`;
     const claimItem = (await paymentAudit(sql, x))!.items.find((i) => i.kind === 'claim')!;
     assertEquals(claimItem.generations[0].result, 'undeterminable');
     assertEquals(claimItem.generations[0].reason, 'changed_after');
@@ -1020,9 +1023,10 @@ Deno.test('admin_referral_payment_audit：回填後的晚到列 → 下游無法
                                         source_payment_order_id, created_at)
       values (${a}, now(), now() + interval '1 year', now() + interval '1 year', ${o.id},
               ${item.at}::timestamptz + interval '1 hour')`;
-    await sql`update public.profiles
-              set referred_by_changed_at = ${o.completed_at}::timestamptz, referred_by_written_at = null
-              where id = ${a}`;
+    await sql`update public.profiles p
+              set referred_by_changed_at = po.completed_at, referred_by_written_at = null
+              from public.payment_orders po
+              where p.id = ${a} and po.id = ${o.id}`;
     await sql.begin(async (tx) => {
       await tx`alter table public.profiles disable trigger trg_profiles_updated`;
       await tx`select public.backfill_referred_by_written_at()`;
