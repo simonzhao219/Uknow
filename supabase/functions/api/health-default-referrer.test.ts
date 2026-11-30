@@ -116,3 +116,25 @@ Deno.test('/health：預設碼不存在或碼主停權 → defaultReferrer=inval
     await deleteTestUsers(client, [owner.id]);
   }
 });
+
+// 第 8 波 S1（R7 P1-1）：整合／Dashboard 部署不寫 DEPLOY_SHA，sha 會停在舊值；
+// edgeVersion 由平台注入的 DENO_DEPLOYMENT_ID 解析，不論誰部署都會變。
+Deno.test('/health：回報 DENO_DEPLOYMENT_ID 解析出的 edgeVersion 與原字串', async () => {
+  const prev = Deno.env.get('DENO_DEPLOYMENT_ID');
+  try {
+    Deno.env.set('DENO_DEPLOYMENT_ID', 'testref_fn-uuid_901');
+    const { status, body } = await getHealth();
+    assertEquals(status, 200);
+    assertEquals(body.edgeVersion, 901);
+    assertEquals(body.edgeDeploymentId, 'testref_fn-uuid_901');
+
+    Deno.env.delete('DENO_DEPLOYMENT_ID');
+    const local = await getHealth();
+    assertEquals(local.status, 200);
+    assertEquals(local.body.edgeVersion, null);
+    assertEquals(local.body.edgeDeploymentId, 'unknown');
+  } finally {
+    if (prev === undefined) Deno.env.delete('DENO_DEPLOYMENT_ID');
+    else Deno.env.set('DENO_DEPLOYMENT_ID', prev);
+  }
+});
