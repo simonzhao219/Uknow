@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-18 | 晉升前 S2 正控收斂未實證（develop 換新 sandbox、正控每日 05:07 UTC） | **現在開晉升 PR**，列未驗項（CI 真 DB 測試保證）（被推翻：等隔天正控；等新商店正控全綠）（業主 2026-12-01） |
 | W8-11 | 晉升時點 | **develop 實證完（S2 告警被標、部分索引、S1 第二樣本）就先晉升**，S5 延下一次晉升（被推翻：等 S5 一起；先晉升但隔天才開 PR）（業主 2026-12-01） |
 | W8-10 | #544 獨立審查（P0 0、P1 0、P2 4、nit 2） | **本 PR 修** P2-1（resolve_failed／付款處理失敗寫告警後再呼叫一次 resolveOrderOpenAlertsBestEffort，關掉 notify 先收斂的競態窗）、P2-2（正控 resolveSystemAlerts 補真 DB 測試）、P2-4（order_not_found 同單號不誤標的測試）；P2-3 部分索引是否被用到＝主 session 合併後在 develop 跑 EXPLAIN，PR 內文不宣稱已用上；n1（develop no_sample 時 sample_stale 不標）記已知限制 |
 | W8-9 | #546 獨立審查（P0 0、P1 0、P2 6） | **本 PR 修** P2-1（規則 15a 改 tomllib，涵蓋 `remotes.*.functions`、方括號空白、dotted key）、P2-2（develop 驗證改用 MCP `list_edge_functions` 的 api version／updated_at＋deploy 步驟印 edgeVersion；SQL 統一 `log_attributes['version']`）、P2-3（首次晉升正式站無 edgeVersion，以 MCP 版本不變為準）、P2-4（config 註解與 checklist 手動部署三種寫法）、P2-5（15b 去行尾註解、`\b`、排除 echo／引號）、nit 行號；**P2-6 列第 9 波候選**（先 `secrets set DEPLOY_SHA` 再 deploy，未換碼也會過 sha 比對；未變更 bundle 被跳過時版本不遞增，硬性要求會讓純文件合併的部署紅） |
@@ -76,7 +77,7 @@
 | S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
 | S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 ✅ 99e128d | 收工 |
 | S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548（規劃） | 修訂規劃 |
-| T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | — | 施工 |
+| T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | #549 ✅ 32f835e | 收工 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
 | S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 ✅ 7afdfc3 | 收工 |
 | S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
@@ -98,6 +99,9 @@
 | 12/01 00:30 | S2 修 W8-10（8d5018a；主 session 核 delta：寫告警後再收斂一次、守衛保證未 completed 不誤標）、CI 全綠（Supabase Preview 紅＝改號，非閘門）→ **#544 合進 develop（99e128d）**，S2 收工。**必上 S1、S2 全數合併**。照 W8-6 開 S5 | develop 實證：EXPLAIN 部分索引、兩則正控告警被標；業主裁晉升時點 |
 | 12/01 00:40 | #543 head 76e0878 unit-tests 紅：`PhotoPicker.test.tsx`「取消與 Esc 都只取消當張」——`cancelCrop` 2 次只得 1 次（findByRole 已成功，失敗在 Escape 路徑）＝**S6 #545 推論的冷啟動根因不成立**，develop 同樣會偶發紅 → 開 **T2**（Sonnet）追根因；#543 待該輪完成後重跑一次 | T2 回報 |
 | 12/01 00:48 | 業主建新 PayUni sandbox 商店並換好憑證（GitHub secrets 與 develop Edge secrets 的 `PAYUNI_TEST_*` 三把；值未經對話）→ 主 session dispatch journey-scheduled（develop，skeleton＋sandbox）run 46466213736。S5 交規劃＋/review-plan（#548 draft；P0 0、P1 8、P2 12）；主 session 代跑 SQL（正式站 53 位：付款內寫入 0、legacy null 0；develop 13 位：legacy null 8）；業主裁 **W8-12～15**，主 session 定 W8-16 → 轉 S5 修訂規劃 | journey 綠 → 恢復排程；S5 修訂後業主親打 /tdd-implement |
+| 12/01 01:00 | S5 規劃 v2.1（007b6f97，第 2 輪 /review-plan P0 0、P1 4 已修）→ 主 session 定 **W8-17**（行動指引對象＝業主；下一次晉升前重跑資料題 (a)(c)、develop 抽查 updated_at）；請業主到 S5 親打 /tdd-implement。T2 交 **#549**（根因：Radix DismissableLayer 的 layer 在 effect 登記、靠 dispatchUpdate 重繪後 isHighestLayer 才成立，空窗內 Esc 被吞；確定性探針佐證；修法＝送 Esc 前 `await act(async()=>{})`）→ 主 session 審、CI 全綠 → **#549 合進 develop（32f835e）**。新 sandbox journey run 46466213736 紅：`UPP02085 商店尚未啟用電子發票`（憑證本身可用）→ 業主去開電子發票 | 業主啟用電子發票 |
+| 12/01 01:15 | **#544 develop 實證**：`20261130000003`／`000004` 已套；`idx_system_alerts_open_by_source` 在 `enable_seqscan=off` 下被去重查詢用到（3 列時 seq scan 屬預期）；正控每日 05:07 UTC，合併後未跑到，兩則舊告警仍開著（未驗，W8-18）。**S1 第二樣本**：develop `function_edge_logs` v920（07:23）→v922（07:39，#547）→v924（16:39，#544）→v929（17:06，#549），皆只在各自 deploy-supabase run 內出現；v925～928 無流量（推定業主換 3 把 secret＋sha 寫入）。業主裁 **W8-18** | 開晉升 PR |
+| 12/01 02:10 | 開**晉升 PR #550**（develop 32f835e → main，draft、已訂閱；journey 全套跑中）。業主回報新 sandbox 電子發票已啟用（驗證等晉升 journey 跑完再 dispatch，避免搶 preview branch 名額）。**S1 在晉升 PR 上實證**：Supabase 整合對 develop 的 Preview 回 Edge Functions ⚠️「Only Functions declared in config.toml will be automatically deployed」＝不部署（W8-4 缺的 warning 原文到手）；開 PR 後 develop 仍 v929（第 7 波 #537 開 PR 時 develop 被換成 v904）、**正式站仍 v248** | journey 綠 → 合 main → 4a → 業主核准 production |
 
 ---
 
