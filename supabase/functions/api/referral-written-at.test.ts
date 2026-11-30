@@ -118,3 +118,142 @@ Deno.test('track_referred_by_change：註冊帶推薦碼 INSERT → written_at �
     assertEquals(ms((await stamps(sql, member)).written), ms(txNow));
   });
 });
+
+// ---------------- 回填 ----------------
+
+/** 種一張 completed 單＋（可選）對應訂閱；訂閱 created_at 可指定（模擬處理時點）。 */
+async function seedOrder(
+  sql: postgres.Sql,
+  userId: string,
+  completedAt: string,
+  subCreatedAt: string | null,
+) {
+  const [o] = await sql`
+    insert into public.payment_orders (user_id, amount, status, payment_method, transaction_id, completed_at)
+    values (${userId}, 1200, 'completed', 'payuni', 'WRT-' || gen_random_uuid(), ${completedAt}::timestamptz)
+    returning id`;
+  if (subCreatedAt) {
+    await sql`
+      insert into public.subscriptions (user_id, start_date, end_date, grace_period_end,
+                                        source_payment_order_id, created_at)
+      values (${userId}, now(), now() + interval '1 year', now() + interval '1 year',
+              ${o.id}, ${subCreatedAt}::timestamptz)`;
+  }
+  return o.id as string;
+}
+
+/** 造一位「本欄上線前」的會員：有推薦人、changed_at 指定、written_at 為 null。 */
+async function legacyMember(sql: postgres.Sql, ref: string, changedAt: string | null) {
+  const id = await insertUser(sql);
+  await sql`update public.profiles set referred_by_user_id = ${ref} where id = ${id}`;
+  await sql`update public.profiles
+            set referred_by_changed_at = ${changedAt}::timestamptz, referred_by_written_at = null
+            where id = ${id}`;
+  return id;
+}
+
+/** 與 migration 相同的序列：暫停 updated_at 觸發器 → 回填 → 恢復。 */
+async function runBackfill(sql: postgres.Sql) {
+  await sql.begin(async (tx) => {
+    await tx`alter table public.profiles disable trigger trg_profiles_updated`;
+    await tx`select public.backfill_referred_by_written_at()`;
+    await tx`alter table public.profiles enable trigger trg_profiles_updated`;
+  });
+}
+
+const T1 = '2026-03-01T01:00:00.000Z';
+const T1_PLUS_10M = '2026-03-01T01:10:00.000Z';
+
+Deno.test('backfill_referred_by_written_at：付款交易內寫入且晚到開通 → 取該單訂閱 created_at', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const m = await legacyMember(sql, ref, T1);
+    track([ref, m]);
+    await seedOrder(sql, m, T1, T1_PLUS_10M);
+
+    await runBackfill(sql);
+    const s = await stamps(sql, m);
+    assertEquals(ms(s.written), ms(new Date(T1_PLUS_10M)));
+    assertEquals(ms(s.changed), ms(new Date(T1)), '回填不改 changed_at');
+  });
+});
+
+Deno.test('backfill_referred_by_written_at：訂閱早於付款時點 → 不讓 written 早於 changed', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const m = await legacyMember(sql, ref, T1);
+    track([ref, m]);
+    await seedOrder(sql, m, T1, '2026-03-01T00:59:00.000Z');
+
+    await runBackfill(sql);
+    assertEquals(ms((await stamps(sql, m)).written), ms(new Date(T1)));
+  });
+});
+
+Deno.test('backfill_referred_by_written_at：同一付款時點兩張單 → 取最晚的處理時點', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const m = await legacyMember(sql, ref, T1);
+    track([ref, m]);
+    await seedOrder(sql, m, T1, '2026-03-01T01:05:00.000Z');
+    await seedOrder(sql, m, T1, T1_PLUS_10M);
+
+    await runBackfill(sql);
+    assertEquals(ms((await stamps(sql, m)).written), ms(new Date(T1_PLUS_10M)));
+  });
+});
+
+Deno.test('backfill_referred_by_written_at：查無訂閱或非付款寫入 → 等於 changed_at', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const noSub = await legacyMember(sql, ref, T1);
+    const reg = await legacyMember(sql, ref, '2026-02-01T00:00:00.000Z');
+    track([ref, noSub, reg]);
+    await seedOrder(sql, noSub, T1, null);
+    await seedOrder(sql, reg, T1, T1_PLUS_10M);
+
+    await runBackfill(sql);
+    assertEquals(ms((await stamps(sql, noSub)).written), ms(new Date(T1)), '查無訂閱');
+    assertEquals(
+      ms((await stamps(sql, reg)).written),
+      ms(new Date('2026-02-01T00:00:00.000Z')),
+      '註冊寫入（changed_at 不等於任何付款時點）',
+    );
+  });
+});
+
+Deno.test('backfill_referred_by_written_at：legacy changed_at 為 null → 維持 null', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const m = await legacyMember(sql, ref, null);
+    track([ref, m]);
+
+    await runBackfill(sql);
+    const s = await stamps(sql, m);
+    assertEquals(s.written, null);
+    assertEquals(s.changed, null);
+  });
+});
+
+Deno.test('backfill_referred_by_written_at：重跑冪等、已有值不覆寫、不推進 updated_at', async () => {
+  await withSql(async (sql, track) => {
+    const ref = await insertUser(sql);
+    const m = await legacyMember(sql, ref, T1);
+    const done = await insertUser(sql);
+    track([ref, m, done]);
+    await sql`update public.profiles set referred_by_user_id = ${ref} where id = ${done}`;
+    await seedOrder(sql, m, T1, T1_PLUS_10M);
+    const beforeM = await stamps(sql, m);
+    const beforeDone = await stamps(sql, done);
+
+    await runBackfill(sql);
+    await runBackfill(sql);
+    const afterM = await stamps(sql, m);
+    assertEquals(ms(afterM.written), ms(new Date(T1_PLUS_10M)));
+    assertEquals(ms(afterM.updated), ms(beforeM.updated), '回填不推進 updated_at');
+    assertEquals(ms((await stamps(sql, done)).written), ms(beforeDone.written), '已有值不覆寫');
+
+    await sql`update public.profiles set name = '回填後一般更新' where id = ${m}`;
+    assert(ms((await stamps(sql, m)).updated)! > ms(beforeM.updated)!, 'updated_at 觸發器已恢復');
+  });
+});

@@ -44,3 +44,20 @@ begin
   return new;
 end;
 $$;
+
+-- ------------------------------------------------------------
+-- 3. 回填（階段 2 stub）
+-- ------------------------------------------------------------
+create or replace function public.backfill_referred_by_written_at()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  return 0;
+end;
+$$;
+
+revoke execute on function public.backfill_referred_by_written_at() from public, anon, authenticated;
+grant execute on function public.backfill_referred_by_written_at() to service_role;
