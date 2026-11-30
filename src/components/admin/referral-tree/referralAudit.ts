@@ -73,7 +73,7 @@ const RESULT_TEXT: Record<AdminReferralGeneration['result'], Label> = {
 };
 
 const REASON_TEXT: Record<NonNullable<AdminReferralGeneration['reason']>, string> = {
-  changed_after: '付款後推薦關係有變動',
+  changed_after: '推薦關係在付款後才寫入或有變動（含晚到開通）',
   no_subscription: '找不到對應訂閱',
   referrer_mismatch: '推薦人資料兩處不一致',
 };

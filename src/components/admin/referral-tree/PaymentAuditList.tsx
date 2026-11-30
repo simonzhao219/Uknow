@@ -40,7 +40,8 @@ function GenerationRow({ g }: { g: AdminReferralGeneration }) {
     <li className="space-y-0.5 py-1.5">
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <span>第 {g.generation} 代</span>
-        <Badge variant={TONE_VARIANT[label.tone]}>
+        {/* 無法判定的原因文案較長（第 8 波 S5）：允許換行，窄螢幕不被 Badge 預設的 nowrap＋省略號截斷。 */}
+        <Badge variant={TONE_VARIANT[label.tone]} className="whitespace-normal text-left">
           <ResultIcon aria-hidden="true" className="size-3.5" />
           {label.text}
         </Badge>
@@ -54,7 +55,7 @@ function GenerationRow({ g }: { g: AdminReferralGeneration }) {
       {/* 無法判定時「該拿的人」只是依現在的推薦鏈推算，不能當成應給（#521 獨立審查 P2-2）。 */}
       {g.result === 'undeterminable' && expected ? (
         <p className="text-sm text-muted-foreground wrap-anywhere">
-          依現況鏈為 {expected}（僅供參考）
+          現況推薦鏈為 {expected}，付款當時可能不同（僅供參考）
         </p>
       ) : null}
       {showsActualLine ? (
@@ -70,6 +71,8 @@ export function PaymentCard({ item }: { item: AdminReferralPaymentItem }) {
   const flagged = item.generations.some(
     (g) => g.result === 'missing' || g.result === 'recipient_mismatch',
   );
+  // 任一代無法判定 → 整張卡寫一次行動指引（第 8 波 S5，W8-14、W8-17）：現況推薦鏈可能不是付款當時的樣子。
+  const undeterminable = item.generations.some((g) => g.result === 'undeterminable');
   return (
     <li aria-label={`${kind} ${at}`} className="rounded-lg border p-3">
       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -82,6 +85,12 @@ export function PaymentCard({ item }: { item: AdminReferralPaymentItem }) {
           </Badge>
         ) : null}
       </p>
+      {undeterminable ? (
+        <p className="mt-1 flex items-center gap-1 text-sm font-medium text-warning-subtle-foreground">
+          <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+          請停下回報業主，勿依現況補發
+        </p>
+      ) : null}
       <ul className="divide-y">
         {item.generations.map((g) => (
           <GenerationRow key={g.generation} g={g} />
