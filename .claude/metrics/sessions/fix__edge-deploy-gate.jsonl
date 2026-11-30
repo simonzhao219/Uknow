@@ -1,1 +1,1 @@
-{"branch": "HEAD", "ended": "2026-11-30T06:37:07+00:00", "fired": {}, "passed": {"bash-guard": 38, "check-output-filter": 38, "model-effort-advisor": 2}, "session": "4cad92bd3d0d", "started": "2026-11-30T06:26:32+00:00"}
+{"branch": "HEAD", "ended": "2026-11-30T06:56:53+00:00", "fired": {}, "passed": {"bash-guard": 50, "check-output-filter": 50, "deletion-residue-check": 7, "model-effort-advisor": 9}, "session": "4cad92bd3d0d", "started": "2026-11-30T06:26:32+00:00"}
