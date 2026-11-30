@@ -246,7 +246,12 @@ export async function runPositiveControl(
     } catch (e) {
       row = { ...base, outcome: 'failed', reason: `query_threw: ${String(e)}` };
     }
-    if (!withinHours(completedAt, now, SAMPLE_STALE_DAYS * 24)) {
+    // sandbox（develop）沒有真實付款，樣本必然變舊：不寫 sample_stale，既有的標掉（R7 P2-3）。
+    // 只看 warning 也不夠——未處理的列會一直佔著後台告警頁。
+    const stale = !withinHours(completedAt, now, SAMPLE_STALE_DAYS * 24);
+    if (!stale || !deps.production) {
+      await deps.resolveAlerts(CONTROL_ALERT_SOURCE, { reason: 'sample_stale' });
+    } else {
       await deps.alertOnce(
         CONTROL_ALERT_SOURCE,
         { reason: 'sample_stale' },
@@ -270,7 +275,11 @@ export async function runPositiveControl(
     );
   }
 
-  if (row!.outcome === 'failed') {
+  if (row!.outcome === 'success') {
+    // 查詢層恢復 → 同 reason 的 control_failed 自動標處理（R7 P2-3）。本輪沒跑（沿用）不標：
+    // 沒有新證據。
+    await deps.resolveAlerts(CONTROL_ALERT_SOURCE, { reason: 'control_failed' });
+  } else if (row!.outcome === 'failed') {
     // W6-24：LINE 每則只留前 60 字，行動放最前面。
     await deps.alertOnce(
       CONTROL_ALERT_SOURCE,

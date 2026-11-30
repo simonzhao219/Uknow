@@ -2496,6 +2496,19 @@ async function resolveSystemAlerts(source: string, dedupe: Record<string, string
   }
 }
 
+/**
+ * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
+ */
+async function resolveOrderOpenAlertsBestEffort(orderId: string) {
+  try {
+    const { error } = await sb().rpc('resolve_order_open_alerts', { p_order_id: orderId });
+    if (error) console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, error);
+  } catch (e) {
+    console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, e);
+  }
+}
+
 // ============================================================
 // 工具：把邊緣函數這端發生的失敗寫進 system_alerts，讓卡單/失敗有
 // 地方可查。跟 SQL 那邊的 log_system_alert() 是同一張表，只是這裡是
@@ -2775,6 +2788,8 @@ async function resolveOrderFromPayUni(
     return { ok: false, message: 'order not found' };
   }
   if (order.status === 'completed') {
+    // 早已開通（例：heal 先完成）卻仍有同單開通失敗告警掛著 → 一併標掉（第 8 波 S2）。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: true, status: 'SUCCESS' };
   }
 
@@ -2811,12 +2826,16 @@ async function resolveOrderFromPayUni(
     // 我方入帳流程炸掉，必須人工介入。
     await logSystemAlert(
       'resolveOrderFromPayUni',
-      { merTradeNo: MerTradeNo, error: error.message },
+      // kind 給收斂端（resolve_order_open_alerts）認；message 是舊列的認法，改了要同步該函式。
+      { merTradeNo: MerTradeNo, error: error.message, kind: 'process_failed' },
       '付款處理失敗，需人工介入',
       'error',
     );
     return { ok: false, message: error.message };
   }
+
+  // notify／對帳查詢兩條收斂路徑：開通了 → 同單三種開通失敗告警標掉（heal 在 SQL 端呼叫同一支）。
+  await resolveOrderOpenAlertsBestEffort(order.id);
 
   // 機會性補跑：如果這次呼叫的周邊邏輯（推薦碼/獎勵/任務進度）因為
   // 任何原因沒完全跑完，這裡立刻再試一次，不用等使用者剛好回來看
