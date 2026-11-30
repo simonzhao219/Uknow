@@ -40,9 +40,9 @@ Deno.test('selectAllPages：查詢 error → 擲出並帶表名', async () => {
   await assertRejects(() => selectAllPages(failing, 'listings'), Error, 'listings 查詢失敗: boom');
 });
 
-Deno.test('selectAllPages：無 count 且不足一頁 → 視為到底', async () => {
+Deno.test('selectAllPages：缺 count → 擲錯而非猜測是否到底', async () => {
   const noCount = () => Promise.resolve({ data: [{ id: 1 }], count: null, error: null });
-  assertEquals((await selectAllPages(noCount, 't')).length, 1);
+  await assertRejects(() => selectAllPages(noCount, 'profiles'), Error, 'profiles 缺少 count');
 });
 
 // 假 client：.in() 命中的列每塊 1200 列、max_rows 1000，驗證 selectInChunks 不截斷

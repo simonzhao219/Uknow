@@ -23,9 +23,10 @@ export async function selectAllPages<T>(
     const rows = data ?? [];
     out.push(...rows);
     if (count === null || count === undefined) {
-      // 沒有 count 無法對帳：只信「不足一頁 = 到底」，伺服器 max_rows 更小時寧可擲出
-      if (rows.length < PAGE_SIZE) return out;
-      continue;
+      // 呼叫端契約要求帶 { count: 'exact' }：沒有 count 就無法對帳，寧可擲出也不猜
+      throw new Error(
+        `${label} 缺少 count，無法確認是否被 max_rows 截斷（查詢要帶 count: 'exact'）`,
+      );
     }
     if (out.length >= count) return out;
     if (rows.length === 0) {
