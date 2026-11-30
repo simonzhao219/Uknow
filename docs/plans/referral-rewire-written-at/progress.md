@@ -13,7 +13,7 @@
 | 2 | 回填 `backfill_referred_by_written_at()` | ✅ 綠 | 050340a5 | a7dadb7c |
 | 3 | 查帳閘門 `admin_referral_evaluate_event` | ✅ 綠 | 4b99a0c4、590cd85e、1c2df461 | b18ed536 |
 | 4 | 前端文案（W8-14） | ✅ 綠 | 5104424e | 413ac90f |
-| 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ✅ 完成（人工清單，無紅綠） | — | （本 commit） |
+| 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ✅ 完成（人工清單，無紅綠） | — | 14959745 |
 
 ## 目前位置與下一步
 
@@ -45,3 +45,7 @@ plan v2 已依 W8-12～16 修訂並重跑 /review-plan；業主親打 `/tdd-impl
   改成併入既有說明段的 <span> 才收回；沒有動 BUDGET。回報主 session：下一個動前端的工項幾乎必然要 W7-12 授權。
 - Badge 預設 nowrap＋省略號，長原因文案在 360px 會被截斷 → 只在這個徽章加 `whitespace-normal text-left`（twMerge 覆寫 nowrap）。
   360px 截圖自查：徽章換兩行、行動指引一行、無水平捲動（/tmp/claude-0/shot/card-360.png，靜態 harness 套建置 CSS）。
+
+### 實作審查後補測試（逃生口 1：一寫就綠，功能已存在）
+- 情境 3a／3b／3c 走真函式各一案、情境 4 一案、情境 2 補斷言——寫完即綠；暫套「無本人豁免」的天真述詞時本人相關 5 案紅，確認有守門作用。
+- 偏離：「recipients 含 p_user」案不可造（chain 遇付款人即成環停發、recipient 為 null），不加。
