@@ -83,4 +83,6 @@ P2（v2.1 已收）：完整述詞與 recipients 含本人一案；README 手動
 
 ## 處置（人審後填寫）
 
-- [ ] 人審完成，裁決：□ 通過 □ 修訂後通過（豁免理由：） □ 退回重規劃
+- [x] 人審完成，裁決：■ 通過（plan v2.1）□ 修訂後通過 □ 退回重規劃
+  - 業主 2026-11-30 17:0x（UTC）互動選項：「通過 (Recommended)」；分工「本 session 全做 (Recommended)」。
+  - 第 2 輪兩項待定由主 session 定 W8-17：行動指引對象「回報業主」不改；晉升前主 session 重跑資料題 (a)(c)、develop 套 migration 後抽查 updated_at。
