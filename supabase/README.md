@@ -72,6 +72,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
 | `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，之後開通成功自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
+| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單非 completed 回 0（只給 service_role；見〈告警 severity〉） |
 | ~~`referral_tree`~~ | 已於 20261110000002 移除(無呼叫者,且曾以真名暴露三代下線;三代樹由 Edge Function 組出並遮罩) |
 | `validate_referral_code` | 註冊頁推薦碼驗證（排除停權推薦人；只給 service_role，經 `GET /referrals/validate/:code`） |
 | `find_auth_user_by_email` | 以 email 精確查 auth.users 的帳號狀態（只給 service_role；由 `/auth/check-email` 與 Email 邀請的 `/referrals/invites`、`/auth/invite/accept` 呼叫） |
@@ -118,15 +119,22 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
   `payuni_response->>Status = 'SUCCESS'`、`completed_at` 早於 1 小時前的單（剛付款的單 PayUni 可能還沒定案；develop 挑的是 sandbox 單；
   沒有就記 `no_sample`，不算成功），斷言查詢回 `Status=SUCCESS`
   且**同號**交易 `TradeStatus=1`（比對帳嚴格：不接受單筆缺 MerTradeNo、DataSource=B）。結果每次一列（時間、單號、outcome、reason），帳本
-  summary 帶 `positiveControl`（ran／outcome／fresh／error／sampleCompletedAt）。失敗寫 `payuni-positive-control`／`control_failed`（error，去重到標處理）；
+  summary 帶 `positiveControl`（ran／outcome／fresh／error／sampleCompletedAt）。失敗寫 `payuni-positive-control`／`control_failed`（error，去重到標處理；
+  之後某輪正控 success 就自動標處理，本輪沒跑、沿用舊結果不算）；
   讀寫紀錄失敗只寫 warning（`control_read_failed`／`control_record_failed`），本輪一律不改判。樣本的付款完成時間記在
-  `sample_completed_at`（summary 的 `positiveControl.sampleCompletedAt`）；超過 14 天寫 warning `sample_stale`（不影響改判）——
-  一直挑不到新樣本，代表新單可能都卡在 pending（例如送出的 MerTradeNo 與存的 `transaction_id` 不一致）。
+  `sample_completed_at`（summary 的 `positiveControl.sampleCompletedAt`）；**正式站**超過 14 天寫 warning `sample_stale`（不影響改判）——
+  一直挑不到新樣本，代表新單可能都卡在 pending（例如送出的 MerTradeNo 與存的 `transaction_id` 不一致）。挑到 14 天內的樣本就自動標處理。
+  sandbox（`PAYUNI_SANDBOX=true`，即 develop）不寫 `sample_stale`、既有的自動標掉：develop 沒有真實付款，樣本必然變舊，這則只會永久掛著。
   **收到「【PayUni查詢正控失敗・請開Claude查查詢層】」時**：開 Claude Code session，看告警 context 的 `failReason`——`query_status:QUERY01/02xxx`＝商店代號／金鑰／
   加解密或單號格式（查 Edge Secrets 的 `PAYUNI_*` 與 `PAYUNI_SANDBOX`、最近改過的建單／查詢程式）；`query_status:QUERY03001`＝已付款的單查不到，
   正是 03001 改判的前提失效，**先查單號格式**（`payment_orders.transaction_id` 與 PayUni 後台的商店訂單編號是否一致）；`trade_status:*`／
   `no_matching_trade`＝PayUni 回了別的狀態或別張單；`query_threw`＝HTTP／網路。修好後下一輪自動重試，成功了再把告警標已處理。
   確認第一個成功樣本：`select checked_at, outcome, trade_no, reason from payuni_query_controls order by checked_at desc limit 5;`
+- **開通失敗告警自動收斂**（`resolve_order_open_alerts`）：同一張單「付了錢、沒開通」最多在三處各寫一則 error——
+  notify／對帳查詢的 RPC 擲錯（`resolveOrderFromPayUni`「付款處理失敗，需人工介入」，`kind=process_failed`）、對帳收斂失敗
+  （`reconcile-pending-payments`／`resolve_failed`）、heal 開通擲錯（`complete_paid_pending_orders`／`open_failed`）。之後不論由哪條路徑開通
+  （heal、notify 重送、對帳查詢），訂單一變 `completed` 三則一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
+  `unknown_trade_status` 不在此列，仍要人工標。
 - **持卡人級拒絕**（帶 `ResCode` 的 `CREDIT*`）單筆不告警：使用者自己看得到、可以重試。
 - **warning**：對帳的單筆例外（標 expired 失敗、單筆查詢例外）——下一輪排程會自行重試，沒有持久後果。
   pg_cron 觸發的照片清理有物件刪不掉（`not_removed`）也是 warning。
@@ -318,7 +326,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **何時看到**：LINE「【已付款未開通・請開 Claude 處理】單號 …：會員已付款但自動開通失敗。」（`source=complete_paid_pending_orders`、
 `context.kind=open_failed`）。PayUni 已回 SUCCESS，但自動開通（`complete_paid_pending_order`）擲錯；每小時的對帳與會員載入
-個人頁都會自動重試，**下一輪開通成功時這則告警會自動標處理**——還沒標，代表仍在失敗。
+個人頁都會自動重試，**之後不論由哪條路徑開通（heal、notify、對帳查詢），這則與同單的「付款處理失敗」、`resolve_failed`
+會一起自動標處理**（`resolve_order_open_alerts`）——還沒標，代表仍在失敗。
 
 **context**：`order_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
@@ -426,6 +435,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261112000001_scheduled_job_runs` | 對帳與照片清理改由 pg_cron 經 pg_net 觸發；排程帳本兼租約、`scheduler_health`、Vault 憑證（見〈排程〉） |
 | `20261115000001_batch_heal_lock_split` | 自癒改逐筆一個交易（拆掉批次 heal 與線上付款的 profiles 互鎖）；三代獎金失敗改 error 告警；帳本 summary 記 heal 計數與 `unknownByReason`；`invoke_internal_endpoint` 加 `p_trigger` |
 | `20261124000001_payuni_query_controls` | PayUni 查詢正控紀錄表（W6-36、W7-2）；純新增，新舊 Edge／DB 任意組合都不 500 |
+| `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。

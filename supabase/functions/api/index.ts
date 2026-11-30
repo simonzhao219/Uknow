@@ -2479,6 +2479,37 @@ async function persistRawResponseBestEffort(merTradeNo: string, data: Record<str
   }
 }
 
+/**
+ * 自動標處理（第 8 波 S2）：`source`＋`dedupe` 每個欄位都相同的未處理告警標 resolved_at。
+ * 與 logSystemAlertOnce 的去重鍵同一套比對（context->>k = v），寫入端與收斂端才對得上。
+ * best-effort：標不掉只是告警多掛一輪，不能讓呼叫端失敗。
+ */
+export async function resolveSystemAlerts(source: string, dedupe: Record<string, string>) {
+  try {
+    let q = sb().from('system_alerts').update({ resolved_at: new Date().toISOString() })
+      .eq('source', source);
+    for (const [k, v] of Object.entries(dedupe)) q = q.eq(`context->>${k}`, v);
+    const { error } = await q.is('resolved_at', null);
+    if (error) console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, error);
+  } catch (e) {
+    console.error('[resolveSystemAlerts] 標處理失敗', source, dedupe, e);
+  }
+}
+
+/**
+ * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
+ */
+// deno-lint-ignore no-explicit-any
+async function resolveOrderOpenAlertsBestEffort(orderId: string, client: any = sb()) {
+  try {
+    const { error } = await client.rpc('resolve_order_open_alerts', { p_order_id: orderId });
+    if (error) console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, error);
+  } catch (e) {
+    console.error('[resolveOrderOpenAlerts] 標處理失敗', orderId, e);
+  }
+}
+
 // ============================================================
 // 工具：把邊緣函數這端發生的失敗寫進 system_alerts，讓卡單/失敗有
 // 地方可查。跟 SQL 那邊的 log_system_alert() 是同一張表，只是這裡是
@@ -2758,6 +2789,8 @@ async function resolveOrderFromPayUni(
     return { ok: false, message: 'order not found' };
   }
   if (order.status === 'completed') {
+    // 早已開通（例：heal 先完成）卻仍有同單開通失敗告警掛著 → 一併標掉（第 8 波 S2）。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: true, status: 'SUCCESS' };
   }
 
@@ -2794,12 +2827,20 @@ async function resolveOrderFromPayUni(
     // 我方入帳流程炸掉，必須人工介入。
     await logSystemAlert(
       'resolveOrderFromPayUni',
-      { merTradeNo: MerTradeNo, error: error.message },
+      // kind 給收斂端（resolve_order_open_alerts）認；message 是舊列的認法，改了要同步該函式。
+      { merTradeNo: MerTradeNo, error: error.message, kind: 'process_failed' },
       '付款處理失敗，需人工介入',
       'error',
     );
+    // W8-10（審查 P2-1）：RPC 擲錯與寫告警之間，同單可能已被另一條路徑（notify 重送、heal）
+    // 開通並先跑過收斂——那時這則還不存在、標不到。寫完再收斂一次：訂單仍未 completed 時
+    // 是 no-op（函式內有守衛），所以不會誤標真正的失敗。
+    await resolveOrderOpenAlertsBestEffort(order.id);
     return { ok: false, message: error.message };
   }
+
+  // notify／對帳查詢兩條收斂路徑：開通了 → 同單三種開通失敗告警標掉（heal 在 SQL 端呼叫同一支）。
+  await resolveOrderOpenAlertsBestEffort(order.id);
 
   // 機會性補跑：如果這次呼叫的周邊邏輯（推薦碼/獎勵/任務進度）因為
   // 任何原因沒完全跑完，這裡立刻再試一次，不用等使用者剛好回來看
@@ -3060,6 +3101,8 @@ export async function reconcilePendingOrders(
           'PayUni 回報已付款但對帳收斂失敗——請人工確認會籍',
           'error',
         );
+        // W8-10（審查 P2-1）：同上——resolveFn 失敗到這則寫入之間若同單已被開通，補收斂一次。
+        await resolveOrderOpenAlertsBestEffort(order.id, client);
       }
     } catch (e) {
       // 刻意維持 warning（#460 P1-3 評估過）：例外多半是查詢端 HTTP／網路故障，
@@ -3247,6 +3290,8 @@ app.post('/internal/reconcile-pending-payments', async (c) => {
             ...positiveControlDbDeps(sb),
             query: payUniQueryRaw,
             alertOnce: logSystemAlertOnce,
+            resolveAlerts: resolveSystemAlerts,
+            production: resolvePayuniMode((k) => Deno.env.get(k)) === 'production',
             now: () => new Date(),
           }).catch((e) => {
             console.error('[reconcile-pending-payments] 正控例外，本輪不改判:', e);
