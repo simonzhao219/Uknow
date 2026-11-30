@@ -988,11 +988,13 @@ Deno.test('admin_referral_payment_audit：任務續約 credit 無本人豁免 �
       insert into public.reward_transactions
         (user_id, type, amount, generation, referee_user_id, source_claim_id, description)
       values (${a}, 'referral_reward', 100, 1, ${x}, ${claim.id}, 't')`;
+    // X 的推薦人由 X 自己那筆付款寫入（changed_at＝該單 completed_at），但晚到 2 天才實際寫入；
+    // 中間第 1 天領的 credit 不是寫入它的事件 → 無本人豁免。
     await sql`update public.profiles p
-              set referred_by_changed_at = k.claimed_at,
-                  referred_by_written_at = k.claimed_at + interval '1 hour'
-              from public.referral_king_rewards k
-              where p.id = ${x} and k.id = ${claim.id}`;
+              set referred_by_changed_at = po.completed_at,
+                  referred_by_written_at = po.completed_at + interval '2 days'
+              from public.payment_orders po
+              where p.id = ${x} and po.id = ${item.event_id}`;
     const claimItem = (await paymentAudit(sql, x))!.items.find((i) => i.kind === 'claim')!;
     assertEquals(claimItem.generations[0].result, 'undeterminable');
     assertEquals(claimItem.generations[0].reason, 'changed_after');
@@ -1011,7 +1013,12 @@ Deno.test('admin_referral_payment_audit：written_at 為 null 的 legacy 列 →
 
 Deno.test('admin_referral_payment_audit：回填後的晚到列 → 下游無法判定、本人那筆照常', async () => {
   await withSql(async (sql, track) => {
-    const { x, a, item } = await paidChain(sql, track, '晚到回填');
+    const { x, a, b, c, item } = await paidChain(sql, track, '晚到回填');
+    // A 的上游（B、C）推薦關係早就存在：時點移到 A 的新約單之前，只留 A 一個變因。
+    await sql`update public.profiles
+              set referred_by_changed_at = ${item.at}::timestamptz - interval '1 day',
+                  referred_by_written_at = ${item.at}::timestamptz - interval '1 day'
+              where id = any(${[b, c]}::uuid[])`;
     // A 的新約單 T1（早於 X 付款 1 小時）晚到開通：訂閱在 X 付款 1 小時後才建。
     const [o] = await sql`
       insert into public.payment_orders (user_id, amount, status, transaction_id, completed_at)

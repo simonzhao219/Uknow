@@ -33,3 +33,9 @@ plan v2 已依 W8-12～16 修訂並重跑 /review-plan；業主親打 `/tdd-impl
 擬修：三案改用 DB 端子查詢取時點（`(select completed_at from payment_orders where id = …)`），斷言不變。需人工裁決才改測試。
 - 處置：業主 2026-11-30 17:3x（UTC）互動選項「准改測試造情境 (Recommended)」——只改上述 3 案的時點來源為 DB 端子查詢、斷言不變；
   依〈慣例〉由本 session 代刪 `.claude/tdd-lock` 改測試，改完重建鎖、重新確認紅→綠。
+- 改時點來源後再浮出 2 案的情境沒造對（同屬授權範圍：只改造情境、斷言不動）：
+  (1) 續約 credit 案把本人 changed_at 設成 claimed_at——plan §2.2 寫明 claim 不寫推薦人、不會相等，此設定不可能發生；
+      改成「X 自己那筆付款寫入（changed_at＝completed_at）、晚 2 天才實際寫入，中間第 1 天領 credit」＝真實會發生的情形。
+  (2) 回填案 A 的新約單早於 B、C 的建鏈時點 → A 自己那筆因 B、C 的 written_at 較晚而無法判定（實作正確）；
+      把 B、C 的時點移到 A 的單之前，只留 A 一個變因。
+  兩案對舊閘門（20261116000004）仍紅、對新閘門綠（共 5 紅 → 55/55 綠）。
