@@ -132,7 +132,7 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | S3 | `session_01MQovbEmiLwz2w5g6WJa6nT` | Sonnet | `feature/foldable-tablet-layout` | #535 ✅ b7e5e85 | 收工 |
 | S6 | `session_01MQovbE6b87q2pL3QQTXwmv` | Sonnet | `chore/playwright-upgrade` | #533 ✅ 27db22e | 收工 |
 | R7 | `session_01MQovbFH1iuFZcBzSEG396C` | Opus | `docs/wave7-review` | #540 ✅ 46eed6b | 收工 |
-| T1 | `session_01MQovbCJjZkMTv5WyNGKkD1` | Sonnet | （視判定） | — | #539 triage 中 |
+| T1 | `session_01MQovbCJjZkMTv5WyNGKkD1` | Sonnet | `docs/journey-539-triage` | #542 ✅ 7d79bdb | 收工 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -162,3 +162,4 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | 11/29 20:20 | **QUERY03001 改判首個真實樣本**：正式站棄單 `20261125150452JU8SL8` 在 11/29 07:07 UTC 那輪滿 4 天 → **靜默 expired**（帳本 checked 1、notFound 1、expired 1、queryFailures 0），11/29 07:00 UTC 後 system_alerts 0 筆；後續 08:07～12:07 五輪 succeeded。W6-36 新判讀在正式站實證 | — |
 | 11/30 13:00 | 業主裁 **W7-24**（1A）、**W7-25**（2A，開 T1 triage #539）。業主要求再確認提前部署：①第 7 波**坐實**——正式站 11/26 00:07 UTC 那輪帳本已有 `positiveControl`（只有新 Edge 會寫），v246 服務，早於核准部署 v248（11/27 01:23）25 小時。②第 6 波**同機制、窗口僅數分鐘**：#527 開啟 22:43:12 → **v242 首見 22:54:49（合併前）**，但 23:07 那輪帳本仍是舊格式（無 `heal`／`unknownByReason`）＝舊碼被整合重部署、無害；合併 23:12:32 → **v243 首見 23:15:17（核准前）**，只服務 1 筆非對帳請求，內容無法證實；核准部署 v245 23:19:29，新格式首見 00:07（v245）。→ 晉升 PR 開啟／合併時整合都會重部署正式站 Edge；1A 一併消除 | T1 回報；寫第 8 波交接 |
 | 11/30 13:10 | 主 session 落**第 8 波交接** `docs/plans/launch-wave-8/plan.md`（S1 部署閘門必上第一批、S2 告警自動收斂、S3 f70、S4 1000 列截斷、S5 推薦樹換線時點、S6 測試時序；業主待辦；慣例）。**第 7 波收工**（T1 #539 triage 在途，結果由第 8 波主 session 接） | 合 #541；業主開第 8 波新主 session |
+| 11/30 13:15 | T1 交 **#542**：#539 判定**環境雜訊**——PayUni sandbox 測試商店「信用卡收款額度已達上限」（job log 印出的頁面文字），f70 8 條紅皆連帶；journey-full 走 webhook 模式不受影響；09/12 起每週紅。#539 以 not_planned 關閉；主 session 核 friction-log 改動 → **#542 合進 develop（7d79bdb）**。排程去留（webhook／停用／申請重置額度）列第 8 波業主待辦 §2-6 | — |
