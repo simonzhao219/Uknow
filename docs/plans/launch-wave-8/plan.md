@@ -65,9 +65,10 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | — | 施工 |
+| S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 | 審查中 |
 | S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | — | 施工 |
-| S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | — | 施工 |
+| S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
+| S1 審 | `session_01MQovbBmpiJrHDRW3pyuZ1X` | Opus | — | 審 #546 | 審查中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -75,6 +76,8 @@
 |---|---|---|
 | 11/30 | 主 session 開局：讀交接、W7 plan／review、〈慣例〉、dispatch-prompts。現況同交接（main 4c1ce5f、develop 03e7303；`supabase/config.toml` 仍宣告 `[functions.api]`＝P1-1 未修）。業主裁 **W8-1～4**；主 session 定 W8-5～8。停用排程 journey（W8-3）。本檔擴寫、落 `dispatch-prompts.md` | 開 S1、S2、S6；等業主回報整合開關 |
 | 11/30 14:26 | 開 **#543**（本檔，draft，已訂閱）。開 S1、S2（Opus）、S6（Sonnet），tag `uknow-wave-8`；prompt 只放指標，正本是本分支的 `dispatch-prompts.md` | 等各 session 回報；業主回報 W8-4、向 PayUni 申請重置額度 |
+
+| 11/30 14:50 | #543 首個 run 的 ci-ok 紅＝第二次 push 取消了該 run（cancelled），新 head 全綠。S1 交 **#546**（紅 6d79c06／綠 af6d9fd；拿掉 `[functions.api]`、check-workflows 規則 15、`/health` 加 edgeVersion；hash 以 PR 內文為準）→ 照 W8-7 開獨立審查（名冊「S1 審」）。S6 交 **#545**，主 session 親審（migration 對基準 20261115000001 只差 v_reason、分類表與 classify_alert_sqlstate 一致、Deno 測試依序執行，替換全域函式的那支不互擾）、CI 全綠 → **#545 合進 develop（b4c966c）**，S6 收工。未驗：PhotoPicker 逾時根因是推論、本機未重現。S2 要的告警形狀唯讀 SQL 兩次卡在核准視窗被 worker 重啟關掉，S2 先照程式碼形狀施工。照 W8-5 開 S4 | 審 #546；S2 交件；業主核准代跑 SQL |
 
 ---
 
