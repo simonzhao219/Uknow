@@ -12,11 +12,12 @@
 | 1 | 欄位＋觸發器（`referred_by_written_at`） | ⬜ 未開始 | | |
 | 2 | 回填 `backfill_referred_by_written_at()` | ⬜ 未開始 | | |
 | 3 | 查帳閘門 `admin_referral_evaluate_event` | ⬜ 未開始 | | |
-| 4 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ⬜ 未開始 | | |
+| 4 | 前端文案（W8-14） | ⬜ 未開始 | | |
+| 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ⬜ 未開始 | | |
 
 ## 目前位置與下一步
 
-規劃與 /review-plan 完成，等業主裁 plan §6 Q1～Q3、主 session 代跑資料題 SQL；業主親打 `/tdd-implement referral-rewire-written-at` 才開工。
+plan v2 已依 W8-12～16 修訂並重跑 /review-plan；業主親打 `/tdd-implement referral-rewire-written-at` 才開工。
 
 ## Blockers（逃生口紀錄）
 
