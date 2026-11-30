@@ -3635,3 +3635,21 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   **可複用原則**：把關設定檔語意時用該格式的解析器（標準庫有就用），不要用 regex 猜語法；表格案例要列出格式允許的等價寫法。
 
 處置：本 PR（`fix/edge-deploy-gate`）收；develop 驗證交主 session（PR 內文的驗證步驟）。
+
+## 2026-11-30｜環境、測試陷阱｜推薦樹換線實際寫入時點（第 8 波 S5；R6 P2-4）
+
+- **雲端容器其實跑得動 `deno task test:db`**：〈慣例〉寫「留給 CI」，但本 session 實測可行——`dockerd &` 手動起 daemon；
+  `supabase start -x studio,logflare,vector,supavisor,imgproxy,edge-runtime,realtime,mailpit,kong,postgrest`（kong、postgrest 的映像
+  被 proxy 擋：ECR「Data limit exceeded」、ghcr blob 403）；另 `docker run --network supabase_network_<ref> postgrest/postgrest:v14.1`
+  （Docker Hub 拉得到）；再用一支 node 反向代理把 `127.0.0.1:54321` 的 `/auth/v1`、`/rest/v1` 轉給 gotrue／postgrest 容器 IP。
+  結果：推薦、付款相關套件全可跑；Storage 與邀請信類 47 案仍敗（未代理 /storage/v1、未起 mailpit），與改動無關。
+  一階段一次本機紅綠，比每階段 push 等 CI 快一個數量級。→ 整併時評估寫進〈慣例〉雲端 session 須知（附上述步驟）。
+- **postgres.js 會把 `timestamptz` 參數截成毫秒**：`${row.at}::timestamptz` 這類寫法，server 描述參數型別後 driver 以 JS Date
+  序列化，微秒丟失；回寫到 DB 再跟 `completed_at`（微秒）比等號必然不等。S5 有 3 案因此紅、誤以為實作錯（逃生口 2，業主授權改造情境）。
+  **可複用原則**：DB 測試要「等於某欄的時點」時，一律在 SQL 內以子查詢／join 取那一欄，不要經 JS 繞一圈。
+  同一陷阱也在人工 SOP：`supabase/README.md`〈補綁預設推薦人〉第 3 步已改為子查詢取 `completed_at`，不手貼。
+- **殘留（第 9 波候選，動錢路徑，W8-16）**：§8.3 自癒閘門只看 `referred_by_changed_at`，晚到換線後下游付款若當初發獎失敗，
+  自癒會依現況補給新推薦人；查帳閘門已改看 `referred_by_written_at`，自癒未改。
+- **bundle**：總 JS raw 本工項後為 1984.0／1984（實際餘裕約 10 B），下一個動前端的工項幾乎必然要 W7-12 授權。
+
+處置：本 PR（`feature/referral-rewire-written-at`）收；雲端 DB 測試作法待整併。
