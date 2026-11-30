@@ -27,6 +27,11 @@
 | W8-6 | S5 何時開 | S2 合併後開（同區函式 `process_successful_payment` 周邊，並行會互相 rebase migration 基準；沿 W7-5） |
 | W8-7 | 合併前獨立審查 | **S1、S2 各派獨立 Opus 審查員，開成雲端 session**（交接 §3：背景 subagent 會被 worker 重啟殺掉）；S6 純測試由主 session 親審 |
 | W8-8 | S3（交接表的 f70）| 依 W8-3 不派工；W5-60 f70 缺章留候選 |
+| W8-12 | S5 本人豁免 | **A1：本人 changed_at＝付款時點即豁免**（涵蓋 repair 補 3a-bis、手動補綁）（被推翻：A2 維持同交易 now() 相等）（業主 2026-12-01） |
+| W8-13 | S5 晚到窗口內您推薦的會員的付款 | **標「無法判定」**（被推翻：判新推薦人 N 應得；判舊推薦人 O 應得）（業主 2026-12-01） |
+| W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
+| W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
+| W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
 | W8-11 | 晉升時點 | **develop 實證完（S2 告警被標、部分索引、S1 第二樣本）就先晉升**，S5 延下一次晉升（被推翻：等 S5 一起；先晉升但隔天才開 PR）（業主 2026-12-01） |
 | W8-10 | #544 獨立審查（P0 0、P1 0、P2 4、nit 2） | **本 PR 修** P2-1（resolve_failed／付款處理失敗寫告警後再呼叫一次 resolveOrderOpenAlertsBestEffort，關掉 notify 先收斂的競態窗）、P2-2（正控 resolveSystemAlerts 補真 DB 測試）、P2-4（order_not_found 同單號不誤標的測試）；P2-3 部分索引是否被用到＝主 session 合併後在 develop 跑 EXPLAIN，PR 內文不宣稱已用上；n1（develop no_sample 時 sample_stale 不標）記已知限制 |
 | W8-9 | #546 獨立審查（P0 0、P1 0、P2 6） | **本 PR 修** P2-1（規則 15a 改 tomllib，涵蓋 `remotes.*.functions`、方括號空白、dotted key）、P2-2（develop 驗證改用 MCP `list_edge_functions` 的 api version／updated_at＋deploy 步驟印 edgeVersion；SQL 統一 `log_attributes['version']`）、P2-3（首次晉升正式站無 edgeVersion，以 MCP 版本不變為準）、P2-4（config 註解與 checklist 手動部署三種寫法）、P2-5（15b 去行尾註解、`\b`、排除 echo／引號）、nit 行號；**P2-6 列第 9 波候選**（先 `secrets set DEPLOY_SHA` 再 deploy，未換碼也會過 sha 比對；未變更 bundle 被跳過時版本不遞增，硬性要求會讓純文件合併的部署紅） |
@@ -70,6 +75,8 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
 | S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 ✅ 99e128d | 收工 |
+| S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548（規劃） | 修訂規劃 |
+| T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | — | 施工 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
 | S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 ✅ 7afdfc3 | 收工 |
 | S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
@@ -89,6 +96,8 @@
 | 11/30 15:30 | S4 rebase、nit 改成缺 count 即擲錯、CI 全綠 → **#547 合進 develop（7afdfc3）**，S4 收工。未驗：提領頁 422 文案未在真瀏覽器目視 | — |
 | 11/30 15:45 | 業主在場：主 session 代跑告警形狀查詢（兩環境）——develop 未處理＝`payuni-positive-control` 兩則（control_failed error、sample_stale warning，11/24 21:07 UTC，皆帶 reason、無 kind／merTradeNo）；正式站未處理 0；全歷史 `resolveOrderFromPayUni`／`reconcile-pending-payments`／`complete_paid_pending_orders`：正式站只有 expired_query_failed 5 則、develop 0——**從未出現「付款處理失敗」**，舊字形風險不存在 → 轉 S2。W8-4 以 MCP 分支清單＋第 7 波實證結案。主 session 在業主 Gmail 擬 PayUni 客服草稿（重置 sandbox 額度＋附帶詢問 403；未寄，待業主填商店代號後寄出） | 業主寄 PayUni 信 |
 | 12/01 00:30 | S2 修 W8-10（8d5018a；主 session 核 delta：寫告警後再收斂一次、守衛保證未 completed 不誤標）、CI 全綠（Supabase Preview 紅＝改號，非閘門）→ **#544 合進 develop（99e128d）**，S2 收工。**必上 S1、S2 全數合併**。照 W8-6 開 S5 | develop 實證：EXPLAIN 部分索引、兩則正控告警被標；業主裁晉升時點 |
+| 12/01 00:40 | #543 head 76e0878 unit-tests 紅：`PhotoPicker.test.tsx`「取消與 Esc 都只取消當張」——`cancelCrop` 2 次只得 1 次（findByRole 已成功，失敗在 Escape 路徑）＝**S6 #545 推論的冷啟動根因不成立**，develop 同樣會偶發紅 → 開 **T2**（Sonnet）追根因；#543 待該輪完成後重跑一次 | T2 回報 |
+| 12/01 00:48 | 業主建新 PayUni sandbox 商店並換好憑證（GitHub secrets 與 develop Edge secrets 的 `PAYUNI_TEST_*` 三把；值未經對話）→ 主 session dispatch journey-scheduled（develop，skeleton＋sandbox）run 46466213736。S5 交規劃＋/review-plan（#548 draft；P0 0、P1 8、P2 12）；主 session 代跑 SQL（正式站 53 位：付款內寫入 0、legacy null 0；develop 13 位：legacy null 8）；業主裁 **W8-12～15**，主 session 定 W8-16 → 轉 S5 修訂規劃 | journey 綠 → 恢復排程；S5 修訂後業主親打 /tdd-implement |
 
 ---
 
