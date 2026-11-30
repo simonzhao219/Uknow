@@ -38,6 +38,7 @@ import { extractPayUniTrades, pickSameTrade, withQueryPayTime } from './payuni-q
 import { createReferralInviteHandlers, type ReferralInviteDeps } from './referral-invite.ts';
 import { adminAuthorizer, createAdminReferralTreeHandlers } from './admin-referral-tree.ts';
 import { deriveNodeStatus } from './node-status.ts';
+import { selectAllPages, selectInChunks } from './paging.ts';
 import {
   ACCOUNT_SUSPENDED,
   ALREADY_ACTIVE_MESSAGE,
@@ -1379,6 +1380,8 @@ app.get('/admin/features', (c) => {
 // 所有 /admin/** 路由統一守門：requireAuth + profiles.is_admin。
 // ============================================================
 
+const WITHDRAWAL_SEARCH_CAP = 150;
+
 // GET /admin/withdrawals?status=
 // 提領單列表（含申請人資料與身分證照片簽名網址）
 app.get('/admin/withdrawals', async (c) => {
@@ -1399,9 +1402,20 @@ app.get('/admin/withdrawals', async (c) => {
   // 空集合要當成「查無此人」而不是「不篩」，否則搜尋不到的字串會回傳全部。
   let searchUserIds: string[] | null = null;
   if (search) {
-    const { data: hits } = await client.from('profiles')
+    // 命中上限 WITHDRAWAL_SEARCH_CAP：再多的 id 塞不進 .in() 的 URL，也不該靜默截斷——
+    // 多撈 1 筆偵測超量，超過就明確回 422 請使用者縮小條件。
+    const { data: hits, error: hitsErr } = await client.from('profiles')
       .select('id')
-      .ilike('name', `%${search}%`);
+      .ilike('name', `%${search}%`)
+      .order('id', { ascending: true })
+      .limit(WITHDRAWAL_SEARCH_CAP + 1);
+    if (hitsErr) {
+      console.error('[admin/withdrawals] 會員搜尋失敗:', hitsErr);
+      return c.json({ error: { message: '查詢提領單失敗' } }, 500);
+    }
+    if ((hits ?? []).length > WITHDRAWAL_SEARCH_CAP) {
+      return c.json({ error: { message: '符合的會員過多，請輸入更完整的姓名' } }, 422);
+    }
     searchUserIds = (hits ?? []).map((p: any) => p.id);
   }
 
@@ -4222,40 +4236,18 @@ export function maskNameByGen(raw: string | null | undefined, gen: number): stri
   return chars.length === 2 ? chars[0] + '•' : chars[0] + '•••' + chars[chars.length - 1];
 }
 
-// .in() 分批：PostgREST 的 .in() 走 URL query，上千個 UUID 會爆 URL 長度上限，
-// 一律切塊撈再合併。查詢失敗擲出，
-// 由各 handler 統一回 500——先前「錯誤靜默轉空樹」會讓使用者誤以為沒有下線。
-const IN_CHUNK = 150;
-async function selectInChunks(
-  client: any,
-  table: string,
-  columns: string,
-  col: string,
-  ids: string[],
-): Promise<any[]> {
-  const out: any[] = [];
-  for (let i = 0; i < ids.length; i += IN_CHUNK) {
-    const { data, error } = await client.from(table).select(columns).in(
-      col,
-      ids.slice(i, i + IN_CHUNK),
-    );
-    if (error) throw new Error(`${table} 查詢失敗: ${error.message}`);
-    out.push(...(data ?? []));
-  }
-  return out;
-}
-
 // 觀看者的 3 代子樹（edges + enrichment）一次載齊。
 // edges 三條索引查詢極便宜；enrichment 目前一律全撈（search 需要全體真名）。
 // attention 只需要一代的狀態，卻同樣載整張三代樹——日後若 profiling 顯示
 // attention／children 端點太重，從這裡細分（attention 只撈一代是第一刀）。
 async function loadNetwork(client: any, viewerId: string) {
-  const { data: gen1Raw, error: gen1Err } = await client
-    .from('referral_edges')
-    .select('referee_user_id, referred_at')
-    .eq('referrer_user_id', viewerId);
-  if (gen1Err) throw new Error(`referral_edges 查詢失敗: ${gen1Err.message}`);
-  const gen1Edges = gen1Raw ?? [];
+  const gen1Edges = await selectAllPages<any>((from, to) =>
+    client
+      .from('referral_edges')
+      .select('referee_user_id, referred_at', { count: 'exact' })
+      .eq('referrer_user_id', viewerId)
+      .order('referee_user_id', { ascending: true })
+      .range(from, to), 'referral_edges');
   const gen1Ids = gen1Edges.map((e: any) => e.referee_user_id);
 
   const gen2Edges = gen1Ids.length
@@ -4265,6 +4257,7 @@ async function loadNetwork(client: any, viewerId: string) {
       'referee_user_id, referrer_user_id, referred_at',
       'referrer_user_id',
       gen1Ids,
+      ['referee_user_id'],
     )
     : [];
   const gen2Ids = gen2Edges.map((e: any) => e.referee_user_id);
@@ -4276,6 +4269,7 @@ async function loadNetwork(client: any, viewerId: string) {
       'referee_user_id, referrer_user_id, referred_at',
       'referrer_user_id',
       gen2Ids,
+      ['referee_user_id'],
     )
     : [];
   const gen3Ids = gen3Edges.map((e: any) => e.referee_user_id);
@@ -4299,9 +4293,16 @@ async function loadNetwork(client: any, viewerId: string) {
 
   const [profiles, listings, accounts] = allIds.length
     ? await Promise.all([
-      selectInChunks(client, 'profiles', 'id, name, suspended_at', 'id', allIds),
-      selectInChunks(client, 'listings', 'user_id, id', 'user_id', allIds),
-      selectInChunks(client, 'user_account_status', 'user_id, status, end_date', 'user_id', allIds),
+      selectInChunks(client, 'profiles', 'id, name, suspended_at', 'id', allIds, ['id']),
+      selectInChunks(client, 'listings', 'user_id, id', 'user_id', allIds, ['id']),
+      selectInChunks(
+        client,
+        'user_account_status',
+        'user_id, status, end_date',
+        'user_id',
+        allIds,
+        ['user_id'],
+      ),
     ])
     : [[], [], []];
   const profMap: Record<string, any> = Object.fromEntries(profiles.map((p: any) => [p.id, p]));
