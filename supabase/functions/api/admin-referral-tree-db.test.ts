@@ -882,6 +882,162 @@ Deno.test('admin_referral_payment_audit：第 1 代 profiles≠edge → referrer
   });
 });
 
+// ------------------------------------------------------------
+// 第 8 波 S5：換線實際寫入時點（referred_by_written_at；R6 P2-4；W8-12、W8-13）
+// 情境：U（＝此處的 A）新約 T1 付款、晚到開通；付款人 X 在 T2 付款，第 2 代實發給舊推薦人 B；
+// T3 自癒把 A 換到 N，changed_at 回填成 T1。審 X 在 T2 的付款不得標「收獎人不符」。
+// ------------------------------------------------------------
+
+/** 把 A 換到 N（profiles＋edge），再把兩個時點改成 T1（付款前）與指定的實際寫入時點。 */
+async function lateRewire(
+  sql: postgres.Sql,
+  track: (ids: string[]) => void,
+  a: string,
+  at: string,
+  writtenOffset: string,
+) {
+  const [n] = await insertUsers(sql, ['付查 晚到 新推薦人 N']);
+  track([n]);
+  await subscribe(sql, n);
+  await link(sql, a, n);
+  await sql`update public.profiles
+            set referred_by_changed_at = ${at}::timestamptz - interval '1 hour',
+                referred_by_written_at = ${at}::timestamptz + ${writtenOffset}::interval
+            where id = ${a}`;
+  return n;
+}
+
+Deno.test('admin_referral_payment_audit：第 1 代晚到開通換線 → 三代無法判定且不標不符', async () => {
+  await withSql(async (sql, track) => {
+    const { x, item } = await paidChain(sql, track, '晚到下游');
+    await lateRewire(sql, track, (await audit(sql, x))!.upline[0].id, item.at, '1 hour');
+
+    const after = (await paymentAudit(sql, x))!.items[0];
+    assertEquals(results(after), ['undeterminable', 'undeterminable', 'undeterminable']);
+    assertEquals(after.generations[1].reason, 'changed_after');
+    const a = (await audit(sql, x))!;
+    assertEquals(a.anomalies.includes('recipient_mismatch'), false);
+    assertEquals(a.anomalies.includes('missing_reward'), false);
+    assertEquals(
+      a.payment_summary as { missing_count: number; mismatch_count: number },
+      { missing_count: 0, mismatch_count: 0 },
+    );
+  });
+});
+
+Deno.test('admin_referral_payment_audit：第 1 代實際寫入早於付款 → 照常判定', async () => {
+  await withSql(async (sql, track) => {
+    const { x, a, item } = await paidChain(sql, track, '寫入在前');
+    await sql`update public.profiles
+              set referred_by_changed_at = ${item.at}::timestamptz - interval '2 hours',
+                  referred_by_written_at = ${item.at}::timestamptz - interval '1 minute'
+              where id = ${a}`;
+    assertEquals(results((await paymentAudit(sql, x))!.items[0]), ['paid', 'paid', 'paid']);
+  });
+});
+
+Deno.test('admin_referral_payment_audit：第 2 代實際寫入晚於付款 → 第 3 代也無法判定', async () => {
+  await withSql(async (sql, track) => {
+    const { x, b, item } = await paidChain(sql, track, '二代晚到');
+    await sql`update public.profiles
+              set referred_by_written_at = ${item.at}::timestamptz + interval '1 hour'
+              where id = ${b}`;
+    const after = (await paymentAudit(sql, x))!.items[0];
+    assertEquals(after.generations[2].result, 'undeterminable');
+    assertEquals(after.generations[2].reason, 'changed_after');
+  });
+});
+
+Deno.test('admin_referral_payment_audit：本人推薦人由這筆付款晚到寫入 → 照常判定', async () => {
+  // 0d 晚到 heal、3a-bis 由 repair 事後補、README 手動補綁：changed_at 都記這筆付款的 completed_at。
+  await withSql(async (sql, track) => {
+    const { x, item } = await paidChain(sql, track, '本人晚到');
+    await sql`update public.profiles
+              set referred_by_changed_at = ${item.at}::timestamptz,
+                  referred_by_written_at = ${item.at}::timestamptz + interval '3 hours'
+              where id = ${x}`;
+    assertEquals(results((await paymentAudit(sql, x))!.items[0]), ['paid', 'paid', 'paid']);
+  });
+});
+
+Deno.test('admin_referral_payment_audit：本人推薦人由別筆事件晚寫入 → 無法判定', async () => {
+  await withSql(async (sql, track) => {
+    const { x, item } = await paidChain(sql, track, '本人他筆');
+    await sql`update public.profiles
+              set referred_by_changed_at = ${item.at}::timestamptz - interval '1 minute',
+                  referred_by_written_at = ${item.at}::timestamptz + interval '1 hour'
+              where id = ${x}`;
+    const after = (await paymentAudit(sql, x))!.items[0];
+    assertEquals(results(after), ['undeterminable', 'undeterminable', 'undeterminable']);
+    assertEquals(after.generations[0].reason, 'changed_after');
+  });
+});
+
+Deno.test('admin_referral_payment_audit：任務續約 credit 無本人豁免 → 晚寫入即無法判定', async () => {
+  await withSql(async (sql, track) => {
+    const { x, a, item } = await paidChain(sql, track, '續約晚到');
+    const [claim] = await sql`
+      insert into public.referral_king_rewards
+        (user_id, month_key, round_ordinal, status, claimed_at, resulting_subscription_id)
+      values (${x}, '2026-01', 1, 'claimed', ${item.at}::timestamptz + interval '1 day',
+              ${item.subscription_id})
+      returning id, claimed_at`;
+    await sql`
+      insert into public.reward_transactions
+        (user_id, type, amount, generation, referee_user_id, source_claim_id, description)
+      values (${a}, 'referral_reward', 100, 1, ${x}, ${claim.id}, 't')`;
+    await sql`update public.profiles
+              set referred_by_changed_at = ${claim.claimed_at}::timestamptz,
+                  referred_by_written_at = ${claim.claimed_at}::timestamptz + interval '1 hour'
+              where id = ${x}`;
+    const claimItem = (await paymentAudit(sql, x))!.items.find((i) => i.kind === 'claim')!;
+    assertEquals(claimItem.generations[0].result, 'undeterminable');
+    assertEquals(claimItem.generations[0].reason, 'changed_after');
+  });
+});
+
+Deno.test('admin_referral_payment_audit：written_at 為 null 的 legacy 列 → 不擋', async () => {
+  await withSql(async (sql, track) => {
+    const { x, a, b, item } = await paidChain(sql, track, '晚到 legacy');
+    await sql`update public.profiles set referred_by_written_at = null, referred_by_changed_at = null
+              where id = any(${[x, a, b]}::uuid[])`;
+    assertEquals(results((await paymentAudit(sql, x))!.items[0]), ['paid', 'paid', 'paid']);
+    assertEquals(item.generations[0].result, 'paid');
+  });
+});
+
+Deno.test('admin_referral_payment_audit：回填後的晚到列 → 下游無法判定、本人那筆照常', async () => {
+  await withSql(async (sql, track) => {
+    const { x, a, item } = await paidChain(sql, track, '晚到回填');
+    // A 的新約單 T1（早於 X 付款 1 小時）晚到開通：訂閱在 X 付款 1 小時後才建。
+    const [o] = await sql`
+      insert into public.payment_orders (user_id, amount, status, transaction_id, completed_at)
+      values (${a}, 1200, 'completed', ${'TREE-' + crypto.randomUUID()},
+              ${item.at}::timestamptz - interval '1 hour')
+      returning id, completed_at`;
+    await sql`
+      insert into public.subscriptions (user_id, start_date, end_date, grace_period_end,
+                                        source_payment_order_id, created_at)
+      values (${a}, now(), now() + interval '1 year', now() + interval '1 year', ${o.id},
+              ${item.at}::timestamptz + interval '1 hour')`;
+    await sql`update public.profiles
+              set referred_by_changed_at = ${o.completed_at}::timestamptz, referred_by_written_at = null
+              where id = ${a}`;
+    await sql.begin(async (tx) => {
+      await tx`alter table public.profiles disable trigger trg_profiles_updated`;
+      await tx`select public.backfill_referred_by_written_at()`;
+      await tx`alter table public.profiles enable trigger trg_profiles_updated`;
+    });
+
+    assertEquals(
+      results((await paymentAudit(sql, x))!.items[0]),
+      ['undeterminable', 'undeterminable', 'undeterminable'],
+    );
+    const own = (await paymentAudit(sql, a))!.items.find((i) => i.event_id === o.id)!;
+    assertEquals(own.generations[0].reason, null, '本人那筆不因自己的晚到寫入變成無法判定');
+  });
+});
+
 Deno.test('admin_referral_tree_search：姓名比對做 NFKC → 全形英數可用半形搜到', async () => {
   await withSql(async (sql, track) => {
     const tag = crypto.randomUUID().slice(0, 4);
