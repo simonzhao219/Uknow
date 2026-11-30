@@ -97,3 +97,92 @@ grant execute on function public.backfill_referred_by_written_at() to service_ro
 alter table public.profiles disable trigger trg_profiles_updated;
 select public.backfill_referred_by_written_at();
 alter table public.profiles enable trigger trg_profiles_updated;
+
+-- ------------------------------------------------------------
+-- 4. admin_referral_evaluate_event（基準＝20261116000004，之後無重定義；簽章不變、create or replace 保留 ACL）
+--    唯一差異＝changed_after 條件另看 referred_by_written_at：第 1、2 代實際寫入晚於被審付款即無法判定
+--    （晚到開通窗口內一律無法判定，W8-13）；付款人本人另需 changed_at ≠ 付款時點（W8-12 A1）。
+--    第 1、2 代與付款人同一人時 chain 已成環停發（recipient 為 null），不會走到第三分支。
+-- ------------------------------------------------------------
+create or replace function public.admin_referral_evaluate_event(
+  p_user       uuid,
+  p_kind       text,
+  p_at         timestamptz,
+  p_sub        uuid,
+  p_claim      uuid,
+  p_recipients uuid[],
+  p_reasons    text[]
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_gate_ok  boolean;
+  v_reason   text;
+  v_out      jsonb := '[]'::jsonb;
+  v_actual   record;
+  v_result   text;
+  v_expected uuid;
+begin
+  if p_kind = 'payment' and p_sub is null then
+    v_gate_ok := false;
+    v_reason := 'no_subscription';
+  else
+    -- S5（W8-12）：另看實際寫入時點。付款人本人 changed_at＝p_at＝這筆付款自己寫的換線
+    -- （0d 晚到 heal、3a-bis 由 repair 事後補、手動補綁都記該單 completed_at），不讓自己無法判定。
+    v_gate_ok := p_at is not null and not exists (
+      select 1 from public.profiles pr
+      where pr.id = any(array_remove(array[p_user, p_recipients[1], p_recipients[2]], null))
+        and (pr.referred_by_changed_at > p_at
+          or (pr.id = p_user and pr.referred_by_written_at > p_at
+              and pr.referred_by_changed_at is distinct from p_at)
+          or (pr.id <> p_user and pr.referred_by_written_at > p_at)));
+    v_reason := case when v_gate_ok then null else 'changed_after' end;
+    if exists (
+      select 1 from public.profiles pr
+      left join public.referral_edges e on e.referee_user_id = pr.id
+      where pr.id = any(array_remove(array[p_recipients[1], p_recipients[2]], null))
+        and pr.referred_by_user_id is distinct from e.referrer_user_id) then
+      v_gate_ok := false;
+      v_reason := 'referrer_mismatch';
+    end if;
+  end if;
+
+  for g in 1..3 loop
+    v_expected := p_recipients[g];
+    select rt.user_id, rt.amount, pr.name as name into v_actual
+    from public.reward_transactions rt
+    left join public.profiles pr on pr.id = rt.user_id
+    where rt.type = 'referral_reward'
+      and rt.referee_user_id = p_user
+      and rt.generation = g
+      and ((p_kind = 'payment' and p_sub is not null and rt.subscription_id = p_sub)
+        or (p_kind = 'claim' and rt.source_claim_id = p_claim))
+    order by rt.created_at, rt.id
+    limit 1;
+
+    v_result := case
+      when not v_gate_ok then 'undeterminable'
+      when p_reasons[g] = 'cycle' then 'cycle_stopped'
+      when p_reasons[g] = 'no_referrer' then 'not_applicable'
+      when v_actual.user_id is null then 'missing'
+      when v_actual.user_id <> v_expected then 'recipient_mismatch'
+      else 'paid'
+    end;
+
+    v_out := v_out || jsonb_build_object(
+      'generation', g,
+      'result', v_result,
+      'reason', case when v_result = 'undeterminable' then v_reason end,
+      'expected_id', v_expected,
+      'expected_name', (select name from public.profiles where id = v_expected),
+      'actual_id', v_actual.user_id,
+      'actual_name', v_actual.name,
+      'actual_amount', v_actual.amount);
+  end loop;
+  return v_out;
+end;
+$$;
