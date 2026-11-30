@@ -3605,3 +3605,16 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   `git show b7e5e85:docs/plans/launch-wave-6/plan.md`（§0 裁決表）取回；R6 報告 `git show b7e5e85:docs/plans/launch-wave-6/review.md`。
 
 處置：第 1 條隨 R7 §5-1 的修法 PR 一起改文件；第 2 條交主 session 寫進第 8 波晉升清單。
+
+## 2026-11-30｜環境雜訊（環境）｜Journey Scheduled f70 紅（#539）
+
+- **排程 journey f70 第 3b～10 章 8 條紅，成因是 PayUni sandbox 商店刷卡額度用罄**（run 46199704664，develop `b7e5e85`）：失敗當下 sandbox
+  頁面文字為「商店信用卡收款額度已達上限，無法進行信用卡交易」，送出後彈框「填寫有誤，請重新確認」；欄位值正確，非選擇器或 harness 問題。第 10 章
+  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。
+  處置：#539 留言判讀後關閉，未開修復 PR。
+- **同因重複**：2026-09-12 起排程每週紅（見 2026-10 月「地區封鎖」段）、本次為又一次，已達「同因 ≥2 次」。排程每週白開一個付費
+  Supabase preview branch。待業主裁決：(a) 排程改 webhook 模式、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置測試商店額度。
+- **可複用的判讀**：排程紅時先看 job log 的「頁面文字（前 600 字）」——harness 已把 sandbox 頁面文字印出，額度／地區封鎖／驗證碼這類外部原因一眼可辨，
+  不必先下載 53MB 的 artifacts。
+
+處置：交主 session 轉業主裁決排程去留。
