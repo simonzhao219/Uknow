@@ -75,3 +75,17 @@
 新增測試照 `.claude/rules/test-naming.md`，跑 check-test-names.py。
 流程：`git checkout -B test/flaky-timing-and-coverage origin/develop`，`npm install -g deno`；對話內規劃、自審後施工。
 ```
+
+## S4. PostgREST 1000 列截斷（Sonnet，`/fix-bug`，`fix/postgrest-row-cap`）
+
+```text
+工項 S4（plan.md §B S4；W7-8、ref P1-3、ref P2-7）。有完成才上（W8-1）。
+出處（逐字讀）：`git show 3a7f506:docs/plans/launch-wave-4/audit-ref.md` 的 P1-3（`loadNetwork`／`selectInChunks` 一代查詢與每 150 位分塊子邊查詢無分頁，hosted PostgREST `max_rows`＝1000 會靜默截斷總數、需要關注數、搜尋命中，違反規格書 §7.2／§7.3「不得靠截斷」）與 P2-7（`/admin/withdrawals` 姓名搜尋 `profiles ilike` 無上限、error 被忽略）；`git show 03e7303:docs/plans/launch-wave-7/plan.md` §0 W7-8（首頁 `public_listings` 全撈）。行號一律現算。
+要的結果：
+1. 掃整個 `supabase/functions/api/` 與 `src/` 裡「預期會超過 1000 列卻沒有 `.range()`／分頁／count 的查詢」，列成清單（檔:行、目前量級、會不會到頂），寫進 PR 內文；同類一次修，不只修上面三處。
+2. 推薦網絡：`.range()` 迴圈或帶 count 的 RPC；真的截斷時要擲錯或回明確錯誤，不得靜默少算。
+3. 後台提領姓名搜尋：檢查 error（回 500）；命中超過上限時回明確訊號，或改伺服器端分頁。
+4. 首頁 `public_listings`：改分頁或明確上限＋「載入更多」——**動前端就要量 bundle**（entry gzip 316.3／316.5 kB、總 JS raw 約 1983.2／1984 kB）；增量放 lazy chunk，要超標先回報主 session（W7-12 逐支授權）。若能只動後端或不增量最好。
+測試：Deno 測試要有超過 1000 列的案例（seed 1001+ 列，證明不截斷或會擲錯）；前端改動有 vitest。
+流程：`git checkout -B fix/postgrest-row-cap origin/develop`，`npm install -g deno`，跑 `/fix-bug`（對話內規劃、自審一輪、紅綠相位 commit）。正式站量級（刊登數、會員數、單人最多一代數）要的話 send_message 給主 session 代跑唯讀 SQL。
+```
