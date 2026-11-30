@@ -33,7 +33,10 @@ Deno.env.set('PAYUNI_SANDBOX', 'false');
 Deno.env.set('FRONTEND_URL', 'https://frontend.test');
 Deno.env.set('RECONCILE_SECRET', 'reconcile-converge-test-secret');
 
-const { app } = await import('./index.ts');
+const { app, reconcilePendingOrders, resolveSystemAlerts } = await import('./index.ts');
+const { CONTROL_ALERT_SOURCE, runPositiveControl, positiveControlDbDeps } = await import(
+  './payuni-positive-control.ts'
+);
 
 const DB_URL = Deno.env.get('SUPABASE_DB_URL') ??
   'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -142,6 +145,8 @@ Deno.test('resolve_order_open_alerts：已 completed → 只標同單三種告�
       ${sql.json({ reason: 'amount_mismatch', merTradeNo: t })})`;
     await sql`select public.log_system_alert('reconcile-pending-payments', 'error', '查無狀態',
       ${sql.json({ reason: 'unknown_trade_status', tradeNo: t })})`;
+    await sql`select public.log_system_alert('resolveOrderFromPayUni', 'error', '找不到訂單',
+      ${sql.json({ reason: 'order_not_found', merTradeNo: t })})`;
 
     const [r1] = await sql`select public.resolve_order_open_alerts(${id}::uuid) as n`;
     assertEquals(r1.n, 3);
@@ -151,6 +156,7 @@ Deno.test('resolve_order_open_alerts：已 completed → 只標同單三種告�
       { source: 'reconcile-pending-payments', reason: 'unknown_trade_status', open: true },
       { source: 'resolveOrderFromPayUni', reason: null, open: false },
       { source: 'resolveOrderFromPayUni', reason: 'amount_mismatch', open: true },
+      { source: 'resolveOrderFromPayUni', reason: 'order_not_found', open: true },
     ]);
     assert((await alertsOf(sql, otherId, other)).every((a) => a.open), '別張單的告警不得被標');
 
@@ -396,5 +402,126 @@ Deno.test('查詢收斂：查詢路徑直接開通成功 → 同單既有告警�
     await cleanup(sql, id, t);
     await sql.end();
     await deleteTestUsers(client, ids);
+  }
+});
+
+// ------------------------------------------------------------
+// W8-10（獨立審查 P2-1）：寫告警之前同單已被別條路徑開通並收斂過 → 寫完補收斂
+// ------------------------------------------------------------
+
+Deno.test('對帳競態：resolveFn 失敗前同單已被開通 → 之後寫入的 resolve_failed 仍被標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('X');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '收斂 競態' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await reconcilePendingOrders(
+      client,
+      (no) =>
+        Promise.resolve(
+          no === t
+            ? {
+              stillProcessing: false,
+              data: { Status: 'SUCCESS', MerTradeNo: t, TradeAmt: '1200' },
+            }
+            : { stillProcessing: true },
+        ),
+      async (data) => {
+        if (data.MerTradeNo !== t) return { ok: true, status: 'SUCCESS' };
+        // 模擬 notify 搶先：這張單已開通、收斂也跑過了（那時 resolve_failed 還不存在）。
+        await sql`update public.payment_orders set status = 'completed' where id = ${id}`;
+        await sql`select public.resolve_order_open_alerts(${id}::uuid)`;
+        return { ok: false, message: 'deadlock detected' };
+      },
+      { thresholdMinutes: 20, limit: 500, expireAfterDays: 100_000 },
+    );
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'reconcile-pending-payments', reason: 'resolve_failed', open: false },
+    ]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+// ------------------------------------------------------------
+// W8-10（獨立審查 P2-2）：正控的自動標處理走真 DB（resolveSystemAlerts＋positiveControlDbDeps）
+// ------------------------------------------------------------
+
+async function seedControlAlert(sql: Sql, reason: string, tag: string) {
+  // 形狀照 logSystemAlertOnce：context = { ...context, ...dedupe }。
+  await sql`select public.log_system_alert(${CONTROL_ALERT_SOURCE}, 'error', ${tag},
+    ${sql.json({ tradeNo: tag, reason })})`;
+}
+
+async function controlAlertOpen(sql: Sql, tag: string) {
+  const rows = await sql`select resolved_at is null as open from public.system_alerts
+    where source = ${CONTROL_ALERT_SOURCE} and message = ${tag}`;
+  return rows.map((r) => r.open as boolean);
+}
+
+function controlDeps(sample: { tradeNo: string; completedAt: string }, production: boolean) {
+  return {
+    ...positiveControlDbDeps(adminClient),
+    latest: () => Promise.resolve(null),
+    pickSample: () => Promise.resolve(sample),
+    query: (no: string) =>
+      Promise.resolve({
+        raw: { Status: 'SUCCESS', EncryptInfo: 'x' },
+        decrypted: { Result: JSON.stringify([{ MerTradeNo: no, TradeStatus: '1' }]) },
+      }),
+    alertOnce: () => Promise.resolve(),
+    resolveAlerts: resolveSystemAlerts,
+    production,
+    now: () => new Date(),
+  };
+}
+
+async function cleanupControl(sql: Sql, sampleNo: string, tags: string[]) {
+  await sql`delete from public.system_alerts
+    where source = ${CONTROL_ALERT_SOURCE} and message in ${sql(tags)}`;
+  await sql`delete from public.payuni_query_controls where trade_no = ${sampleNo}`;
+}
+
+Deno.test('正控收斂（真 DB）：本輪 success → 未處理的 control_failed 標掉、sample_stale 不動', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  const sampleNo = tradeNo('S');
+  const failTag = `s2-ctrl-failed-${sampleNo}`;
+  const staleTag = `s2-ctrl-stale-${sampleNo}`;
+  try {
+    await seedControlAlert(sql, 'control_failed', failTag);
+    await seedControlAlert(sql, 'sample_stale', staleTag);
+    const old = new Date(Date.now() - 15 * 24 * 3_600_000).toISOString();
+    const s = await runPositiveControl(controlDeps({ tradeNo: sampleNo, completedAt: old }, true));
+    assertEquals(s.outcome, 'success');
+    assertEquals(await controlAlertOpen(sql, failTag), [false]);
+    assertEquals(
+      await controlAlertOpen(sql, staleTag),
+      [true],
+      '正式站樣本仍舊，sample_stale 留著',
+    );
+  } finally {
+    await cleanupControl(sql, sampleNo, [failTag, staleTag]);
+    await sql.end();
+  }
+});
+
+Deno.test('正控收斂（真 DB）：sandbox 樣本超過 14 天 → 既有 sample_stale 標掉', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  const sampleNo = tradeNo('T');
+  const staleTag = `s2-ctrl-stale-${sampleNo}`;
+  try {
+    await seedControlAlert(sql, 'sample_stale', staleTag);
+    const old = new Date(Date.now() - 15 * 24 * 3_600_000).toISOString();
+    await runPositiveControl(controlDeps({ tradeNo: sampleNo, completedAt: old }, false));
+    assertEquals(await controlAlertOpen(sql, staleTag), [false]);
+  } finally {
+    await cleanupControl(sql, sampleNo, [staleTag]);
+    await sql.end();
   }
 });
