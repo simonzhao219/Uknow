@@ -46,7 +46,14 @@ end;
 $$;
 
 -- ------------------------------------------------------------
--- 3. 回填（階段 2 stub）
+-- 3. 回填（只填 written_at 為 null 的列；冪等）
+--    a. changed_at 恰等於本人某張 completed 單的 completed_at ＝ 付款交易內寫入（0d／3a-bis，W5-52）
+--       → 實際寫入＝處理那張單的交易＝其訂閱的 created_at（取法同 admin_referral_payment_events：
+--         order by created_at, id limit 1）；同一時點多張單取最晚者；不早於 changed_at；查無訂閱 → changed_at。
+--    b. 其餘有 changed_at → changed_at（註冊與 W5-52 前的寫入都是 now()，即實際時點）。
+--    c. changed_at 為 null（20260807000001 前的 legacy）→ 維持 null（W8-15）。
+--    已知偏不保守（W8-15 業主接受）：repair 事後補 3a-bis、手動補綁的列歸 a 類，回填值比實際寫入早。
+--    函式本身只做 UPDATE、不碰觸發器；暫停 trg_profiles_updated 由下方 migration 呼叫處負責。
 -- ------------------------------------------------------------
 create or replace function public.backfill_referred_by_written_at()
 returns integer
@@ -54,10 +61,39 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_updated integer;
 begin
-  return 0;
+  update public.profiles p
+  set referred_by_written_at = greatest(
+        p.referred_by_changed_at,
+        coalesce(
+          (select max(s.created_at)
+           from public.payment_orders po
+           cross join lateral (
+             select s.created_at from public.subscriptions s
+             where s.source_payment_order_id = po.id
+             order by s.created_at, s.id
+             limit 1
+           ) s
+           where po.user_id = p.id
+             and po.status = 'completed'
+             and po.completed_at = p.referred_by_changed_at),
+          p.referred_by_changed_at))
+  where p.referred_by_written_at is null
+    and p.referred_by_changed_at is not null;
+  get diagnostics v_updated = row_count;
+  return v_updated;
 end;
 $$;
 
 revoke execute on function public.backfill_referred_by_written_at() from public, anon, authenticated;
 grant execute on function public.backfill_referred_by_written_at() to service_role;
+
+-- 回填 UPDATE 會觸發 trg_profiles_updated（20260620000003:23，無條件 now()）→ 暫停它，讓 updated_at 保持
+-- 「會員資料最後一次被業務異動」的語意（app 端無讀取 profiles.updated_at，屬語意保全）。
+-- 不用 session_replication_role：需超級使用者，且會連帶停掉推薦人觸發器。
+-- disable trigger 取 SHARE ROW EXCLUSIVE（擋寫不擋讀）持有到 migration commit；失敗整支 rollback，不留停用狀態。
+alter table public.profiles disable trigger trg_profiles_updated;
+select public.backfill_referred_by_written_at();
+alter table public.profiles enable trigger trg_profiles_updated;
