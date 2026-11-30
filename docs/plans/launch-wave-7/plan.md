@@ -60,6 +60,8 @@
 | W7-21 | 晉升時點 | **等 #535 合併後一起晉升**（被推翻：現在晉升、#535 留第 8 波）（業主 2026-11-25） |
 | W7-22 | R7 審查 session 何時開 | **現在就開**（上線約 50 小時，已過 W6-35 的 48 小時門檻）；先合 #530 再開；R7 一併查「production 核准是否擋得住 Edge 上線」（被推翻：再等幾天累積樣本）（業主 2026-11-29） |
 | W7-23 | 第 8 波何時展開 | **等 R7 交件、業主裁決 R7 題目後**，主 session 寫第 8 波交接檔、業主開新主 session（被推翻：現在就並行開）（業主 2026-11-29） |
+| W7-24 | R7 P1-1：Supabase GitHub 整合在 workflow 之外部署 Edge，production 核准擋不住 | **1A：拿掉 `supabase/config.toml` 的 `[functions.api]`**，整合只套 migration、Edge 只由核准後的 workflow 部署；先在 develop 驗一輪；同一支 PR 改掉 CLAUDE.md／〈慣例〉／規則 14／README「核准前不會動到線上」敘述；**排第 8 波第一批、第 8 波晉升前完成**（被推翻：1B 關 Dashboard「Deploy to production」；1C 接受現況改人工閘時點）（業主 2026-11-30） |
+| W7-25 | #539 Journey Scheduled f70 紅 8 條（R7 P2-4） | **2A：現在開 Sonnet 執行 session triage**（被推翻：停用排程；先不動）（業主 2026-11-30） |
 | W7-7 | 5 張 `QUERY03001` 過期單 | **結案**（業主 11/24 PayUni 後台查無、告警已標處理）；第 6 波業主待辦 #1 關閉。S2 測試夾具可引用這組事實當情境，但不得把單號寫進產品碼 |
 
 ## 1. 時程
@@ -130,6 +132,7 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | S3 | `session_01MQovbEmiLwz2w5g6WJa6nT` | Sonnet | `feature/foldable-tablet-layout` | #535 ✅ b7e5e85 | 收工 |
 | S6 | `session_01MQovbE6b87q2pL3QQTXwmv` | Sonnet | `chore/playwright-upgrade` | #533 ✅ 27db22e | 收工 |
 | R7 | `session_01MQovbFH1iuFZcBzSEG396C` | Opus | `docs/wave7-review` | #540 ✅ 46eed6b | 收工 |
+| T1 | `session_01MQovbCJjZkMTv5WyNGKkD1` | Sonnet | （視判定） | — | #539 triage 中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -157,3 +160,4 @@ W7-8 留下的：首頁 `public_listings` 全撈、後台提領姓名搜尋 `pro
 | 11/29 11:30 | **第 7 波上線**：業主核准 production → deploy-supabase run 45725637972 全綠（11/27 01:23 UTC：確認 migration 已套用、部署、`/health` sha 比對）；正式站 Edge `api` v248 updated_at＝01:23:14 UTC。**上線後現場（W4-26，至 11/29 03:07 UTC）**：正控 4 輪全 success（首個樣本 11/26 00:07 UTC `2026112116002573IYU0`，之後 `20261126223743XB0HCA`）；reconcile 50 輪全 succeeded；部署後 system_alerts 0 則；會員 49；pending 1（`20261125150452JU8SL8`，約 11/29 07:04 UTC 達門檻，預期走「確認查無」靜默 expired）。**疑點（列 R7）**：正控首兩輪（11/26、11/27 00:07 UTC）早於 production 核准的 Edge 部署（11/27 01:23），而寫 `payuni_query_controls` 的程式只在新 Edge——疑 main push 時 Supabase GitHub 整合已先部署 Edge，production 核准實際上沒擋住 Edge 上線；本次無害（4a 已先做） | 合 #530；開 R7 |
 | 11/29 14:20 | 業主裁 **W7-22**（開 R7）、**W7-23**（等 R7 再展開第 8 波）。#530 合進 develop（a19343b）。主 session 代查 R7 Q1～Q7：正式站 Edge 日誌 v245 至 11/25 23:07、**v246 首見 11/26 00:07（main 合併 00:00、核准前）**、核准後 v248 01:23；develop v901／902 落在 push 與 workflow 部署之間、#537 開啟後又有 v904 → 坐實 Supabase GitHub 整合在 workflow 之外部署 Edge。**R7 交 #540**（P0 0、P1 1、P2 5；`launch-wave-6/` 退場；規格書 §13.2 補 W6-26、README 補 W6-13）→ 主 session 核規格書／README 改動符合原裁決 → **#540 合進 develop（46eed6b）** | 業主裁 R7 題目（P1-1 修法、#539） |
 | 11/29 20:20 | **QUERY03001 改判首個真實樣本**：正式站棄單 `20261125150452JU8SL8` 在 11/29 07:07 UTC 那輪滿 4 天 → **靜默 expired**（帳本 checked 1、notFound 1、expired 1、queryFailures 0），11/29 07:00 UTC 後 system_alerts 0 筆；後續 08:07～12:07 五輪 succeeded。W6-36 新判讀在正式站實證 | — |
+| 11/30 13:00 | 業主裁 **W7-24**（1A）、**W7-25**（2A，開 T1 triage #539）。業主要求再確認提前部署：①第 7 波**坐實**——正式站 11/26 00:07 UTC 那輪帳本已有 `positiveControl`（只有新 Edge 會寫），v246 服務，早於核准部署 v248（11/27 01:23）25 小時。②第 6 波**同機制、窗口僅數分鐘**：#527 開啟 22:43:12 → **v242 首見 22:54:49（合併前）**，但 23:07 那輪帳本仍是舊格式（無 `heal`／`unknownByReason`）＝舊碼被整合重部署、無害；合併 23:12:32 → **v243 首見 23:15:17（核准前）**，只服務 1 筆非對帳請求，內容無法證實；核准部署 v245 23:19:29，新格式首見 00:07（v245）。→ 晉升 PR 開啟／合併時整合都會重部署正式站 Edge；1A 一併消除 | T1 回報；寫第 8 波交接 |
