@@ -529,6 +529,7 @@ function AuditBody({
       <Section title="換線紀錄">
         <p className="text-xs text-muted-foreground">
           換線前後的完整順序在現有資料中無法重建，只列出可確認的部分。
+          <span>這裡的時間是付款時點；晚到開通時資料實際寫入較晚</span>
         </p>
         <p className="mt-2 text-muted-foreground">曾有過的推薦人</p>
         {audit.referrerHistory.pastReferrers.length === 0 ? (
