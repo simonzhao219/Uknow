@@ -275,8 +275,13 @@ describe('PhotoPicker 取景對話框', () => {
     const dialog = await screen.findByRole('dialog', { name: /第 1 張/ });
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(photos.cancelCrop).toHaveBeenCalledWith('a');
+    // Radix DismissableLayer 的 Esc 處理在對話框掛載後分兩步就緒：effect 把 layer 登記進 context，
+    // 再由 dispatchUpdate 觸發一次重繪才讓 handler 的 isHighestLayer 判斷成立。findByRole 在 DOM
+    // 插入時就會解析，負載下可能落在這兩步之間，Esc 會被靜默吞掉；DOM 上沒有可觀察的就緒訊號，
+    // 所以在送 Esc 前用 act 排空待處理的 effect 與重繪。
+    await act(async () => {});
     fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() => expect(photos.cancelCrop).toHaveBeenCalledTimes(2));
+    expect(photos.cancelCrop).toHaveBeenCalledTimes(2);
   });
 
   it('按返回鍵（popstate）關掉疊層而不離頁，等同取消當張', async () => {
