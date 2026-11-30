@@ -1,6 +1,6 @@
 // ============================================================
 // 第 8 波 S2：同單已 completed 就自動標掉三種開通失敗告警（R7 P2-1＋W7-18；
-// migration 20261130000002_alert_auto_resolve）。
+// migration 20261130000004_alert_auto_resolve）。
 //
 // 三種告警（同一張單的「付了錢、沒開通」在三個出口各寫一則）：
 //   * resolveOrderFromPayUni「付款處理失敗，需人工介入」（notify／對帳查詢路徑的 RPC 擲錯；
