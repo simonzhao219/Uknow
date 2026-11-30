@@ -157,7 +157,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```
 
 2. 先在後台推薦樹打開這位付款人（`referee`），看該筆付款三代的判定：**「無法判定」**（付款後推薦人或推薦連結變過、
-   或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
+   含晚到開通（推薦人在付款後才實際寫入）、或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
    不是無法判定，才以 `referral_award_chain` 回的收獎人為準（`beneficiary` 只是第 1 代；第 2、3 代不要自己沿
    `referral_edges` 找——chain 與發獎函式同一套讀法與成環停發條件）：
 
@@ -309,7 +309,9 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
    ```sql
    begin;
-   select set_config('uknow.referred_by_changed_at', '<付款 completed_at>', true);
+   -- 時點用子查詢取，不要手貼：Dashboard 顯示的精度可能少於微秒，貼錯會讓本人那筆在推薦樹查帳變「無法判定」
+   select set_config('uknow.referred_by_changed_at',
+     (select completed_at::text from public.payment_orders where transaction_id = '<trade_no>'), true);
    update public.profiles
       set referred_by_user_id = (select referrer_user_id from public.validate_referral_code('<預設碼>')),
           referred_by_code = '<預設碼>', referred_by_is_default = true
@@ -320,7 +322,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```
 
    再請會員重新載入個人頁（`repair_orphaned_payments` 會補推薦連結、三代獎金與任務進度），或依〈補發漏發獎金〉手動補。
-4. **確認**：`referred_by_user_id` 有值、該筆付款三代依 `referral_award_chain` 已發；標告警處理。
+4. **確認**：`referred_by_user_id` 有值、該筆付款三代依 `referral_award_chain` 已發（後台推薦樹這筆付款照常判定，
+   不是「無法判定」——`referred_by_written_at` 記補綁當下，但推薦人變動時點等於這筆付款時點，閘門視為本人這筆寫的）；標告警處理。
 
 ## 已付款未開通
 
