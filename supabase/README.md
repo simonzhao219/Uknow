@@ -382,13 +382,20 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 - **`verify_jwt` 必須為 `false`**：PayUni 的付款回調不帶 Supabase JWT，
   gateway 層驗 JWT 會直接擋掉。函數內以 `requireAuth()` 逐路由自行驗證，
-  公開端點（`/health`、webhook）刻意不驗。
+  公開端點（`/health`、webhook）刻意不驗。設定來源是部署指令的 `--no-verify-jwt`；
+  `config.toml` **刻意不宣告** `[functions.api]`（下一點）。本機 `supabase functions serve` 也要帶 `--no-verify-jwt`。
 - 部署由 `.github/workflows/deploy-supabase.yml` 在**該分支 CI 綠之後**觸發
   （`workflow_run`，不是 push）；部署前先確認目標環境的
   `supabase_migrations.schema_migrations` 已有 repo 內每一支 migration
   （`scripts/check-remote-migrations.py`，未套齊最多等 10 分鐘、讀不到即失敗，不部署），
   部署後打 `/api/health` 比對 `sha`，確認線上跑的就是這個 commit。
-  Migration 由 Supabase 整合先套、Edge 後換：**drop 舊 Edge 仍在呼叫的函式要等那版 Edge
+- **Edge 只由上述 workflow 部署**（第 8 波 S1；W7-24、R7 P1-1）：Supabase GitHub 整合的 deploy 步驟會部署
+  `config.toml` 宣告的函式（push／merge／開 PR 都觸發，不經 CI、不經 `production` 核准——第 7 波正式站 Edge
+  早於核准 25 小時換版）。所以 config 不宣告 functions，整合只套 migration，deploy 步驟以 warning 結束、不部署。
+  `scripts/check-workflows.py` 規則 15 把關。`/health` 另回報 `edgeVersion`／`edgeDeploymentId`（平台注入的
+  `DENO_DEPLOYMENT_ID`，與 `function_edge_logs` 的 `log_attributes['version']` 同號）：`sha` 只有 workflow 會寫，
+  版本不論誰部署都會變——「sha 沒變、版本變了」＝有 workflow 以外的部署（Dashboard、手動 CLI）。
+- Migration 由 Supabase 整合先套（main／develop push 時、核准前）、Edge 在 workflow 核准後才換：**drop 舊 Edge 仍在呼叫的函式要等那版 Edge
   在正式站上線之後的下一次晉升**（`prepare_payment_order` 三參數版已於 20261117000002 移除）。
 
 工作守則（格式、lint、測試分層）見 `.claude/rules/supabase-functions.md`。

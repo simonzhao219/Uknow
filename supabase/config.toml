@@ -1,4 +1,11 @@
 project_id = "uhtwwxtazwqnlbejhprl"
 
-[functions.api]
-verify_jwt = false
+# ⚠️ 刻意不宣告 [functions.<slug>]（第 8 波 S1；W7-24、R7 P1-1）。
+# Supabase GitHub 整合的 deploy 步驟會部署這裡宣告的函式——push／merge／開 PR
+# 都會，不經 CI、也不經 `production` 核准（第 7 波正式站 Edge 因此早於核准
+# 25 小時換版）。不宣告時整合「deploys nothing and finishes with a warning」，
+# Edge 只由 .github/workflows/deploy-supabase.yml 部署。
+# verify_jwt=false 改由每個 `supabase functions deploy` 的 --no-verify-jwt 表達。
+# 「不宣告 functions（含 remotes.*.functions）」與「workflow 的 deploy 必帶旗標」由
+# scripts/check-workflows.py 規則 15 把關；本機 `supabase functions serve` 不在把關範圍，
+# 要自己帶 --no-verify-jwt。
