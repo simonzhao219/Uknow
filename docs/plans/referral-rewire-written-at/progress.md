@@ -10,8 +10,8 @@
 | # | 階段 | 狀態 | 紅燈 commit | 綠燈 commit |
 |---|---|---|---|---|
 | 1 | 欄位＋觸發器（`referred_by_written_at`） | ✅ 綠 | d19d0e6b | 23dc3942 |
-| 2 | 回填 `backfill_referred_by_written_at()` | ✅ 綠 | 050340a5 | （本 commit） |
-| 3 | 查帳閘門 `admin_referral_evaluate_event` | ⬜ 未開始 | | |
+| 2 | 回填 `backfill_referred_by_written_at()` | ✅ 綠 | 050340a5 | a7dadb7c |
+| 3 | 查帳閘門 `admin_referral_evaluate_event` | ✅ 綠 | 4b99a0c4、590cd85e、1c2df461 | （本 commit） |
 | 4 | 前端文案（W8-14） | ⬜ 未開始 | | |
 | 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ⬜ 未開始 | | |
 
@@ -39,3 +39,4 @@ plan v2 已依 W8-12～16 修訂並重跑 /review-plan；業主親打 `/tdd-impl
   (2) 回填案 A 的新約單早於 B、C 的建鏈時點 → A 自己那筆因 B、C 的 written_at 較晚而無法判定（實作正確）；
       把 B、C 的時點移到 A 的單之前，只留 A 一個變因。
   兩案對舊閘門（20261116000004）仍紅、對新閘門綠（共 5 紅 → 55/55 綠）。
+- 階段 3 本機 `deno task test:db`：635 過、47 敗；敗的全是 Storage（本機未代理 /storage/v1）與邀請信／GoTrue 寄信（mailpit 未起），與本改動無關，以 CI api-tests 為準。
