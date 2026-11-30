@@ -74,13 +74,16 @@ type Row = { source: string; reason: string | null; open: boolean };
 
 /** 同單的所有告警（以單號或 order id 認），標出是否仍未處理。 */
 async function alertsOf(sql: Sql, orderId: string, t: string): Promise<Row[]> {
-  return (await sql`
+  // postgres.js 回 Result（Array 子類別）：攤成一般陣列，assertEquals 才比得到內容。
+  return [
+    ...await sql`
     select source, coalesce(context->>'kind', context->>'reason') as reason,
       resolved_at is null as open
     from public.system_alerts
     where context->>'order_id' = ${orderId} or context->>'merTradeNo' = ${t}
       or context->>'tradeNo' = ${t}
-    order by source, created_at`) as unknown as Row[];
+    order by source, created_at`,
+  ] as unknown as Row[];
 }
 
 async function cleanup(sql: Sql, orderId: string, t: string) {
