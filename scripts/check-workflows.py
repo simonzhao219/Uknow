@@ -551,6 +551,17 @@ CONFIG_CASES: list[tuple[str, str, int]] = [
     ("縮排的 [functions.x] 一樣算宣告 → 違規", '  [functions.other]\n  enabled = true\n', 1),
     ("註解掉的宣告與說明文字 → 通過", '# [functions.api] 已拿掉,見規則 15\n# functions 由 workflow 部署\n', 0),
     ("[edge_runtime] 等其他段 → 通過(本規則只管 functions 宣告)", '[edge_runtime]\npolicy = "per_worker"\n', 0),
+    # 審查 P2-1:regex 漏掉的寫法——一律以 TOML 解析判斷
+    ("方括號內有空白 [ functions.api ] → 違規", '[ functions.api ]\nverify_jwt = false\n', 1),
+    ("[functions] 下寫 dotted key api.verify_jwt → 違規", '[functions]\napi.verify_jwt = false\n', 1),
+    ("頂層 dotted key functions.api.verify_jwt → 違規", 'functions.api.verify_jwt = false\n', 1),
+    (
+        "[remotes.<env>.functions.<slug>] → 違規(官方 remotes 可帶 functions,整合照樣部署)",
+        '[remotes.production]\nproject_id = "abc"\n\n[remotes.production.functions.api]\nverify_jwt = false\n',
+        1,
+    ),
+    ("remotes 只有 project_id 等非 functions 設定 → 通過", '[remotes.develop]\nproject_id = "xyz"\n', 0),
+    ("TOML 解析失敗 → 違規(判斷不了就不放行)", '[functions.api\nverify_jwt = false\n', 1),
 ]
 
 
@@ -917,6 +928,50 @@ NAMING_CASES: list[tuple[str, str, str, int]] = [
             "          # 記得 --no-verify-jwt\n"
             "          for attempt in 1 2 3; do\n"
             "            supabase functions deploy api --project-ref x && exit 0\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        1,
+    ),
+    # 審查 P2-5:行尾註解與 echo／引號字串
+    (
+        "旗標只在行尾註解裡 → 違規(漏判)",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --project-ref x && exit 0  # 不帶 --no-verify-jwt\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        1,
+    ),
+    (
+        "echo 訊息裡提到 supabase functions deploy → 通過(誤擋)",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --project-ref x --no-verify-jwt && exit 0\n"
+            "            echo \"::warning::supabase functions deploy api 失敗,重試\"\n"
+            "            sleep 30\n"
+            "          done\n"
+        ),
+        "x.yml",
+        0,
+    ),
+    (
+        "旗標拼成 --no-verify-jwtx → 違規(要完整旗標)",
+        (
+            "name: Deploy Thing\njobs:\n"
+            "  deploy-edge-function:\n    timeout-minutes: 5\n    steps:\n"
+            "      - name: 部署 Edge Function\n        run: |\n"
+            "          for attempt in 1 2 3; do\n"
+            "            supabase functions deploy api --project-ref x --no-verify-jwtx && exit 0\n"
             "            sleep 30\n"
             "          done\n"
         ),
