@@ -1,13 +1,82 @@
-# 第 8 波：交接（第 7 波主 session 寫，2026-11-30）
+# 第 8 波：部署閘門修正＋告警自動收斂
 
 <!-- plans-keep: 跨 session 鷹架（第 8 波主／執行／審查 session 的共同事實來源）；退場條件＝第 8 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
 
-寫給**全新的第 8 波主 session**：開局只有 repo 和這份檔，沒有對話記憶。本檔只是第 7 波主 session 的交接。
-開局後請擴寫成本波完整的 plan（裁決表、工作分解、名冊、進度表），格式比照 `docs/plans/launch-wave-7/plan.md`。
-三種 session 的分工、凍結規則、雲端執行環境須知在 `docs/README.md`〈慣例〉；派工 prompt 的共用開頭照抄
-`docs/plans/launch-wave-7/dispatch-prompts.md`（把「第 7 波」「主 session id」「分支」換成本波的），再補本檔 §1。
+寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
+派工 prompt 在同目錄的 `dispatch-prompts.md`。主 session 是 `session_01MQovbBd5r7atKUQX4ZdLpf`，分支 `claude/uknow-wave-8-lead`。
+行號一律現算。第 7 波主 session 寫的交接原文：`git show 03e7303:docs/plans/launch-wave-8/plan.md`（下方 §A 起保留原文）。
 
-## 0. 上游與現況
+## 0. 目標與裁決
+
+**目標**：S1、S2 合進 develop、S1 在 develop 驗證通過就晉升（W8-1）。S4、S6 有完成才上；S5 有完成才上，沒完成順延第 9 波。
+
+**裁決（AskUserQuestion，業主 2026-11-30）**
+
+| # | 題 | 裁決 |
+|---|---|---|
+| W8-1 | 本波範圍 | **S1、S2 必上**；S4、S6 有完成才上；S5 有完成才上（被推翻：只 S1 必上；S1＋S2＋S4 必上；S1～S6 全必上） |
+| W8-2 | 首批派工 | **S1（Opus）＋S2（Opus）＋S6（Sonnet）同時開**（被推翻：只開 S1＋S2；只開 S1；S1＋S2＋S4） |
+| W8-3 | 排程 journey 去留（交接 §2-6） | **(b)＋(c)：停用排程，業主同步向 PayUni 申請重置 sandbox 額度**，恢復後再開（被推翻：改 webhook 模式；只申請重置；先不動）。主 session 已在本分支把 `journey-scheduled.yml` 的 `schedule:` 註解掉（≤10 行 CI 修補），workflow_dispatch 保留 |
+| W8-4 | 整合開關（交接 §2-1） | 業主去 Dashboard 看後回報；S1 先讀碼與規劃，回報後再定 develop 驗證步驟 |
+
+**主 session 定的**
+
+| # | 題 | 定案 |
+|---|---|---|
+| W8-5 | S4 何時開 | 首批（S1／S2／S6）任一支合併、在途降到 2 支時開（在途上限 3） |
+| W8-6 | S5 何時開 | S2 合併後開（同區函式 `process_successful_payment` 周邊，並行會互相 rebase migration 基準；沿 W7-5） |
+| W8-7 | 合併前獨立審查 | **S1、S2 各派獨立 Opus 審查員，開成雲端 session**（交接 §3：背景 subagent 會被 worker 重啟殺掉）；S6 純測試由主 session 親審 |
+| W8-8 | S3（交接表的 f70）| 依 W8-3 不派工；W5-60 f70 缺章留候選 |
+
+## 1. 時程
+
+| 時點（台北） | 事 |
+|---|---|
+| 11/30 | 本檔擴寫；排程 journey 停用；開 S1、S2、S6 |
+| 業主時間 | 回報 Supabase GitHub 整合開關（W8-4）；向 PayUni 申請重置 sandbox 額度（W8-3） |
+| S1 PR 合併 | 主 session 在 develop 驗：整合 log 出現 no functions declared、Edge 版本只在 deploy-supabase 後變（`function_edge_logs` 的 `log_attributes['version']`），結果記 §8 |
+| 首批任一合併 | 開 S4（W8-5） |
+| S2 合併 | 開 S5（W8-6） |
+| S1、S2 合併＋S1 develop 驗證通過 | 開晉升 PR → journey-full 綠 → merge commit → 4a → 業主核准 `production` → `/health` sha 對上；**並核對核准前正式站 Edge 版本未變**（S1 生效的實證） |
+| 晉升後 24～48 小時 | 上線後現場（W4-26）＋觀察項 R7 P2-2 → 開 R8 |
+
+## 2. 工作分解
+
+在途上限：程式碼工項同時最多 3 個；三段式工項在規劃期不佔名額。工項內容與出處見下方 §B（交接表）；派工 prompt 在 `dispatch-prompts.md`。
+
+| ID | 流程／分支 | 模型 | 撞檔 |
+|---|---|---|---|
+| S1 部署閘門 | `/fix-bug`，`fix/edge-deploy-gate` | Opus＋獨立審查 | `supabase/config.toml`、`deploy-supabase.yml`、CLAUDE.md、`docs/README.md`、`.claude/rules/github-actions.md`、`supabase/README.md`、`index.ts` `/health` 段 |
+| S2 告警收斂 | `/fix-bug`，`fix/alert-auto-resolve` | Opus＋獨立審查 | migration、`index.ts` 對帳段、`payuni-positive-control.ts`、`supabase/README.md` 告警段——與 S1 同改 README 不同段，後合者 rebase |
+| S6 測試時序 | 一般 PR，`test/flaky-timing-and-coverage` | Sonnet | Deno 測試、`PhotoPicker.test.tsx`；`log_referral_reward_failure` 改呼叫 `classify_alert_sqlstate` 若要 migration，與 S2 版本號 rebase 後跑 check |
+| S4 1000 列 | `/fix-bug`，`fix/postgrest-row-cap` | Sonnet | 首頁、後台提領搜尋、推薦網絡；**bundle 預算**（W7-12 逐支授權） |
+| S5 換線時點 | 三段式，`feature/referral-rewire-written-at` | Opus | S2 合併後開 |
+| R8 | 審查 session，`docs/wave8-review` | Opus | — |
+
+## 4. 晉升清單（主 session）
+
+沿用第 7 波 §4：4a 人工核對（W6-38）。本波新增：S1 合併後，晉升 PR 開啟與合併 main 時，正式站 Edge 版本**不得**在核准前改變——以 `function_edge_logs` 版本序列核對並記 §8；若仍變，停下回報業主、不核准。
+
+## 5. 第 9 波候選
+
+交接 §1 觀察項與「其他候選」一段為準，扣掉本波收的。
+
+## 7. 執行 session 名冊（主 session 維護）
+
+| ID | session | 模型 | 分支 | PR | 狀態 |
+|---|---|---|---|---|---|
+
+## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
+
+| 時間（台北） | 事件 | 下一步 |
+|---|---|---|
+| 11/30 | 主 session 開局：讀交接、W7 plan／review、〈慣例〉、dispatch-prompts。現況同交接（main 4c1ce5f、develop 03e7303；`supabase/config.toml` 仍宣告 `[functions.api]`＝P1-1 未修）。業主裁 **W8-1～4**；主 session 定 W8-5～8。停用排程 journey（W8-3）。本檔擴寫、落 `dispatch-prompts.md` | 開 S1、S2、S6；等業主回報整合開關 |
+
+---
+
+以下為第 7 波主 session 的交接原文（§A＝原 §0 上游與現況、§B＝原 §1 工項、§C＝原 §2 業主待辦、§D＝原 §3 慣例）。
+
+## A. 上游與現況
 
 **要讀的上游檔**
 
@@ -24,7 +93,7 @@
 - 前端預算：entry gzip 316.3／316.5 kB、總 JS raw 約 1983.2／1984 kB（W7-15）——**動前端的 PR 幾乎必撞**，撞到時逐支授權（W7-12）。
 - 開著的 PR：#541（本檔，合併後關）。T1（`session_01MQovbCJjZkMTv5WyNGKkD1`）已 triage #539：環境雜訊（sandbox 額度用罄），#539 已關、判讀進 friction-log（#542）。
 
-## 1. 本波工項（交接時的建議，開局後要和業主確認）
+## B. 本波工項（交接時的建議；W8-1～8 為準）
 
 | # | 工項 | 來源 | 建議模型／流程 | 備註 |
 |---|---|---|---|---|
@@ -42,7 +111,7 @@
 其他候選以第 7 波 plan §5 與 R7 §6.3 為準，重點：稽核其餘 P1（ref P1-5／6／7／8、auth P1-3／5、ops P1-2）、後台推薦樹其餘（P2-5、P2-6 規模效能、P2-10＋W6-21 portal 遮罩、W6-16 換線事件表）、
 `log_referral_side_effect_failure` 去重部分索引、vitest／vite 大版本（#467）、後台刪帳號工具（W5-12）、unknown 單手動開通入口（W5-44③）、S4 焦點還原搬進 useBrowseNav（W6-22）。
 
-## 2. 業主待辦（從第 7 波帶過來）
+## C. 業主待辦（從第 7 波帶過來；#6 已由 W8-3 裁決，#1 見 W8-4）
 
 | # | 事 | 狀態 |
 |---|---|---|
@@ -53,7 +122,7 @@
 | 6 | **排程 journey 去留**（T1 #539）：(a) 排程改 webhook 模式（不再驗 PayUni 整合）、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置 sandbox 測試商店額度；T1 建議先 (b) 並同步 (c) | 待業主裁決 |
 | 5 | 詢問 PayUni：sandbox UPP 端點對 GitHub runner 偶發 403 是否有 WAF／維護窗（第 7 波已改成 sandbox 單獨紅只推 P2） | 可選 |
 
-## 3. 業主溝通與執行慣例（第 5～7 波累積）
+## D. 業主溝通與執行慣例（第 5～7 波累積）
 
 - 每個決策用互動選項（題目、選項、說明、建議），回覆用繁體中文；開工前先推薦模型與分工。**雲端 worker 常重啟，跳出的選項視窗會被關掉**：重啟後改用文字列「1A／1B」選項請業主回覆，不要一直重試。
 - 對業主**不用「下線／上線」**指推薦關係（W5-53）：一律「推薦人／您推薦的會員／一代二代三代」。
