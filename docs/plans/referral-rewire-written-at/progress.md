@@ -12,8 +12,8 @@
 | 1 | 欄位＋觸發器（`referred_by_written_at`） | ✅ 綠 | d19d0e6b | 23dc3942 |
 | 2 | 回填 `backfill_referred_by_written_at()` | ✅ 綠 | 050340a5 | a7dadb7c |
 | 3 | 查帳閘門 `admin_referral_evaluate_event` | ✅ 綠 | 4b99a0c4、590cd85e、1c2df461 | b18ed536 |
-| 4 | 前端文案（W8-14） | ✅ 綠 | 5104424e | （本 commit） |
-| 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ⬜ 未開始 | | |
+| 4 | 前端文案（W8-14） | ✅ 綠 | 5104424e | 413ac90f |
+| 5 | 文件同步（規格書 §13.2／§8.3、supabase/README） | ✅ 完成（人工清單，無紅綠） | — | （本 commit） |
 
 ## 目前位置與下一步
 
