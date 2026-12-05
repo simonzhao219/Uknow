@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-21 | #550 被 PayUni sandbox 對 runner 偶發 403 擋住 | **2A：隔約 90 分鐘授權第 2 次重跑**；再紅就停（被推翻：2B webhook 暫時；2C 關 #550 先合 S5／#543；2D 先問 PayUni）（業主 2026-12-05） |
 | W8-20 | 晉升處置（#550 journey-full 被新 sandbox 電子發票卡住） | **1A：業主核對並確認電子發票已開通後重跑**（被推翻：1B webhook 暫時；1C 暫放；1D 關 #550 先合 S5）（業主 2026-12-05） |
 | W8-19 | #548 獨立審查（P0 0、P1 0、P2 4、nit 3） | **本 PR 修** P2-1（一次性回填函式於 migration 尾端 drop）、P2-2（`lock_timeout`）、P2-3（PR 註明紅燈為本機觀察）、P2-4（刪除不成立的毫秒窗口殘留）、n1、n2；n3 視 bundle 空間；**U4（批次 heal 同交易內 set_config 付款時點可能沿用到下一位）列第 9 波候選**，併 W8-16；U1（hosted 能否 disable trigger、tgenabled 復原）主 session 合併後實證 |
 | W8-18 | 晉升前 S2 正控收斂未實證（develop 換新 sandbox、正控每日 05:07 UTC） | **現在開晉升 PR**，列未驗項（CI 真 DB 測試保證）（被推翻：等隔天正控；等新商店正控全綠）（業主 2026-12-01） |
