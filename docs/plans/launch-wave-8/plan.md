@@ -109,6 +109,7 @@
 | 12/01 02:55 | 18:31 UTC 再核：正式站仍 v248。業主晉升處置待裁（1A 核對發票後重跑／1B webhook 暫時／1C 暫放／1D 關 #550 與 S5 一起晉升）。S5 交 **#548**（業主在 S5 親打 /tdd-implement；五階段紅綠，hash 以 PR 內文為準；偏離：業主互動選項授權改紅燈測試的造情境法，因 postgres.js 截斷微秒；bundle 總 raw 1984.0／1984 剩約 10 B，增量在 AdminDashboard lazy chunk）→ 派獨立審查 → P0 0／P1 0／P2 4 → 主 session 定 **W8-19**，退回 S5 | 業主裁晉升處置；S5 修 W8-19 |
 | 12/05 09:10 | 四天無業主回覆（晉升處置 1A～1D 待裁；#550 仍 draft 開著，develop 因此凍結）。S5 修 W8-19（bc7f7a46：回填改 migration 內一次性 SQL、不建函式，測試讀同段 SQL；`lock_timeout`）→ 主 session 核 delta 通過，等 #550 處理後合併。develop 實況：**S2 `sample_stale` 於 12/01 05:07 UTC 自動標處理**（sandbox 路徑實證）；`control_failed` 仍開——正控持續查舊商店樣本 `20261028185459GUBRXE` 得 `QUERY03001`（換新商店後預期），11/30 起 develop 無新訂單（新商店卡 UPP02085），無新樣本可換。12/04 21:04 UTC Deploy Smoke 排程紅＝PayUni sandbox 偶發 403（R6 P2-12，P2），#550 已留言。**風險**：W8-3 的排程暫停在 #543、未合進 develop，12/05 18:00 UTC 排程 journey 會照跑並因 UPP02085 紅 | 業主裁晉升處置 |
 | 12/05 09:16 | 業主回報新 sandbox 電子發票已設好（W8-20＝1A）→ dispatch journey-scheduled（develop，skeleton＋sandbox）run 47459677457 **success**（01:11～01:16 UTC）＝新商店可刷卡 → 對 #550 CI run 46481281918 `rerun-failed-jobs`（attempt 2，晉升 journey-full 重跑一次；再紅就停） | journey-full 結果 |
+| 12/05 09:32 | #550 journey-full 重跑（attempt 2，job 145486372892）仍紅：01:27:31 UTC A0 POST `sandbox-api.payuni.com.tw/api/upp` 得 **HTTP 403 Forbidden**（頁面僅「403 Forbidden」）→ 找不到卡號欄位，其餘 13 條連帶。UPP02085 已解（15 分鐘前 skeleton 同步驟綠）。判讀＝PayUni sandbox 對 GitHub runner 偶發 403（R6 P2-12；12/04 21:04 Deploy Smoke 同碼），非本波程式。一次重跑已用，停下交業主裁 | 業主裁（再等再跑／webhook 暫時／其他） |
 
 ---
 
