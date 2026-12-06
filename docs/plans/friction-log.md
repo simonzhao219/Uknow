@@ -3666,3 +3666,17 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   advisory lock（測試端先握），從 `pg_stat_activity` 等到 `wait_event='advisory'` 再動另一條連線、放鎖——不靠 `pg_sleep`，可重現。
 
 處置：本 PR（`fix/self-heal-open-alert-resolve`）收；11-30 節的作法整併進〈慣例〉時一併帶上 JWKS 這步。
+
+## 2026-12-06｜環境、流程｜自癒閘門看上游（第 9 波 S4；W9-10、W9-13）
+
+- **雲端本機 supabase 這次起不來**：11-30／12-06 節的作法前提是映像拉得到。本 session 在 ghcr blob 收到 403（proxy 不允許
+  pkg-containers.githubusercontent.com），Docker Hub 收到 429，postgres 與 gotrue 都拉不下來。改用「紅燈 commit 先推、到 CI api-tests
+  看斷言紅，再推綠燈」逐階段驗證：一輪約 6 分鐘，比本機慢，但證據等級相同（紅燈＝斷言紅，log 可查）。
+  **可複用**：把下一階段的紅燈和本階段的綠燈疊在同一次 push，一個 CI run 同時證明「上一階段綠、這一階段紅」，可省一半輪數。
+- **特性測試翻轉成規格測試的路徑可行**：調查 PR（#556）只釘現況，修法 PR cherry-pick 後改名、把斷言翻成新規則，就是紅燈。
+  紅燈證據直接說明「這是被翻轉的那個行為」，比重寫清楚。
+- **規則收斂成單一函式**（`referral_event_gate`）：後台與自癒共用，後台簽章不變，靠既有後台 DB 測試全綠守住「判定不變」。
+  審查時抓到的成環語意差異（自己重讀鏈 vs 用 `referral_award_chain`）只有在單一實作下才會自動消失。
+  可複用原則：**兩條路徑要判同一件事時，共用的是規則函式，不是「兩份實作加等價測試」**。
+
+處置：本 PR（`feature/self-heal-upstream-gate`）收；雲端 DB 測試的映像依賴整併進〈慣例〉時一併註記。
