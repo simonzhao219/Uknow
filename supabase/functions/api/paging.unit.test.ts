@@ -71,3 +71,43 @@ Deno.test('selectInChunks：單塊命中超過 1000 列 → 全部取回且跨�
   const out = await selectInChunks(client, 'referral_edges', 'a', 'b', ids, ['a']);
   assertEquals(out.length, perChunk * 2);
 });
+
+// 模擬分頁期間在第一頁之前插入一列：後續頁起點前移，上一頁最後一列重複出現
+Deno.test('selectAllPages：分頁期間插入造成重複列 → 以 keyOf 去重、不漏尾列', async () => {
+  const total = 1500;
+  const initial = Array.from({ length: total }, (_, i) => ({ id: i * 2 + 1 }));
+  let calls = 0;
+  const fetchPage = (from: number, to: number) => {
+    calls++;
+    // 第一頁取完後，在最前面插入一列（id 0）
+    const table = calls === 1 ? initial : [{ id: 0 }, ...initial];
+    return Promise.resolve({
+      data: table.slice(from, to + 1),
+      count: table.length,
+      error: null,
+    });
+  };
+  const out = await selectAllPages(fetchPage, 't', (r: { id: number }) => r.id);
+  const ids = out.map((r) => r.id);
+  assertEquals(new Set(ids).size, ids.length, '不得有重複列');
+  assertEquals(ids.length, total, '原有 1500 列都要在（新插入的那列屬於分頁後的變動）');
+});
+
+Deno.test('selectAllPages：不給 keyOf → 維持原行為（不去重）', async () => {
+  const dup = [{ id: 1 }, { id: 1 }];
+  const out = await selectAllPages(
+    () => Promise.resolve({ data: dup, count: 2, error: null }),
+    't',
+  );
+  assertEquals(out.length, 2);
+});
+
+Deno.test('selectAllPages：鍵為 null 的列不去重', async () => {
+  const rows = [{ id: null }, { id: null }];
+  const out = await selectAllPages(
+    () => Promise.resolve({ data: rows, count: 2, error: null }),
+    't',
+    (r: { id: null }) => r.id,
+  );
+  assertEquals(out.length, 2);
+});
