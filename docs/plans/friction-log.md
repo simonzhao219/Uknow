@@ -3700,3 +3700,19 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 - **雲端本機 DB 測試做法**：S5 已記（2026-11-30 節），待整併進〈慣例〉（R8 §6.2）。
 
 處置：本 PR（`docs/wave8-review`）記；P2-1、P2-5 列第 9 波候選。
+
+## 2026-12-06｜流程、測試｜首次發獎閘門（第 9 波 S9；W9-15 P2-2、W9-16、W9-21、W9-23）
+
+- **CI `cancel-in-progress` 會吃掉紅燈證據**：雲端只能靠 CI api-tests 證紅（本機起不了 supabase），而 ci.yml 以分支 ref 取消進行中的
+  run——紅燈推上去之後、結果出來之前再推任何 commit（連 docs），紅燈 run 就被取消、證據消失。本 session 的作法：紅燈推完到 api-tests
+  完成前一律只在本機 commit、不 push（Stop hook 會一直催「commit and push」，照樣擋著）。**可複用**：紅燈期的文件修改先本機 commit，
+  等紅燈 run 完成再一起推；12-06 S4 節「把下一階段紅燈與本階段綠燈疊在同一次 push」與此相容。
+- **fixture 盤點要搜「回溯建單時點」，不只搜 PayTime／AuthDay**：新閘門以付款時點判「推薦人在付款後才寫入」。盤點時只 grep 了帶
+  PayTime／AuthDay 的測試，漏了 `heal-lock-split.test.ts`——它沒帶時點欄位，但把待開通單的 `created_at` 回溯 1 分鐘（付款時點退回建單
+  時點），綠燈 CI 才紅。**可複用**：凡新增「依事件時點判斷」的閘門，盤點 grep 要含 `created_at` 的回溯（`now() - interval`、
+  `Date.now() -`），並以「付款人／上游推薦人寫入時點 vs 事件時點」逐檔判定。
+- **兩條指揮鏈的裁決撞車**：主 session 轉述的業主裁決（W9-21）與業主在執行 session 的互動選項相隔 2 分鐘、兩題不一致。處置：執行
+  session 以互動選項請業主逐題擇一，再回報主 session 更正紀錄。**可複用**：執行 session 收到與本 session 業主答案不一致的轉述裁決時，
+  不自行取捨，逐題請業主擇定並標時間。
+
+處置：本 PR（`feature/referral-first-award-gate`）收；CI 取消紅燈 run 的行為整併進〈慣例〉「雲端 session 的執行環境須知」時一併註記。
