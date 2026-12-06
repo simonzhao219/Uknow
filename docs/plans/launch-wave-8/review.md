@@ -98,7 +98,8 @@ S2、S4、S6＋T2＋文件掃描各派一個子 agent，結論由本 session 讀
 | #545 | Deno 測試、migration 未套用 | CI 綠；正式站 `schema_migrations` 含 `20261130000003`／`000004`（plan §8 12/06 12:55） | 已驗 |
 | #549 | 自然 flake 未重現，只有確定性探針 | `--repeat 30` 綠（原本就重現不了，不構成證據） | 根因已證（空窗存在）；修法是否完全封閉未驗（P2-5） |
 | #550 | 晉升：journey、4a、核准、`/health` sha＋edgeVersion | plan §8 12/06 12:55～13:10 | 已驗 |
-| 承接第 7 波 | 320px 推薦樹三分頁、摺疊機實測、第一筆真付款發票、PostHog、`tel-national` 真機、PayUni 403 詢問 | 仍未回報 | 沿用（§5-5） |
+| 承接第 7 波 | 第一筆真付款發票 | 業主 12/06 回報（經第 9 波主 session 轉述）：正式站真付款持續開立電子發票（PayUni 正式商店電子發票已開通） | 已驗 |
+| 承接第 7 波 | 320px 推薦樹三分頁、摺疊機實測、PostHog、`tel-national` 真機、PayUni 403 詢問 | 仍未回報 | 沿用（§5-5） |
 
 ## 3. 上線後現場
 
@@ -132,7 +133,7 @@ S2、S4、S6＋T2＋文件掃描各派一個子 agent，結論由本 session 讀
 | 3 | `deploy-smoke.yml:149` 的「晉升閘門走 webhook 模式不碰 PayUni」註解（P2-6）＋`deploy-supabase.yml:143`／`check-remote-migrations.py:5` 補「前提：規則 15」（nit） | 主 session | `deploy-smoke.yml` ✅ 12/06 已改（ef21e59）；「前提：規則 15」兩處 ✅ #554 已改（develop 9cc2af1） |
 | 6 | P2-1 修或觀察 | 業主裁決 | ✅ **W8-24（業主 2026-12-06）：A 第 9 波修**——SQL handler 寫 `open_failed` 後再呼叫 `resolve_order_open_alerts`＋DB 測試，Opus 小工項；其餘 P2 列第 9 波候選 |
 | 4 | develop 正控 `control_failed` 仍開：等新商店有 completed 單後看是否自動標掉（#544 未驗） | 主 session | 有樣本後查一次，結果記 plan §8 |
-| 5 | 承接：320px 推薦樹三分頁、摺疊機實測、第一筆真付款發票、PostHog 專案端、`tel-national` 真機、詢問 PayUni sandbox 對 runner 403 | 業主 | 沿用第 8 波 plan §C |
+| 5 | 承接：320px 推薦樹三分頁、摺疊機實測、PostHog 專案端、`tel-national` 真機、詢問 PayUni sandbox 對 runner 403 | 業主 | 沿用第 8 波 plan §C；第一筆真付款發票 ✅ 12/06 業主回報已持續開立 |
 
 ## 6. 升級進長期文件
 
