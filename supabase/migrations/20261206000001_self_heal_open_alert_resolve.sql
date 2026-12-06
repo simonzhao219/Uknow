@@ -14,12 +14,13 @@
 -- 修法：READ COMMITTED 下每句取新快照，resolve_order_open_alerts 的重查看得到已提交的 notify；
 -- 單仍不是 completed 時它回 0、不動任何列（真正的失敗照留）。
 --   * 收斂另包子交易：它擲錯只回滾自己，不會連剛寫的 open_failed 一起回滾，也不讓 handler 擲出。
---   * 「已有同單 open_failed、這次不重寫」也一樣收斂：那則舊告警同樣可能已過時。
+--   * 「已有同單 open_failed、這次不重寫」時也收斂：純保險、冪等。那則舊告警早已提交，notify 自己
+--     的收斂看得到，那裡沒有窗口。
 -- 殘餘窗口：notify 在這次重查「之後」才提交，且它自己的收斂（Edge 開通成功後另一次 RPC 呼叫
 -- 同一支）又跑在自癒交易提交「之前」→ 兩邊都看不到對方，告警仍留。窗口＝handler 重查到自癒交易
 -- 提交之間（毫秒級），且需「自癒拿鎖後失敗」＋「同單 notify 等鎖」同時發生；R8 判定可接受。
--- 留下的那則會在下一次同單 notify 重送／對帳查詢（resolveOrderFromPayUni 對已 completed 的單也
--- 收斂）時被標掉；PayUni 不再重送時靠人工依 README〈已付款未開通〉第 1 步處理。
+-- 留下的那則**不會自動消失**：notify 已回 SUCCESS，PayUni 不再重送；對帳與 heal 只掃 pending 單。
+-- 只能人工依 README〈已付款未開通〉第 1 步（resolve_order_open_alerts）處理。
 -- ============================================================
 
 create or replace function public.complete_paid_pending_order(p_order_id uuid)
