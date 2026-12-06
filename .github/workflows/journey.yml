@@ -509,6 +509,28 @@ jobs:
             --junitxml=test-results/junit.xml \
             -v
 
+      # sandbox 模式遇 PayUni 閘道層 403 Forbidden（無業務錯誤碼）時，把 runner 對外 IP 與 UTC 時間
+      # 印出來，供業主向 PayUni 查證（第 8 波 §8：#550 被擋兩次）。只讀 pytest 已產生的報告，
+      # 查 IP 的外部服務失敗不影響任何流程（診斷輸出，不改變 job 結果）。
+      - name: PayUni 403 診斷（runner 對外 IP 與時間）
+        if: ${{ failure() && env.PAYMENT_MODE == 'sandbox' }}
+        working-directory: e2e/journey
+        run: |
+          set +e
+          if grep -rqiE '403 Forbidden' test-results 2>/dev/null; then
+            ip="$(curl -sS --max-time 10 https://api.ipify.org 2>/dev/null)"
+            now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            {
+              echo "## PayUni 403 Forbidden 診斷"
+              echo ""
+              echo "- runner 對外 IP：\`${ip:-查詢失敗}\`"
+              echo "- 偵測時間（UTC）：\`${now}\`"
+              echo "- 請業主向 PayUni 查證 sandbox 閘道是否擋了此 IP（失敗發生時間以 junit／截圖為準，早於偵測時間）"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::journey 遇 PayUni 403 Forbidden：runner IP=${ip:-查詢失敗}，偵測時間=${now}"
+          fi
+          exit 0
+
       # 「跑了 0 個情境」與「情境全過」在 pytest 的退出碼上是同一個 0：
       # deselect（-m 沒命中）與 skip 都不會讓 pytest 失敗。這一步把
       # 「實際執行量」本身變成斷言,讓空跑不可能被誤讀成通過。

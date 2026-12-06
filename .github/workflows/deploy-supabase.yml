@@ -140,7 +140,8 @@ jobs:
       # ----------------------------------------------------------------
       # 部署前確認目標環境已套用 repo 內每一支 migration（W5-62；第 6 波 S6）。
       #
-      # Migration 由 Supabase 原生整合套用，Edge 由本 workflow 部署，兩者各走各的。
+      # Migration 由 Supabase 原生整合套用，Edge 由本 workflow 部署，兩者各走各的
+      # （前提：規則 15——supabase/config.toml 不宣告 functions，否則整合也會部署 Edge）。
       # 新 Edge 先於它依賴的 migration 上線時，建單等 RPC 會全部 500（第 5 波 #514
       # 審查 P2-2）——之前靠晉升清單 4a 人工查 schema_migrations。整合通常在 CI 跑完前
       # 就套好；晚到時腳本每 30 秒重讀、最多等 10 分鐘。讀不到（401／5xx／逾時／格式
@@ -154,12 +155,34 @@ jobs:
       - name: 確認 migration 已套用
         run: python3 scripts/check-remote-migrations.py --project-ref "$SUPABASE_PROJECT_REF" --max-wait 600
 
+      # 記下部署前的 Edge 版本（第 9 波 S3；R8 P2-7）。只記錄、不硬擋：讀不到記 unknown。
+      - name: 記錄部署前 Edge 版本
+        run: |
+          set -uo pipefail
+          api_base="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/api"
+          v="$(curl -sS --max-time 10 "${api_base}/health" 2>/dev/null | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else f"v{v}")' 2>/dev/null || true)"
+          echo "EDGE_VERSION_BEFORE=${v:-unknown}" >> "$GITHUB_ENV"
+          echo "部署前 Edge 版本：${v:-unknown}"
+
       # 先寫 DEPLOY_SHA 再部署：函式啟動時就讀得到，煙霧測試才驗得出
       # 「線上跑的是這一版」而不只是「有東西回應」。
       - name: 寫入本次部署的 commit sha
         run: |
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
             DEPLOY_SHA="$DEPLOY_SHA"
+
+      # secrets set 本身就會產生新版本（R8 P2-7）：若 deploy 回 0 卻沒真的換碼，/health 的 sha
+      # 已是新值、煙霧測試照過。所以在 secrets set 之後再記一次版本，與部署後的版本一併印進
+      # summary，事後能看出 deploy 有沒有再遞增。不硬擋：bundle 未變時版本本來就不遞增，
+      # 硬擋會讓純文件合併紅。secrets 生效有傳播延遲，這個值是盡力而為。
+      - name: 記錄 secrets set 後 Edge 版本
+        run: |
+          set -uo pipefail
+          sleep 10
+          api_base="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/api"
+          v="$(curl -sS --max-time 10 "${api_base}/health" 2>/dev/null | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else f"v{v}")' 2>/dev/null || true)"
+          echo "EDGE_VERSION_AFTER_SECRETS=${v:-unknown}" >> "$GITHUB_ENV"
+          echo "secrets set 後 Edge 版本：${v:-unknown}"
 
       # `--use-api`：由 Supabase 的 Management API 在雲端打包，runner 上
       # 不起 Docker、不從 public.ecr.aws 匿名拉 edge-runtime 映像。改用的
@@ -224,6 +247,11 @@ jobs:
           # 記進 summary 才能事後比對「版本只在本 workflow 之後才變」（第 8 波 S1）。
           edge_version="$(printf '%s' "$health" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("edgeVersion"); print("unknown" if v is None else f"v{v}")' 2>/dev/null || echo unknown)"
           echo "- Edge 版本：\`${edge_version}\`（commit \`${DEPLOY_SHA:0:7}\`）" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "  - 部署前：\`${EDGE_VERSION_BEFORE:-unknown}\`"
+            echo "  - secrets set 後：\`${EDGE_VERSION_AFTER_SECRETS:-unknown}\`"
+            echo "  - 部署後：\`${edge_version}\`（與 secrets set 後相同＝deploy 沒再遞增；bundle 未變時屬正常，只供事後比對）"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "Edge 版本：${edge_version}"
 
           # ----------------------------------------------------------------

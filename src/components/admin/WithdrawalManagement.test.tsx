@@ -21,6 +21,7 @@ import { nextStamp } from '../../hooks/useLatestRequest';
 import { type AdminCache, type AdminSlot, createAdminCache } from './adminCache';
 import type { AdminBusy } from './adminBusy';
 import { WithdrawalManagement, type WithdrawalQuery } from './WithdrawalManagement';
+import { closeWithEscape } from '../../test-utils/radixEscape';
 
 afterEach(cleanup);
 
@@ -1438,8 +1439,7 @@ describe('WithdrawalManagement 手機版的確認閘門', () => {
     const more = await screen.findByRole('button', { name: /的更多操作/ });
     fireEvent.keyDown(more, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: '查看歷史' }));
-    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('dialog'));
     await waitFor(() => expect(document.activeElement).toBe(more));
   });
 
@@ -1890,8 +1890,7 @@ describe('WithdrawalManagement 焦點後備', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
 
     fireEvent.click(trigger);
-    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('alertdialog'));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
