@@ -12,7 +12,7 @@
 ```text
 你是 Uknow 第 8 波的執行 session（一工項一個）。主 session 是 session_01MQovbBd5r7atKUQX4ZdLpf，分支 claude/uknow-wave-8-lead。
 - 先 `git fetch origin develop claude/uknow-wave-8-lead`；最新規劃在 `git show origin/claude/uknow-wave-8-lead:docs/plans/launch-wave-8/plan.md`（§0 裁決 W8-x、§2 工作分解、§B 工項出處）；該分支若已合併消失，就讀 develop 上的同一檔。照 CLAUDE.md 與 docs/README.md〈慣例〉的「雲端 session 的執行環境須知」。
-- 上游：docs/plans/launch-wave-7/review.md（R7；§1.2 P1-1、§1.3 P2 表、§6.3 補遺）、docs/plans/launch-wave-7/plan.md（§0 裁決 W7-x 仍有效、§8 進度含 Edge 提前部署證據）。R7 的行號以 4c1ce5f 為準，一律現算。
+- 上游：`git show 4808ac0:docs/plans/launch-wave-7/review.md`（R7；§1.2 P1-1、§1.3 P2 表、§6.3 補遺）、`git show 4808ac0:docs/plans/launch-wave-7/plan.md`（§0 裁決 W7-x 仍有效、§8 進度含 Edge 提前部署證據）。R7 的行號以 4c1ce5f 為準，一律現算。
 - 分支從 origin/develop 切：`git checkout -B <工項分支> origin/develop`（平台綁的 claude/* 分支不用）。PR 回 develop，用 GitHub MCP create_pull_request 開 draft，內文照 .github/pull_request_template.md；開完 subscribe_pr_activity。CI 綠後轉 ready，**不要自己合併**——主 session 審完合。
 - **你的分支由你自己 rebase**：落後 develop 就 `git fetch origin develop && git rebase origin/develop`，不要按 Update branch。有 migration 的，rebase 後必跑 `python3 scripts/check-migration-versions.py`。主 session 只在你閒置、且在 PR 留言宣告接手後才動；每次 push 前 `git fetch origin && git status -sb`，origin 被改寫就先停下回報。
 - 推送守衛會在指令執行前就攔下並要求 rebase＋--force-with-lease：**commit 和 push 分成兩次 Bash 呼叫**。force push 被分類器擋時別硬繞，改在遠端分支頂端疊快轉 commit，或回報主 session。
@@ -38,7 +38,7 @@
 ## S1. 部署閘門修正（Opus，`/fix-bug`，`fix/edge-deploy-gate`）
 
 ```text
-工項 S1（plan.md §B S1；W7-24＝1A、R7 P1-1）。必上（W8-1），晉升前合併並在 develop 驗證。逐字讀 docs/plans/launch-wave-7/review.md §1.2 P1-1 與 §5-1，以及 launch-wave-7/plan.md §8 的 11/29 14:20、11/30 13:00 兩列（坐實證據）。
+工項 S1（plan.md §B S1；W7-24＝1A、R7 P1-1）。必上（W8-1），晉升前合併並在 develop 驗證。逐字讀 `git show 4808ac0:docs/plans/launch-wave-7/review.md` §1.2 P1-1 與 §5-1，以及 launch-wave-7/plan.md §8 的 11/29 14:20、11/30 13:00 兩列（坐實證據）。
 問題：Supabase GitHub 整合在 push／merge／開 PR 時會部署 `supabase/config.toml` 宣告的 functions（本 repo 宣告 `[functions.api]`），所以正式站 Edge 在 `production` 核准前就換版（第 7 波 25 小時、第 6 波數分鐘），develop 也在 CI 綠前換版。
 要的結果：
 1. 拿掉 `supabase/config.toml` 的 `[functions.api]`（含 `verify_jwt=false`——確認 deploy-supabase.yml 與 journey.yml 的 `supabase functions deploy` 都帶 `--no-verify-jwt`，拿掉後 JWT 行為不變；也確認 config.toml 其他段、`supabase start`（ci api-tests）與本機 `supabase functions serve` 不受影響）。先查 Supabase 官方 Branching／GitHub integration 文件（未宣告 functions 時 deploy 步驟的行為），PR 內文逐字引用。
@@ -80,7 +80,7 @@
 
 ```text
 工項 S4（plan.md §B S4；W7-8、ref P1-3、ref P2-7）。有完成才上（W8-1）。
-出處（逐字讀）：`git show 3a7f506:docs/plans/launch-wave-4/audit-ref.md` 的 P1-3（`loadNetwork`／`selectInChunks` 一代查詢與每 150 位分塊子邊查詢無分頁，hosted PostgREST `max_rows`＝1000 會靜默截斷總數、需要關注數、搜尋命中，違反規格書 §7.2／§7.3「不得靠截斷」）與 P2-7（`/admin/withdrawals` 姓名搜尋 `profiles ilike` 無上限、error 被忽略）；`git show 03e7303:docs/plans/launch-wave-7/plan.md` §0 W7-8（首頁 `public_listings` 全撈）。行號一律現算。
+出處（逐字讀）：`git show 3a7f506:docs/plans/launch-wave-4/audit-ref.md` 的 P1-3（`loadNetwork`／`selectInChunks` 一代查詢與每 150 位分塊子邊查詢無分頁，hosted PostgREST `max_rows`＝1000 會靜默截斷總數、需要關注數、搜尋命中，違反規格書 §7.2／§7.3「不得靠截斷」）與 P2-7（`/admin/withdrawals` 姓名搜尋 `profiles ilike` 無上限、error 被忽略）；`git show 03e7303:`git show 4808ac0:docs/plans/launch-wave-7/plan.md`` §0 W7-8（首頁 `public_listings` 全撈）。行號一律現算。
 要的結果：
 1. 掃整個 `supabase/functions/api/` 與 `src/` 裡「預期會超過 1000 列卻沒有 `.range()`／分頁／count 的查詢」，列成清單（檔:行、目前量級、會不會到頂），寫進 PR 內文；同類一次修，不只修上面三處。
 2. 推薦網絡：`.range()` 迴圈或帶 count 的 RPC；真的截斷時要擲錯或回明確錯誤，不得靜默少算。
@@ -110,7 +110,7 @@
 
 ```text
 你是 Uknow 第 8 波的審查 session（R8）。主 session 是 session_01MQovbBd5r7atKUQX4ZdLpf，分支 claude/uknow-wave-8-lead。照 docs/README.md〈慣例〉的審查 session 職責：審該波合進 main 的全部變動、四視角＋事實核對＋上線後現場；不改產品碼、不直接用 Supabase MCP（要查的唯讀 SQL 寫進報告的待辦或 send_message 給主 session 代跑）、不進 Plan Mode。GitHub MCP 已停用，用 `gh api`（REST）。
-開局：`git fetch origin develop main claude/uknow-wave-8-lead`；讀 `git show origin/claude/uknow-wave-8-lead:docs/plans/launch-wave-8/plan.md`（§0 裁決 W8-1～23、§8 進度——含 S1 全鏈實證、兩次 journey-full 紅的現場與判讀）與同目錄 dispatch-prompts.md；上游 docs/plans/launch-wave-7/review.md（R7；§6.2 是 launch-wave-7/ 退場依據，由你執行）。
+開局：`git fetch origin develop main claude/uknow-wave-8-lead`；讀 `git show origin/claude/uknow-wave-8-lead:docs/plans/launch-wave-8/plan.md`（§0 裁決 W8-1～23、§8 進度——含 S1 全鏈實證、兩次 journey-full 紅的現場與判讀）與同目錄 dispatch-prompts.md；上游 `git show 4808ac0:docs/plans/launch-wave-7/review.md`（R7；§6.2 是 launch-wave-7/ 退場依據，由你執行）。
 範圍：main 4c1ce5f..dccba38（第 8 波晉升 #550）。程式 PR：#546（S1 部署閘門）、#544（S2 告警自動收斂）、#547（S4 1000 列截斷）、#545（S6 測試時序與覆蓋）、#549（T2 PhotoPicker Esc）；文件 PR：#540、#541、#542、#530。各 PR 內文有紅綠 hash、獨立審查（#546 W8-9、#544 W8-10）與未驗項。#548（S5）已合 develop、未上 main，不在本次範圍（第 9 波審）。
 重點：
 1. S1：config.toml 無 functions 宣告＋check-workflows 規則 15 是否仍有漏網；`/health` edgeVersion；文件（CLAUDE.md、〈慣例〉4a、規則 14、supabase/README、setup-checklist、deploy-supabase 檔頭）是否與現況一致；W8-9 的 P2-6（先 secrets set 再 deploy）殘留評估。

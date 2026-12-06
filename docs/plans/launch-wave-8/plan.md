@@ -84,6 +84,7 @@
 | S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548 ✅ 4808ac0 | 收工（下一次晉升上線） |
 | S5 審 | `session_01MQovbC3waJ9APFpwF3qKU8` | Opus | — | 審 #548 | 收工（P0 0／P1 0／P2 4） |
 | T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | #549 ✅ 32f835e | 收工 |
+| R8 | `session_01MQovbAo65WgLLKNKrbrW2v` | Opus | `docs/wave8-review` | #551 | 程式部分交件；§3 待現場 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
 | S4 | `session_01MQovbDJhrt9AiufQTi9FyE` | Sonnet | `fix/postgrest-row-cap` | #547 ✅ 7afdfc3 | 收工 |
 | S6 | `session_01MQovbC2Kqtx6SZML8zb99h` | Sonnet | `test/flaky-timing-and-coverage` | #545 ✅ b4c966c | 收工 |
@@ -117,6 +118,7 @@
 | 12/06 13:05 | #550 合併後 develop 解凍 → **#548（S5）合進 develop（4808ac0）**，S5 收工（依 W8-11 隨第 9 波晉升上線）。主 session 定 **W8-22**：撤回 W8-3 排程暫停（本分支的 `journey-scheduled.yml` 改回與 develop 相同） | develop 實證 S5 migration（tgenabled／unfilled／updated_at）；業主核准 production |
 | 12/06 13:15 | **S5 develop 實證（審查 U1 結案）**：`20261201000001` 已套；profiles 觸發器 `trg_profiles_no_escalation`／`trg_profiles_referred_by_changed`／`trg_profiles_updated` 皆 `O`（hosted 可 disable／enable）；unfilled 0、earlier 0；近 30 分鐘 `updated_at` 被推進 0；一次性回填函式 absent。main push CI（dccba38）綠 → deploy-supabase run 47610455562 **waiting**（顯示 head 32f835e；與 dccba38 tree 同為 2822602） | 業主核准 production |
 | 12/06 13:10 | **第 8 波上線**：業主核准 production → deploy-supabase run 47610455562 全綠（05:08 UTC：確認 migration 已套用、部署、`/health` sha 比對）；煙霧測試「線上函式已是 dccba38」「Edge 版本：v250」（`edgeVersion` 新欄位正式站首見）、PayUni production 憑證齊、預設推薦人 ok。正式站 `api` v248 → **v250**（updated 05:08:25 UTC），**中間無任何版本＝核准前零提前部署**——S1（R7 P1-1、W7-24）全鏈實證結案 | 24～48 小時後上線後現場（W4-26）→ 開 R8 |
+| 12/06 13:47 | 開 **R8**（W8-23，`session_01MQovbAo65WgLLKNKrbrW2v`）→ 交 **#551**（程式部分）：P0 0、P1 0、P2 7（P2-1 SQL 自癒同型收斂窗口；P2-2～4 S4 分頁漂移／首頁重複卡片／提領搜尋上限先於篩選；P2-5 T2 同類掃描未出檔＋S6 舊註解；P2-6 webhook 誤述 5 處；P2-7 W8-9 P2-6 殘留評估），皆建議第 9 波候選、不開 hotfix；**launch-wave-7/ 已退場**（取回 `git show 4808ac0:`）。主 session 依 R8 交辦：本檔 §A 上游與 dispatch-prompts 改 `git show 4808ac0:`、§B S3 列加更正、`deploy-smoke.yml` 註解改正（≤10 行 CI 註解修補） | 業主裁 P2-1；12/07 06:00 UTC 現場 → R8 補 §3 → 合 #551 |
 
 ---
 
@@ -126,8 +128,8 @@
 
 **要讀的上游檔**
 
-- `docs/plans/launch-wave-7/plan.md`：§0 裁決 W7-1～25（仍有效）、§5 第 8 波候選、§8 進度（含上線後現場、Edge 提前部署的兩波證據）。
-- `docs/plans/launch-wave-7/review.md`（R7，P0 0／P1 1／P2 5）：§1.2 P1-1、§1.3 P2 表、§5 待辦、§6.2 升級表（`launch-wave-7/` 退場依據，由本波 R8 執行）、§6.3 候選補遺。
+- `git show 4808ac0:docs/plans/launch-wave-7/plan.md`（R8 #551 已退場）：§0 裁決 W7-1～25（仍有效）、§5 第 8 波候選、§8 進度（含上線後現場、Edge 提前部署的兩波證據）。
+- `git show 4808ac0:docs/plans/launch-wave-7/review.md`（R7，P0 0／P1 1／P2 5）：§1.2 P1-1、§1.3 P2 表、§5 待辦、§6.2 升級表（`launch-wave-7/` 退場依據，由本波 R8 執行）、§6.3 候選補遺。
 - `docs/plans/friction-log.md` 的「2026-11-29」節（R7 寫）。
 - 第 6 波原文：`git show b7e5e85:docs/plans/launch-wave-6/{plan,review,dispatch-prompts}.md`；第 5 波：`git show 252ebc6:docs/plans/launch-wave-5/{plan,review}.md`。
 
@@ -145,7 +147,7 @@
 |---|---|---|---|---|
 | S1 | **部署閘門修正**：拿掉 `supabase/config.toml` 的 `[functions.api]`，Edge 只由核准後的 deploy-supabase workflow 部署；先在 develop 驗一輪（整合 log 出現 no functions declared、Edge 版本只在 workflow 後才變——用 function_edge_logs 的 `log_attributes['version']` 比對）；同一支 PR 改寫 CLAUDE.md、`docs/README.md`〈慣例〉、`.claude/rules/github-actions.md` 規則 14、`supabase/README.md` 部署段與 `deploy-supabase.yml` 檔頭；附帶：`/health` 回報 Edge 自身版本 | W7-24、R7 P1-1 | Opus，`/fix-bug` | **必上、第一批、晉升前合併並驗證**；確認 journey 拋棄式分支仍以 CLI 部署 Edge、不受影響 |
 | S2 | **告警自動收斂**：同單已 completed 就標掉三種開通失敗告警（heal／notify／查詢三條路徑共用；併 W7-18）；正控成功時標掉同 reason 的 `control_failed`；develop `sample_stale` 改 info 或只在正式站寫 | R7 P2-1、P2-3、W7-18、W7-19 P2-5 | Opus，`/fix-bug`（動 `process_successful_payment` 周邊） | 合併前派獨立審查 |
-| S3 | **排程 journey 與 PayUni sandbox 額度**：T1 判定 #539 是環境雜訊——PayUni sandbox 測試商店「信用卡收款額度已達上限」，f70 第 3b～10 章 8 條紅都是連帶（friction-log 2026-11-30 節；09/12 起每週紅）；晉升閘門 journey-full 走 webhook 模式不受影響。待業主裁決排程去留（見 §2-6）；W5-60 f70 缺章另看 | R7 P2-4、W7-25、T1 #542 | 依裁決：改 webhook 模式為 Sonnet 小工項；停用／申請重置為業主操作 | 每場排程白開付費 Supabase preview branch |
+| S3 | **排程 journey 與 PayUni sandbox 額度**：T1 判定 #539 是環境雜訊——PayUni sandbox 測試商店「信用卡收款額度已達上限」，f70 第 3b～10 章 8 條紅都是連帶（friction-log 2026-11-30 節；09/12 起每週紅）；晉升閘門 journey-full 走 webhook 模式不受影響。待業主裁決排程去留（見 §2-6）；W5-60 f70 缺章另看 | R7 P2-4、W7-25、T1 #542 | 依裁決：改 webhook 模式為 Sonnet 小工項；停用／申請重置為業主操作 | 每場排程白開付費 Supabase preview branch **更正（R8 P2-6）**：本列「晉升閘門 journey-full 走 webhook 模式不受影響」不成立——journey-full 實為 sandbox 模式，見 §8 12/01 02:16 |
 | S4 | **PostgREST 1000 列截斷**：首頁 `public_listings` 全撈、後台提領姓名搜尋 `profiles ilike` 無上限、推薦網絡 >1000 列（ref P1-3） | W7-8、ref P1-3 | Sonnet，`/fix-bug` | 目前刊登 16、會員 49，不急但同類一次掃 |
 | S5 | **後台推薦樹：換線實際寫入時點**（第 7 波 S5 未開） | R6 P2-4、W7-1、W7-5 | Opus，三段式 | 依 W7-5 等 S2 合併後開（同區函式） |
 | S6 | **測試時序與覆蓋缺口**：`repair-retro-rewards.test.ts` 牆鐘依賴、`PhotoPicker.test.tsx` 負載下逾時；#536 覆蓋缺口（`open_failed` 查無單號、3a-bis 去重、告警函式擲錯）、`log_referral_reward_failure` 改呼叫 `classify_alert_sqlstate` | R7 P2-5、§6.3 | Sonnet | 純測試／小重構 |
