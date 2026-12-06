@@ -134,7 +134,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 - **開通失敗告警自動收斂**（`resolve_order_open_alerts`）：同一張單「付了錢、沒開通」最多在三處各寫一則 error——
   notify／對帳查詢的 RPC 擲錯（`resolveOrderFromPayUni`「付款處理失敗，需人工介入」，`kind=process_failed`）、對帳收斂失敗
   （`reconcile-pending-payments`／`resolve_failed`）、heal 開通擲錯（`complete_paid_pending_orders`／`open_failed`）。之後不論由哪條路徑開通
-  （heal、notify 重送、對帳查詢），訂單一變 `completed` 三則一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
+  （heal、notify 重送、對帳查詢），訂單一變 `completed` 這些同單開通相關告警一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
   `unknown_trade_status` 不在此列，仍要人工標。對帳單筆例外的 warning（`reconcile-pending-payments`／`kind=reconcile_exception`）
   同樣在同單開通後自動標處理（第 9 波 S5）；整批失敗告警與 reconcile_unknown_at／expired 寫入失敗不在此列。
 - **持卡人級拒絕**（帶 `ResCode` 的 `CREDIT*`）單筆不告警：使用者自己看得到、可以重試。
@@ -368,7 +368,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 **context**：`order_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
 1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就跑
-   `select public.resolve_order_open_alerts('<order_id>');`（同單三種開通失敗告警一起標掉，回傳標掉的列數；單不是 `completed` 時回 0、
+   `select public.resolve_order_open_alerts('<order_id>');`（同單開通相關告警一起標掉，回傳標掉的列數；單不是 `completed` 時回 0、
    不動任何列），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
 2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪；`57014` 是逾時或被取消（開通已整段回滾），偶發等下一輪，反覆出現就查開通途中等的鎖或慢查詢。連續幾輪失敗看
    `GET /internal/scheduler-health` 的 reconcile `healFailedStreak`。

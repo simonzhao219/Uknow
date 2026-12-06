@@ -27,6 +27,9 @@
 --      * 「寫告警後 re-raise」不可行：re-raise 會把剛寫的告警一起回滾（RPC 是單一交易）。
 --        所以接住後照 when others 的路徑回 failed，由 Edge 記為失敗、下一輪重試（同 deadlock）。
 --      * 取消來自人工 pg_cancel_backend 時同樣成立：開通已被中止，只多留一則告警。
+--    已知代價：57014 若落在 0b 等 profiles 鎖（lock_timeout 3s）期間，也會寫成 open_failed error
+--    推 LINE，實際只是鎖競爭（本質同 skipped_locked）。需 RPC 已跑「statement_timeout − 3s」以上才
+--    開始等鎖，罕見；下一輪開通成功後自動收斂。
 --    sqlstate 57014 經 classify_alert_sqlstate 的預設分支呈現，訊息仍是行動句。
 -- ============================================================
 

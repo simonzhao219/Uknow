@@ -51,7 +51,7 @@ async function orderStatus(sql: Sql, id: string) {
 
 /**
  * 以觸發器注入故障；回傳拆除函式。
- *  - 該會員的 subscriptions 寫入擲錯（＝自癒開通失敗）；sleepSec 有值時改成睡那麼久（造逾時）
+ *  - 該會員的 subscriptions 寫入擲錯（＝自癒開通失敗）；sleepSec 有值時改成「訂單改 completed 後」睡那麼久（造逾時）
  *  - pauseKey 有值：同單 open_failed 寫入前先等 advisory lock pauseKey
  *  - failResolve：同單告警被標 resolved_at 時擲錯（＝收斂本身失敗）
  */
@@ -65,20 +65,28 @@ async function inject(
   const open = `s1_open_${tag}`;
   const pause = `s1_pause_${tag}`;
   const res = `s1_resolve_${tag}`;
-  await sql.unsafe(`
-    create or replace function public.${open}() returns trigger language plpgsql as $f$
-    begin
-      if new.user_id = '${userId}'::uuid then
-        ${
-    opts.sleepSec === undefined
-      ? `raise exception 'injected open failure';`
-      : `perform pg_sleep(${opts.sleepSec});`
+  if (opts.sleepSec === undefined) {
+    await sql.unsafe(`
+      create or replace function public.${open}() returns trigger language plpgsql as $f$
+      begin
+        if new.user_id = '${userId}'::uuid then raise exception 'injected open failure'; end if;
+        return new;
+      end $f$;
+      create trigger ${open} before insert on public.subscriptions
+        for each row execute function public.${open}();`);
+  } else {
+    // 訂單已被改成 completed（訂閱也已寫入）之後才睡：逾時時若子交易沒整段回滾，斷言會紅。
+    await sql.unsafe(`
+      create or replace function public.${open}() returns trigger language plpgsql as $f$
+      begin
+        if new.id = '${orderId}'::uuid and new.status = 'completed' then
+          perform pg_sleep(${opts.sleepSec});
+        end if;
+        return new;
+      end $f$;
+      create trigger ${open} after update on public.payment_orders
+        for each row execute function public.${open}();`);
   }
-      end if;
-      return new;
-    end $f$;
-    create trigger ${open} before insert on public.subscriptions
-      for each row execute function public.${open}();`);
   if (opts.pauseKey !== undefined) {
     await sql.unsafe(`
       create or replace function public.${pause}() returns trigger language plpgsql as $f$
@@ -106,6 +114,7 @@ async function inject(
   return async () => {
     await sql.unsafe(`
       drop trigger if exists ${open} on public.subscriptions;
+      drop trigger if exists ${open} on public.payment_orders;
       drop function if exists public.${open}();
       drop trigger if exists ${pause} on public.system_alerts;
       drop function if exists public.${pause}();
@@ -257,6 +266,9 @@ Deno.test('complete_paid_pending_order：開通逾時（57014）→ 回 failed �
     }).catch((e) => ({ outcome: `threw ${(e as { code?: string }).code}` }));
     assertEquals(r.outcome, 'failed', '逾時要被 handler 接住、回 failed，不是整支擲錯');
     assertEquals(await orderStatus(sql, id), 'pending', '開通的子交易必須整段回滾');
+    const [{ n }] =
+      await sql`select count(*)::int as n from public.subscriptions where user_id = ${m}`;
+    assertEquals(n, 0, '逾時前已寫的訂閱也要回滾');
     const [a] = await sql`select context->>'sqlstate' as s, resolved_at is null as open
       from public.system_alerts
       where source = 'complete_paid_pending_orders' and context->>'kind' = 'open_failed'

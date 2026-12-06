@@ -1,1 +1,2 @@
-{"branch": "HEAD", "ended": "2026-12-06T12:39:52+00:00", "fired": {}, "passed": {"bash-guard": 37, "check-output-filter": 37, "model-effort-advisor": 1}, "session": "35ad06c4f98b", "started": "2026-12-06T12:29:37+00:00"}
+{"branch": "HEAD", "ended": "2026-12-06T12:53:28+00:00", "fired": {}, "passed": {"bash-guard": 48, "check-output-filter": 48, "deletion-residue-check": 11, "model-effort-advisor": 10}, "session": "35ad06c4f98b", "started": "2026-12-06T12:29:37+00:00"}
+{"branch": "fix/alert-gaps-reconcile-timeout", "ended": "2026-12-06T13:00:06+00:00", "fired": {}, "passed": {"bash-guard": 6, "check-output-filter": 6, "model-effort-advisor": 1}, "session": "338fcf956455", "started": "2026-12-06T12:59:24+00:00"}

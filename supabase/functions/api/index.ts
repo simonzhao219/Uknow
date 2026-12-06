@@ -2479,7 +2479,7 @@ export async function resolveSystemAlerts(source: string, dedupe: Record<string,
 }
 
 /**
- * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * 同單已 completed → 標掉同單開通相關告警（第 8 波 S2；R7 P2-1、W7-18；第 9 波 S5 擴及對帳例外）。判斷與比對全在
  * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
  */
 // deno-lint-ignore no-explicit-any
