@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-22 | 排程 journey 恢復 | 主 session 定：**撤回 W8-3 的暫停**——恢復條件（sandbox 可刷卡）已達成：新商店 skeleton（run 47459677457）與晉升 journey-full（148 passed）皆綠；本分支不再改 `journey-scheduled.yml` |
 | W8-21 | #550 被 PayUni sandbox 對 runner 偶發 403 擋住 | **2A：隔約 90 分鐘授權第 2 次重跑**；再紅就停（被推翻：2B webhook 暫時；2C 關 #550 先合 S5／#543；2D 先問 PayUni）（業主 2026-12-05） |
 | W8-20 | 晉升處置（#550 journey-full 被新 sandbox 電子發票卡住） | **1A：業主核對並確認電子發票已開通後重跑**（被推翻：1B webhook 暫時；1C 暫放；1D 關 #550 先合 S5）（業主 2026-12-05） |
 | W8-19 | #548 獨立審查（P0 0、P1 0、P2 4、nit 3） | **本 PR 修** P2-1（一次性回填函式於 migration 尾端 drop）、P2-2（`lock_timeout`）、P2-3（PR 註明紅燈為本機觀察）、P2-4（刪除不成立的毫秒窗口殘留）、n1、n2；n3 視 bundle 空間；**U4（批次 heal 同交易內 set_config 付款時點可能沿用到下一位）列第 9 波候選**，併 W8-16；U1（hosted 能否 disable trigger、tgenabled 復原）主 session 合併後實證 |
@@ -79,7 +80,7 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbBbwPSgxTKsfyAqwKt` | Opus | `fix/edge-deploy-gate` | #546 ✅ c0c116e | 收工（develop 驗證通過） |
 | S2 | `session_01MQovbDctVhkEqis6jretHo` | Opus | `fix/alert-auto-resolve` | #544 ✅ 99e128d | 收工 |
-| S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548 | 修 W8-19 |
+| S5 | `session_01MQovbB2qpHAdGLp2YQ3j68` | Opus | `feature/referral-rewire-written-at` | #548 ✅ 4808ac0 | 收工（下一次晉升上線） |
 | S5 審 | `session_01MQovbC3waJ9APFpwF3qKU8` | Opus | — | 審 #548 | 收工（P0 0／P1 0／P2 4） |
 | T2 | `session_01MQovbEs6YHiRP4pUeTLsLc` | Sonnet | `test/photopicker-escape-flake` | #549 ✅ 32f835e | 收工 |
 | S2 審 | `session_01MQovbEmdt5tqWDxbJypwe4` | Opus | — | 審 #544 | 收工（P0 0／P1 0／P2 4） |
@@ -112,6 +113,7 @@
 | 12/05 09:16 | 業主回報新 sandbox 電子發票已設好（W8-20＝1A）→ dispatch journey-scheduled（develop，skeleton＋sandbox）run 47459677457 **success**（01:11～01:16 UTC）＝新商店可刷卡 → 對 #550 CI run 46481281918 `rerun-failed-jobs`（attempt 2，晉升 journey-full 重跑一次；再紅就停） | journey-full 結果 |
 | 12/05 09:32 | #550 journey-full 重跑（attempt 2，job 145486372892）仍紅：01:27:31 UTC A0 POST `sandbox-api.payuni.com.tw/api/upp` 得 **HTTP 403 Forbidden**（頁面僅「403 Forbidden」）→ 找不到卡號欄位，其餘 13 條連帶。UPP02085 已解（15 分鐘前 skeleton 同步驟綠）。判讀＝PayUni sandbox 對 GitHub runner 偶發 403（R6 P2-12；12/04 21:04 Deploy Smoke 同碼），非本波程式。一次重跑已用，停下交業主裁 | 業主裁（再等再跑／webhook 暫時／其他） |
 | 12/06 12:55 | W8-21 第 2 次重跑（#550 run 46481281918 attempt 3，12/05 18:57～19:21 UTC）**journey-full 148 passed、0 skipped**，ci-ok 綠（PayUni sandbox 403 已自癒）→ 轉 ready → **#550 合進 main（dccba38）**。**4a**：正式站 `schema_migrations` 含 `20261130000003`、`20261130000004`（整合已套）；develop 最近部署「確認 migration 已套用」綠（32f835e）。**S1 正式站實證**：main 合併、migration 已套之後正式站 Edge **仍 v248**（第 7 波同時點已是 v246）——核准前不換版成立。main push CI 跑中 → deploy-supabase 將停在 production 核准 | 業主核准 production → `/health` sha＋edgeVersion |
+| 12/06 13:05 | #550 合併後 develop 解凍 → **#548（S5）合進 develop（4808ac0）**，S5 收工（依 W8-11 隨第 9 波晉升上線）。主 session 定 **W8-22**：撤回 W8-3 排程暫停（本分支的 `journey-scheduled.yml` 改回與 develop 相同） | develop 實證 S5 migration（tgenabled／unfilled／updated_at）；業主核准 production |
 
 ---
 
