@@ -76,6 +76,9 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 ✅ 94a675e | 收工 |
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
+| S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | — | 施工中（W9-17） |
+| S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim` | — | 施工中（W9-17） |
+| S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | — | 施工中（W9-17） |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -105,6 +108,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 18:06 | #557 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455572483)）：後台判定與 `20261201000001` 逐行等價；兩支 repair 只換閘門行、只多擋；chain 與 `pay_referral_generations` 同口徑；紅燈皆斷言紅；spec-drift OK。主 session 定 **W9-15**，轉 S4 | S4 修 P2-1＋nit-1 → 原審查員複核 → 合併 |
 | 12/06 18:30 | S4 W9-15 修正（紅 4adc6bd5 → 綠 97846dc4，api-tests 705 passed）；原審查員複核（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455897063)）：鎖順序未變、無新死鎖環、重判只多擋、order by 確定、紅燈為斷言紅、nit-1 屬實；主 session 定 **W9-16** → 合併 **94a675e**。**本波四支工項全部合併**（S1、S2 後端、S3、S4） | develop 部署確認 `20261207000001` 套用；12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
 | 12/06 19:13 | develop deploy-supabase run 47639727003（94a675e）成功：check-remote-migrations「已套用全部 107 支」（含 `20261206000001`、`20261207000001`）；Edge v939 → secrets set v940 → 部署後 v941 | 12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
+| 12/06 20:29 | 業主裁 **W9-17**：趁晉升前空檔開第二批 S5（Opus）、S6、S7（Sonnet），prompt 在 `dispatch-prompts.md`〈第二批〉 | 晉升 PR 開出前能合的就帶上；其餘晉升後合 |
 
 ## A. 上游與現況
 
