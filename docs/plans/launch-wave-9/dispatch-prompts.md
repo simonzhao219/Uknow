@@ -82,3 +82,38 @@
 3. 建議修法（含是否需要 migration、是否動 Edge、是否碰前端——前端預算已滿）與建議流程（/fix-bug 或三段式），以及不修的風險。
 產出：DB 測試可以開成 draft PR（分支 `test/self-heal-written-at-probe`，只含測試＋調查報告寫在 PR 內文），或若測試證明不會發生，PR 內文寫結論即可。用 send_message 回報主 session：結論（會／不會、證據等級）、影響、建議修法與流程、需要主 session 代跑的 SQL。
 ```
+
+---
+
+## 第二批（業主 2026-12-06 W9-17：趁晉升前空檔開；皆「有完成才上」，晉升 PR 開出後 develop 凍結，來不及的晉升後再合）
+
+## S5. 告警收斂兩處小修（Opus，`/fix-bug`，`fix/alert-gaps-reconcile-timeout`）
+
+```text
+工項 S5（plan.md §0 W9-7、W9-8；W9-17）。動金流周邊，合併前主 session 派獨立審查（W9-6）。先讀 #555 的 PR 內文與獨立審查留言（`gh api repos/simonzhao219/uknow/issues/555/comments`）。
+1. W9-7：Edge 對帳 `catch(e)` 寫的 `reconcile-pending-payments` warning（context 無 reason）在該單之後開通時不會被 `resolve_order_open_alerts` 收斂，會殘留成未處理列。查清楚它的 context 形狀與寫入點（index.ts），讓它在同單 completed 後能被收斂（擴充收斂條件，或寫入時帶足夠的單號／kind 讓既有函式比對）；不得誤標別單或非單一訂單性質的對帳告警（例如整批失敗）。有測試。
+2. W9-8：`complete_paid_pending_order` 外層 `when others` 不接 57014（query_canceled／statement_timeout）。先判斷「在 plpgsql 內接 query_canceled」在 statement_timeout 情境下是否安全、會不會讓本該中止的語句繼續跑；安全且有價值才修（例如在 handler 補 `when query_canceled` 寫 open_failed 後 re-raise，或其他寫法），不安全就寫清楚理由、只補文件，回報主 session。修的話新 migration 以 `20261206000001` 為基準、檔頭寫「基準＝X，唯一差異＝Y」；有 DB 測試（能造 statement_timeout 最好）。
+3. 同類掃描：其他寫 system_alerts 的 handler 有沒有同樣漏接 57014。
+流程：`git checkout -B fix/alert-gaps-reconcile-timeout origin/develop`，`npm install -g deno`，跑 `/fix-bug`（紅綠相位 commit）。
+```
+
+## S6. 前端瘦身（Sonnet，`refactor/frontend-bundle-slim`）
+
+```text
+工項 S6（W9-17）。目標：在**不改任何使用者可見行為**的前提下，降低總 JS raw（現 1984.0／1984 kB）與 entry gzip（316.4／316.5），為之後的前端工項騰空間。
+1. 先量：`npm run check:full`（含 build 與 `scripts/check-bundle-budget.mjs`），列出 entry 與最大的 chunk、各自來源模組（用 vite build 的 manifest／rollup 輸出或 source-map-explorer 類工具，只在本機量、不加依賴到 package.json）。
+2. 候選手法：eager import 但非首屏必需的模組改 lazy（`App.tsx` 的 lazyNamed 慣例）、重複打包的依賴、可 tree-shake 的整包 import、未用的 export（knip）。逐項量增減，沒有實益的不改。
+3. 不要放寬 `check-bundle-budget.mjs` 的上限；上限是否調低（棘輪）寫進 PR 內文給主 session 決定。
+4. 行為不變的證據：vitest 全綠、e2e（全 mock）軌綠；lazy 化的頁面要有載入態且不破壞焦點／導覽契約（`docs/ui-ux-guidelines.md`）。PR 內文附前後數字表。
+流程：`git checkout -B refactor/frontend-bundle-slim origin/develop`；對話內規劃、自審後施工。
+```
+
+## S7. 清掉前端兩個死測試（Sonnet，`test/remove-dead-422-cases`）
+
+```text
+工項 S7（W9-17；#553 後續清理）。#553 拿掉了 `/admin/withdrawals` 姓名搜尋的 150 上限與 422「符合的會員過多」，前端兩案測試已成死案例：`WithdrawalManagement.test.tsx`（約 :133）與 `apiClient.test.ts`（約 :78，行號現算）。
+1. 確認兩案確實只為那個 422 存在；`apiClient.test.ts` 那案若其實在測「422 的伺服器訊息經 apiErrorFromBody 帶出」這個通用行為，改成不依賴已刪文案的通用案例，不要整案刪掉。
+2. 產品碼裡若有只為那個 422 存在的分支或文案，一併列出；**只刪測試與確定死掉的文案常數**，任何產品碼刪減先回報主 session（前端預算與行為）。
+3. 跑 check-test-names.py、`npm run check`。
+流程：`git checkout -B test/remove-dead-422-cases origin/develop`；小 PR。
+```
