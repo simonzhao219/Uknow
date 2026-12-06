@@ -451,8 +451,14 @@ log 管線另存一份 auth 事件（含 email），purge 刪不到，依雲端�
 - 函數內部已用 `requireAuth()` 對每個受保護路由自行驗證使用者 JWT，
   公開端點（`/health`、webhook）則刻意不驗。
 
-> 重新部署後請確保 `verify_jwt` 維持 `false`
-> （Dashboard → Edge Functions → `api` → Details，或 CLI/MCP 部署參數）。
+> 設定來源是部署指令的 `--no-verify-jwt`（`deploy-supabase.yml`、`journey.yml`），**不是** `supabase/config.toml`——
+> config 刻意不宣告 `[functions.api]`，否則 Supabase GitHub 整合會繞過 workflow 直接部署（第 8 波 S1；R7 P1-1）。
+> 兩者由 `scripts/check-workflows.py` 規則 15 把關（只管 config 與 workflow）。手動部署各自表達：
+> - CLI：`supabase functions deploy api --no-verify-jwt`
+> - Supabase MCP `deploy_edge_function`：傳 `verify_jwt: false`
+> - Dashboard：Edge Functions → `api` → Details 關掉 JWT 驗證開關
+>
+> 事後都到 Dashboard → Edge Functions → `api` → Details 確認 `verify_jwt` 為 `false`。
 
 ---
 

@@ -3560,7 +3560,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 處置：第 1 條（shim 腳本化）與第 2 條（守衛比對範圍）列入下次框架整併；第 3 條為可複用做法；第 4 條列第 7 波候選。
 
-## 2026-11-17｜誤擋／漏網（環境、流程）｜第 6 波審查（`docs/plans/launch-wave-6/review.md`）
+## 2026-11-17｜誤擋／漏網（環境、流程）｜第 6 波審查（`git show b7e5e85:docs/plans/launch-wave-6/review.md`）
 
 - **worker 重啟讓排程查詢延後一週才跑**（漏網，環境）：W6-35 排在 11/10 23:30 UTC 的上線後現場查詢，因主 session 的 worker 重啟沒有觸發，
   11/18 才跑。期間 `QUERY03001` 的 3 則 error 告警已推 LINE，判讀晚了一週。第 5 波已記「排程任務打進長 session 常被重啟打斷」（10/29），
@@ -3591,3 +3591,47 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   `docker exec -i supabase_db_<ref> psql -f` 重套即可，不必重啟。本機 CLI 3.4 下有 3 支 grant 測試（name-write-paths、rls-policies listings、
   scheduled-job-runs net schema）固定紅、與 diff 無關，疑 CLI 預設權限與 CI 不同；以 CI api-tests 為準。
 - **把關鍵防線做突變驗證**（可複用做法）：P0 級的「呼叫端雙保險」先拿掉再跑對應測試，確認會轉紅，再還原——比只看測試綠更能證明測試守得住。
+
+## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`docs/plans/launch-wave-7/review.md`）
+
+- **部署途徑的假設寫進四處文件，卻沒人對照平台文件查證**（漏網，流程）：CLAUDE.md「核准前不會動到線上」、〈慣例〉人工 4a、規則 14
+  「Migration 由整合、Edge 由 workflow，兩者各走各的」、`supabase/README.md` 部署段，都假設 Supabase GitHub 整合只套 migration。
+  官方文件寫明「Deploy to production」也會部署 `config.toml` 宣告的函式，本 repo 宣告了 `[functions.api]`。正式站正控首兩輪早於核准後部署
+  才露餡（R7 P1-1）。教訓：**閘門的前提是「沒有別條路能把東西送上線」**，寫閘門時要列出所有部署途徑（平台整合、CLI、Dashboard）並以平台
+  文件逐條排除，排不掉的寫進閘門文件；機械把關（規則 14）只驗得到 workflow 內的順序，驗不到 workflow 外的途徑。
+- **排程 journey 紅沒進 plan §8**（漏網，流程）：Journey Scheduled 46199704664（11/28）f70 紅 8 條、自動開了 #539，主 session 的 §8 與
+  上線後現場都沒提，R7 是從 Actions 清單看到的。處置：上線後現場查詢的清單加「上線後 Actions 失敗 run 與自動開的 issue」一項（第 8 波 plan §4）。
+- **第 6 波裁決原文的取回**：`launch-wave-6/` 已隨 R7 退場。產品碼、migration 註解裡的 `W6-x` 編號原文用
+  `git show b7e5e85:docs/plans/launch-wave-6/plan.md`（§0 裁決表）取回；R6 報告 `git show b7e5e85:docs/plans/launch-wave-6/review.md`。
+
+處置：第 1 條隨 R7 §5-1 的修法 PR 一起改文件；第 2 條交主 session 寫進第 8 波晉升清單。
+
+## 2026-11-30｜環境雜訊（環境）｜Journey Scheduled f70 紅（#539）
+
+- **排程 journey f70 第 3b～10 章 8 條紅，成因是 PayUni sandbox 商店刷卡額度用罄**（run 46199704664，develop `b7e5e85`）：失敗當下 sandbox
+  頁面文字為「商店信用卡收款額度已達上限，無法進行信用卡交易」，送出後彈框「填寫有誤，請重新確認」；欄位值正確，非選擇器或 harness 問題。第 10 章
+  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。
+  處置：#539 留言判讀後關閉，未開修復 PR。
+- **同因重複**：2026-09-12 起排程每週紅（見 2026-10 月「地區封鎖」段）、本次為又一次，已達「同因 ≥2 次」。排程每週白開一個付費
+  Supabase preview branch。待業主裁決：(a) 排程改 webhook 模式、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置測試商店額度。
+- **可複用的判讀**：排程紅時先看 job log 的「頁面文字（前 600 字）」——harness 已把 sandbox 頁面文字印出，額度／地區封鎖／驗證碼這類外部原因一眼可辨，
+  不必先下載 53MB 的 artifacts。
+
+處置：交主 session 轉業主裁決排程去留。
+
+## 2026-11-30｜漏網修復（流程、環境）｜部署閘門（第 8 波 S1；R7 P1-1、W7-24）
+
+- **閘門前提改成機械把關**：拿掉 `supabase/config.toml` 的 `[functions.api]`，Supabase GitHub 整合的 deploy 步驟不再部署 Edge（官方：
+  「If the directory has functions but the config file declares none, the step deploys nothing and finishes with a warning」）。
+  `check-workflows.py` 規則 15 擋回歸：config 宣告 functions 即紅、`functions deploy` 沒帶 `--no-verify-jwt` 即紅（拿掉宣告後旗標是
+  `verify_jwt=false` 的唯一來源，漏帶＝PayUni 回調全被 gateway 擋）。
+- **可觀測性補洞**：`/health` 加 `edgeVersion`（`DENO_DEPLOYMENT_ID` 解析，與 `function_edge_logs` 版本同號）。`sha` 只有 workflow 會寫，
+  第 7 波整合部署那 25 小時 sha 比對失準；版本不論誰部署都會變。
+- **可複用原則**（承 2026-11-29 第 1 條）：設定檔的「宣告」本身可能就是一條部署途徑——平台整合讀哪些段、會做什麼，要查官方文件
+  逐段確認，不要把 config 當成被動設定。仍在 workflow 外的是人為途徑（Dashboard、手動 CLI），靠 `edgeVersion` 事後可見。
+
+- **獨立審查補洞（W8-9）**：規則 15 初版用 regex 認 `[functions.`，漏掉 `[ functions.api ]`、dotted key 與 `[remotes.<env>.functions.<slug>]`；
+  15b 只看「行內有沒有旗標字串」，行尾註解會讓漏帶過關、echo 訊息會誤擋。改成 TOML 解析＋挖掉引號與註解後再比對。
+  **可複用原則**：把關設定檔語意時用該格式的解析器（標準庫有就用），不要用 regex 猜語法；表格案例要列出格式允許的等價寫法。
+
+處置：本 PR（`fix/edge-deploy-gate`）收；develop 驗證交主 session（PR 內文的驗證步驟）。
