@@ -421,6 +421,45 @@ Deno.test('process_successful_payment：晚到的新約單在另一筆已開通�
   }
 });
 
+Deno.test('repair_orphaned_payments：同一次呼叫內 T1 先補綁預設推薦人 → 較晚的 T2 整筆不補（W9-14）', async () => {
+  const client = adminClient();
+  const original = await snapshotDefaultCode(client);
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [d] = await paidChain(client, ids, ['W915 預設推薦人']);
+    const x = await createTestUser(client, { name: 'W915 付款人' });
+    ids.push(x.id);
+    await setDefaultCode(client, null); // 首購當下預設推薦人停用 → 不綁
+    const p1 = await payForUser(client, x.id, {
+      payuniResponse: { Status: 'SUCCESS', PayTime: payTimeMinutesAgo(60) },
+    });
+    const p2 = await payForUser(client, x.id, {
+      payuniResponse: { Status: 'SUCCESS', PayTime: payTimeMinutesAgo(30) },
+    });
+    assertEquals([p1.error, p2.error], [null, null], '前置：T1、T2 付款');
+    const [sub1, sub2] = [
+      await subscriptionOf(client, p1.tradeNo),
+      await subscriptionOf(client, p2.tradeNo),
+    ];
+    // 造「周邊寫入整段失敗」：沒推薦人也沒推薦碼 → 兩筆都經缺碼分支成為候選。
+    await sql`delete from public.referral_codes where user_id = ${x.id}::uuid`;
+    await setDefaultCode(client, await getActiveReferralCode(client, d));
+
+    const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x.id });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    assertEquals(
+      [await recipientOf(client, x.id, sub1, 1), await recipientOf(client, x.id, sub2, 1)],
+      [[d], []],
+      'T1 本人豁免照補；T2 在補綁之後重判閘門 → 實際寫入晚於 T2、changed_at≠T2 → 不補',
+    );
+  } finally {
+    await sql.end();
+    await setDefaultCode(client, original);
+    await deleteTestUsers(client, ids);
+  }
+});
+
 // ------------------------------------------------------------
 // 階段 3：repair_orphaned_claim_rewards 套同一閘門（事件時點＝claimed_at）
 // ------------------------------------------------------------
