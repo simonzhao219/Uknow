@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-24 | R8 P2-1（SQL 自癒同型收斂窗口，誤報 open_failed） | **A：第 9 波修**——`complete_paid_pending_order` handler 內寫告警後 `perform resolve_order_open_alerts`＋DB 測試，Opus 小工項（被推翻：B 只在 README 寫處理法）（業主 2026-12-06）；R8 其餘 P2 皆列第 9 波候選 |
 | W8-23 | R8 開審時點 | **現在就開、先審程式**；上線後現場（12/07 06:00 UTC）量好再補給 R8（被推翻：等現場量完再開；跳過 R8）（業主 2026-12-06） |
 | W8-22 | 排程 journey 恢復 | 主 session 定：**撤回 W8-3 的暫停**——恢復條件（sandbox 可刷卡）已達成：新商店 skeleton（run 47459677457）與晉升 journey-full（148 passed）皆綠；本分支不再改 `journey-scheduled.yml` |
 | W8-21 | #550 被 PayUni sandbox 對 runner 偶發 403 擋住 | **2A：隔約 90 分鐘授權第 2 次重跑**；再紅就停（被推翻：2B webhook 暫時；2C 關 #550 先合 S5／#543；2D 先問 PayUni）（業主 2026-12-05） |
