@@ -128,3 +128,76 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
 - **對正常即時付款的行為改變**：讀碼推論為無（本人豁免成立；上游在付款後數秒內換線才會擋）；以階段 1 正向對照逐筆釘住。
 - **回滾**：新 migration 重定義回基準版本（`apply_referral_side_effects`←`20261125000001`、`repair_orphaned_payments`←`20261207000001`、
   `track_referred_by_change`←`20261201000001`），無資料搬移、無 schema 變更。
+
+## 8. r2 修訂（業主裁決＋審查 r1 處置，2026-12-06）
+
+**業主 2026-12-06 23:05 互動選項**（本 session，`/tdd-implement` 親打後）：Q1「整筆不發＋告警」、Q2「照做，只擋錢」、
+Q3「做，限推薦人變動時清」、Q4「維持擋＋error 告警」。Q5 error、Q6 §8.2 表不動、會員端少一筆獎金列已知限制（規劃者定，見下）。
+本節優先於 §2～§6 的舊敘述。
+
+- **閘門（§2，審查 #1、#14）**：apply 在 3b 之後、3c 之前，以 `referral_event_gate(p_user, coalesce(p_paid_at, now()), chain)` 取原因（同規則、
+  多拿原因字串；chain 取法同 `referral_heal_gate_ok`）。整段包自己的 begin/exception：閘門出錯 → `reason='gate_error'`，**fail-closed**（視為被擋）。
+- **被擋時（Q1、Q2，審查 #5）**：只跳過 3c（三代）；3a、3a-bis、3b、3d **照做**——3d 只動第 1 代（付款人自己的推薦人）的任務計數與推薦王，
+  照做才不會漏寫 `referral_pair_history`、日後把這位推薦對象算進較晚月份。3b 照寫是付款人自身的現況連結（3c 不發的理由是「付款當下的鏈不可考」，
+  不是現況連結錯）。已知取捨：付款人本人在付款後被別的路徑改推薦人時，任務計數記給現況推薦人（交人工時一併看）。
+- **告警（Q5，審查 #2、#13、#15、#16、#17）**：新函式 `log_referral_reward_gated`，`source='apply_referral_side_effects'`、error、
+  message 前綴 **【獎金未發・請開 Claude 判定】單號 <trade_no> 三代獎金未發**（沿用「獎金未發」家族，README 查詢 `like '【獎金未發%'` 照樣撈得到），
+  後接原因句（重用後台 `referralAudit.ts` 的文案：`changed_after`＝「推薦關係在付款後才寫入或有變動（含晚到開通）」、
+  `referrer_mismatch`＝「推薦人資料兩處不一致」；`gate_error`＝「閘門判定出錯」）與下一步〈補發漏發獎金〉第 2 步。
+  context：`kind=reward_gated`、`referee`、`subscription_id`、`trade_no`、`reason`、`recipients`。
+  **去重**：同 source、`resolved_at is null`、`kind=reward_gated`、同 `referee`＋`subscription_id`（null 用 `is not distinct from`）就不重寫；
+  **該事件已有任一代 referral_reward 列就不告警**（已發過的事件不是待判定）。告警整段包例外，失敗只 raise warning。
+- **repair（Q4，審查 #3）**：候選查詢與重判**不動**（維持 W9-13 Q3：缺碼與獎金一起擋）。迴圈後若該會員**有已完成付款卻仍無 active 推薦碼**，
+  寫 error 告警 `【推薦碼未建立・請開 Claude 補建】單號 <最新一筆已完成單>…`（`source='repair_orphaned_payments'`、`kind=referral_code_missing`，
+  同會員未處理就不重寫）。會員載入個人頁才觸發；人工標處理後若仍缺會再寫一則（README 說明）。不涉歷史訂閱逐張進 apply，無洗版疑慮（審查 #2 的情境只在推翻 Q3 時成立）。
+- **U4（Q3，審查 #7）**：`track_referred_by_change` 只在 INSERT 有推薦人、或 UPDATE 推薦人實際改變的分支內，用完即 `set_config(...,'',true)`；
+  無關 UPDATE 不清。測試：(1) 改寫 `self-heal-upstream-gate.test.ts`「U4 機制」案為「後續寫入回到 now()」；(2) 無關欄位 UPDATE 不吃掉 GUC。
+- **既有測試 fixture（審查 #4）**：盤點結果——會因新閘門改變發獎結果的只有「付款人剛以推薦碼註冊（changed_at＝now）＋回溯付款時點」者：
+  `self-heal-upstream-gate.test.ts` 的「付款人晚寫入且未豁免」等用 `payTimeMinutesAgo` 且付款人帶推薦碼者。改法：前置把付款人（及上游）的
+  `referred_by_changed_at`／`referred_by_written_at` 校到付款時點之前（直接 UPDATE 這兩欄不觸發觸發器）。其餘回溯時點的檔：
+  `referral-king-month-key`（只斷言月份 key，Q2 照做不受影響）、`default-referrer:271`／`renewal-referrer-intent:171`（本人豁免，上游無推薦人）、
+  `duplicate-payment:191`、`subscription-period`（無推薦人或不斷言獎金）——讀碼判定不受影響，以 CI 為準。`applied` 回傳無任何讀取者（grep 確認），
+  新增 `'reward_gated'` 元素不破契約（審查 #10）。
+- **驗收 E（審查 #6）**：即時路徑（`process_successful_payment` 直呼、PayTime＝數秒前）上游在付款後換線 → 同樣三代 0 筆＋告警。正式呼叫端
+  （`process_successful_payment`、repair）皆帶非 null 付款時點（讀碼確認）。
+- **會員端（審查 #12）**：列已知限制——被擋時推薦人看不到這筆獎金，直到人工裁補；客服口徑＝「這筆付款後推薦關係有變動，正由人工核對」。
+  前端不動（預算已滿）。寫進規格書 §8.3。
+- **Q7 資料題（審查 #8、#9、nit 22）改為窗口版**（主 session 代跑，唯讀）：
+
+```sql
+-- (a) 依新閘門「首次發獎當下」會被擋的事件：窗口 (付款時點, 開通時點] 內鏈上有人寫推薦人（付款人本人以付款時點寫入者豁免）
+with ev as (
+  select po.transaction_id, po.user_id, po.completed_at as paid_at, s.created_at as opened_at,
+         (s.created_at > po.completed_at + interval '5 minutes') as late
+  from public.payment_orders po join public.subscriptions s on s.source_payment_order_id = po.id
+  where po.status = 'completed'
+), chain as (
+  select ev.*, c.recipient_id from ev cross join lateral public.referral_award_chain(ev.user_id) c
+  where c.generation <= 2 and c.recipient_id is not null
+)
+select late, count(distinct transaction_id) as gated_events from (
+  select ev.transaction_id, ev.late from ev join public.profiles pr on pr.id = ev.user_id
+   where (pr.referred_by_changed_at > ev.paid_at and pr.referred_by_changed_at <= ev.opened_at)
+      or (pr.referred_by_written_at > ev.paid_at and pr.referred_by_written_at <= ev.opened_at
+          and pr.referred_by_changed_at is distinct from ev.paid_at)
+  union all
+  select ch.transaction_id, ch.late from chain ch join public.profiles pr on pr.id = ch.recipient_id
+   where greatest(pr.referred_by_changed_at, pr.referred_by_written_at) > ch.paid_at
+     and greatest(pr.referred_by_changed_at, pr.referred_by_written_at) <= ch.opened_at
+) x group by late;
+-- 註：用現況鏈與現況時間戳近似；窗口後又換線者會漏算（下界）。
+
+-- (b) 付款時點退回建單時點的已完成單（payuni_paid_at 走 fallback）
+select count(*) from public.payment_orders
+where status = 'completed' and completed_at = created_at;
+
+-- (c) 可能當第 1、2 代的人（有 active 推薦碼）會員資料推薦人與推薦邊不一致
+select count(distinct pr.id) from public.profiles pr
+join public.referral_codes rc on rc.user_id = pr.id and rc.status = 'active'
+left join public.referral_edges e on e.referee_user_id = pr.id
+where pr.referred_by_user_id is distinct from e.referrer_user_id;
+```
+
+- **階段（取代 §5）**：雲端容器跑不了 DB 測試（friction-log 2026-11-30／12 月：映像被 proxy 擋），紅燈以 CI api-tests 為證；為省 CI 來回，
+  合成兩個紅綠循環——**循環 A＝階段 1＋2**（閘門、被擋告警與去重、驗收 A／B／C／D／E、fixture 校正）、**循環 B＝階段 3＋4**（缺碼告警、U4）；
+  文件（階段 5）隨循環 B 的綠燈 commit 一起。

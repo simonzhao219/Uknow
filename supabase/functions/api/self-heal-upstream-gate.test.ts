@@ -170,6 +170,12 @@ Deno.test('repair_orphaned_payments：付款人晚寫入且未豁免 → 缺的�
       referredByCode: await getActiveReferralCode(client, oldRef.id),
     });
     ids.push(x.id);
+    // 第 9 波 S9：首次發獎也過閘門——付款人的註冊（寫推薦人）要早於回溯的付款時點，
+    // 與正式站「註冊先於付款」同形狀，否則首次發獎就被擋、前置不成立。
+    await sql`update public.profiles
+              set referred_by_changed_at = now() - interval '2 hours',
+                  referred_by_written_at = now() - interval '2 hours'
+              where id = ${x.id}::uuid`;
 
     // T2＝30 分鐘前完成的付款；當時推薦人是原推薦人。造「當初第 1 代發獎失敗」。
     const paid = await payForUser(client, x.id, {
