@@ -78,7 +78,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 ✅ 94a675e | 收工 |
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
-| S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | #559 | 等獨立審查 |
+| S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | #559 ✅ aa851a8 | 收工 |
 | S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 收工（P0 0／P1 0／P2 1／nit 4） |
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 | LazyMotion 另開（W9-18） |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
@@ -115,6 +115,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 20:56 | #558（S7）CI 綠 → 合併 **e5450f9**。S5 交 **#559**（紅 138b574 → 綠 a9c02e7，紅燈 CI job 146086134055 705 passed／3 failed＝新 3 案）：W9-7 對帳 catch 帶 `kind=reconcile_exception`＋寫後收斂、migration `20261208000001` 擴 `resolve_order_open_alerts`；W9-8 handler 改 `when query_canceled or others`（基準 `20261206000001`）。派獨立審查（W9-6） | 等 #559 審查、#560 棘輪 |
 | 12/06 21:06 | #560（S6）entry 棘輪下調至 raw 898／gzip 280（實測 897.3／279.3，W9-18），CI 綠 → 合併 **849ceba** | S6 續做 `refactor/motion-lazy`；S5 修 W9-19 |
 | 12/06 21:20 | S6 交 **#561**（LazyMotion，只改 NotificationCard／ToastCard——全站僅此兩處用 motion；domAnimation＋strict）：總 JS raw 1983.6→**1937.9**（-45.7）、entry raw 897.3→851.5、gzip 279.3→265.9。主 session 審過；依 W9-18 原則請再下調 entry 棘輪，總 raw 1984 不動（留空間給後續前端工項）。S5 #559 W9-19 已修、CI 綠，待 rebase（#560 後落後） | #559、#561 CI 綠即合 |
+| 12/06 21:26 | #559（S5）W9-19 修正（紅 58919fb5 → 綠 ea006033 → 審查修正 a2c4f466），rebase 至 849ceba、CI 綠 → 合併 **aa851a8**（migration `20261208000001`） | #561 下調棘輪後合；develop 部署確認 `20261208000001` 套用 |
 
 ## A. 上游與現況
 
