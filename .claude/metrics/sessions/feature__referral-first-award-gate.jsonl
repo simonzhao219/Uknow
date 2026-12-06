@@ -1,1 +1,1 @@
-{"branch": "develop", "ended": "2026-12-06T14:52:59+00:00", "fired": {"model-effort-advisor/opus-tier": 1}, "passed": {"bash-guard": 25, "check-output-filter": 25, "deletion-residue-check": 1}, "session": "aa05a68e607d", "started": "2026-12-06T14:48:53+00:00"}
+{"branch": "develop", "ended": "2026-12-06T14:56:11+00:00", "fired": {"model-effort-advisor/opus-tier": 5}, "passed": {"bash-guard": 29, "check-output-filter": 29, "deletion-residue-check": 5, "model-effort-advisor": 1}, "session": "aa05a68e607d", "started": "2026-12-06T14:48:53+00:00"}
