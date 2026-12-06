@@ -32,6 +32,7 @@
 | W8-14 | S5 顯示 | **C：原因碼沿用、只改前端文案＋「勿依現況補發」行動指引**（lazy chunk）（被推翻：A 前端不動；B 新原因碼——migration 先於 Edge 核准套用，舊 Edge 驗契約會拒）（業主 2026-12-01） |
 | W8-15 | S5 手動補綁與 legacy null 回填 | **照舊不擋**（正式站 legacy null 0、develop 8）（被推翻：一律無法判定）（業主 2026-12-01） |
 | W8-16 | S5 Q3 自癒閘門看 written_at | 主 session 定：**列第 9 波候選**（動錢路徑，本工項只動後台判讀） |
+| W8-25 | 第 9 波展開時點 | **現在寫交接、今天就開**；第 8 波主 session 仍負責 12/07 06:00 UTC 現場、合 #551／收尾紀錄，兩波重疊一天（被推翻：現場量完再開；提前量現場後開）（業主 2026-12-06） |
 | W8-24 | R8 P2-1（SQL 自癒同型收斂窗口，誤報 open_failed） | **A：第 9 波修**——`complete_paid_pending_order` handler 內寫告警後 `perform resolve_order_open_alerts`＋DB 測試，Opus 小工項（被推翻：B 只在 README 寫處理法）（業主 2026-12-06）；R8 其餘 P2 皆列第 9 波候選 |
 | W8-23 | R8 開審時點 | **現在就開、先審程式**；上線後現場（12/07 06:00 UTC）量好再補給 R8（被推翻：等現場量完再開；跳過 R8）（業主 2026-12-06） |
 | W8-22 | 排程 journey 恢復 | 主 session 定：**撤回 W8-3 的暫停**——恢復條件（sandbox 可刷卡）已達成：新商店 skeleton（run 47459677457）與晉升 journey-full（148 passed）皆綠；本分支不再改 `journey-scheduled.yml` |
@@ -120,6 +121,7 @@
 | 12/06 13:15 | **S5 develop 實證（審查 U1 結案）**：`20261201000001` 已套；profiles 觸發器 `trg_profiles_no_escalation`／`trg_profiles_referred_by_changed`／`trg_profiles_updated` 皆 `O`（hosted 可 disable／enable）；unfilled 0、earlier 0；近 30 分鐘 `updated_at` 被推進 0；一次性回填函式 absent。main push CI（dccba38）綠 → deploy-supabase run 47610455562 **waiting**（顯示 head 32f835e；與 dccba38 tree 同為 2822602） | 業主核准 production |
 | 12/06 13:10 | **第 8 波上線**：業主核准 production → deploy-supabase run 47610455562 全綠（05:08 UTC：確認 migration 已套用、部署、`/health` sha 比對）；煙霧測試「線上函式已是 dccba38」「Edge 版本：v250」（`edgeVersion` 新欄位正式站首見）、PayUni production 憑證齊、預設推薦人 ok。正式站 `api` v248 → **v250**（updated 05:08:25 UTC），**中間無任何版本＝核准前零提前部署**——S1（R7 P1-1、W7-24）全鏈實證結案 | 24～48 小時後上線後現場（W4-26）→ 開 R8 |
 | 12/06 13:47 | 開 **R8**（W8-23，`session_01MQovbAo65WgLLKNKrbrW2v`）→ 交 **#551**（程式部分）：P0 0、P1 0、P2 7（P2-1 SQL 自癒同型收斂窗口；P2-2～4 S4 分頁漂移／首頁重複卡片／提領搜尋上限先於篩選；P2-5 T2 同類掃描未出檔＋S6 舊註解；P2-6 webhook 誤述 5 處；P2-7 W8-9 P2-6 殘留評估），皆建議第 9 波候選、不開 hotfix；**launch-wave-7/ 已退場**（取回 `git show 4808ac0:`）。主 session 依 R8 交辦：本檔 §A 上游與 dispatch-prompts 改 `git show 4808ac0:`、§B S3 列加更正、`deploy-smoke.yml` 註解改正（≤10 行 CI 註解修補） | 業主裁 P2-1；12/07 06:00 UTC 現場 → R8 補 §3 → 合 #551 |
+| 12/06 14:15 | 業主裁 **W8-25**（今天開第 9 波）→ 主 session 落**第 9 波交接** `docs/plans/launch-wave-9/plan.md`（S1 W8-24 SQL 自癒再收斂、S2 S4 收尾、S3 測試與部署小修、S4 W8-16＋U4、晉升必帶 S5 #548、R9；業主待辦；慣例）。#543 合進 develop 讓交接檔上 develop；第 8 波剩餘紀錄（12/07 現場、#551 合併）另開小 PR | 業主開第 9 波主 session；12/07 06:00 UTC 現場 |
 
 ---
 
