@@ -77,9 +77,10 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 ✅ 94a675e | 收工 |
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
-| S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | — | 施工中（W9-17） |
+| S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | #559 | 等獨立審查 |
+| S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 審查中 |
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 | 主 session 審過，補棘輪；LazyMotion 另開（W9-18） |
-| S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 | 主 session 審過，等 CI |
+| S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -110,6 +111,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 18:30 | S4 W9-15 修正（紅 4adc6bd5 → 綠 97846dc4，api-tests 705 passed）；原審查員複核（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455897063)）：鎖順序未變、無新死鎖環、重判只多擋、order by 確定、紅燈為斷言紅、nit-1 屬實；主 session 定 **W9-16** → 合併 **94a675e**。**本波四支工項全部合併**（S1、S2 後端、S3、S4） | develop 部署確認 `20261207000001` 套用；12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
 | 12/06 19:13 | develop deploy-supabase run 47639727003（94a675e）成功：check-remote-migrations「已套用全部 107 支」（含 `20261206000001`、`20261207000001`）；Edge v939 → secrets set v940 → 部署後 v941 | 12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
 | 12/06 20:29 | 業主裁 **W9-17**：趁晉升前空檔開第二批 S5（Opus）、S6、S7（Sonnet），prompt 在 `dispatch-prompts.md`〈第二批〉 | 晉升 PR 開出前能合的就帶上；其餘晉升後合 |
+| 12/06 20:56 | #558（S7）CI 綠 → 合併 **e5450f9**。S5 交 **#559**（紅 138b574 → 綠 a9c02e7，紅燈 CI job 146086134055 705 passed／3 failed＝新 3 案）：W9-7 對帳 catch 帶 `kind=reconcile_exception`＋寫後收斂、migration `20261208000001` 擴 `resolve_order_open_alerts`；W9-8 handler 改 `when query_canceled or others`（基準 `20261206000001`）。派獨立審查（W9-6） | 等 #559 審查、#560 棘輪 |
 
 ## A. 上游與現況
 
