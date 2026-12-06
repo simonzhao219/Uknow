@@ -38,7 +38,7 @@
 | W9-18 | S6 前端瘦身後續（#560：LegalDialog lazy，entry raw 1014.3→897.3、gzip 316.4→279.3；總 JS raw 只 1984.0→1983.6） | **調低 entry 上限鎖住成果**（被推翻：不調）；**motion 改 LazyMotion 現在做、另開 PR**（預估總量省約 120 kB）（被推翻：留第 10 波）；realtime-js 不動（業主 2026-12-06） |
 | W9-19 | #559 獨立審查（P0 0／P1 0／P2 1／nit 4） | 主 session 定：**P2-1 本 PR 修**（逾時測試在 subscriptions insert 時睡，「單仍 pending」不驗回滾——改在改 completed 後睡或另斷言無 subscriptions 列）；nit-1 檔頭補鎖競爭說明、nit-2「三種」措辭、nit-4 rebase；nit-3 接受。測試強化不再複審 |
 | W9-20 | 晉升前空檔再開第三批 | **S8 首頁分頁去重（Sonnet，有完成才上）、S9 推薦獎勵剩餘缺口規劃（Opus，三段式只到規劃審查，W9-15 P2-2＋W9-16＋U4＋缺碼通知）、S10 vitest／vite 大版本升級（Sonnet，#467，晉升後才合）**（被推翻：不動等晉升）（業主 2026-12-06） |
-| W9-21 | S9 規劃 r1 開放問題（P0 0／P1 13／P2 7） | Q1 被擋＝**整筆三代不發＋error 告警**（前綴沿用【獎金未發・請開 Claude 判定】）（被推翻：只記後台不推 LINE）；Q2 任務+1／推薦王＝**一併擋、人工判定時一起補**，r2 解 pair_history 位移（被推翻：照常計數）；Q4 缺碼＝**維持一起擋＋寫 error 告警**（被推翻：拆開）；U4 防線不做、會員端少獎金列客服口徑（被推翻：本次做防線；會員端加提示）（業主 2026-12-06） |
+| W9-21 | S9 規劃 r1 開放問題（P0 0／P1 13／P2 7） | Q1 被擋＝**整筆三代不發＋error 告警**（前綴沿用【獎金未發・請開 Claude 判定】）（被推翻：只記後台不推 LINE）；Q2 任務+1／推薦王＝~~一併擋~~ → **更正：照常計數、只擋錢**（業主 12/06 15:16 UTC 於 S9 session 互動選項擇定，推翻主 session 轉達的「一併擋」；pair_history 位移問題因此不存在）；Q4 缺碼＝**維持一起擋＋寫 error 告警**（被推翻：拆開）；U4 防線不做、會員端少獎金列客服口徑（被推翻：本次做防線；會員端加提示）（業主 2026-12-06） |
 | W9-22 | S10（#563 vitest 3.2.7→5.1.2）的覆蓋率口徑變動與殘留 audit | 主 session 定：**棘輪以 vitest 5 實測值重校**（v8 量測口徑變動、非覆蓋下降）；**dompurify high（posthog-js 帶入、runtime）另開 `fix/dompurify-audit` 小 PR、趕本次晉升**；cross-spawn（coverage 工具鏈、Windows 限定、dev only）不處理 |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
@@ -86,7 +86,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 ✅ 7a30135 | 收工 |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
 | S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | #562 ✅ 61879fc | 收工 |
-| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | — | 規劃 r1 審完（42cdb32／50c53cc），依 W9-21 修 r2 |
+| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | #564（draft，循環 A 紅燈 b2aaace2） | r2 重審中；業主已親打 /tdd-implement，r2 審完才續施工 |
 | S10 | `session_01MQovbB1CLuLd7rZvTXJXs5` | Sonnet | `chore/vitest-vite-major`；`fix/dompurify-audit` | #563（晉升後合）；dompurify 另開 | W9-22 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
@@ -126,6 +126,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 22:23 | develop deploy-supabase：849ceba、aa851a8、7a30135 三輪皆成功；最新 run 47657086555「已套用全部 108 支」（含 `20261208000001`），Edge v945 → v946 → v947 | 12/07 07:30 UTC 提醒 → 晉升 |
 | 12/06 22:48 | 業主裁 **W9-20**：開第三批 S8（Sonnet）、S9（Opus，規劃）、S10（Sonnet，晉升後合），prompt 在 `dispatch-prompts.md`〈第三批〉 | S8 趕得上就帶進晉升；S9 審完停等業主；S10 晉升後合 |
 | 12/06 23:07 | #562（S8 首頁分頁去重：id 去重、首請求 count 對帳、接續不重抓；entry 851.7／852、gzip 266.0／267、總 1938.1／1984）CI 綠 → 合併 **61879fc**。S9 依 W9-21 修 r2；S10 #563 晉升後合，dompurify 另開（W9-22） | dompurify 小 PR 趕晉升 |
+| 12/06 23:18 | S9：業主 15:05 UTC 已在 S9 親打 `/tdd-implement` 並答 Q1～Q4，與 W9-21 的 Q2／U4 不一致；15:16 UTC 業主在 S9 擇定：Q2 **只擋錢**（任務／推薦王照計）、U4 不做、先修 r2 重審再施工。W9-21 已更正。#564 draft 只有紅燈測試 b2aaace2 | r2 重審完回報 → 續施工；合併前派獨立審查 |
 
 ## A. 上游與現況
 
