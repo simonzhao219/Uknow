@@ -108,11 +108,11 @@ async function inject(
   };
 }
 
-/** 等到自癒連線卡在 advisory lock 上（＝停在寫 open_failed 那一刻）。 */
-async function waitAdvisoryWaiter(sql: Sql) {
+/** 等到自癒連線（pid）卡在 advisory lock 上（＝停在寫 open_failed 那一刻）；只看該連線，並行時不誤判。 */
+async function waitAdvisoryWaiter(sql: Sql, pid: number) {
   for (let i = 0; i < 200; i++) {
     const [r] = await sql`select count(*)::int as n from pg_stat_activity
-      where wait_event_type = 'Lock' and wait_event = 'advisory'`;
+      where pid = ${pid} and wait_event_type = 'Lock' and wait_event = 'advisory'`;
     if (r.n >= 1) return;
     await new Promise((ok) => setTimeout(ok, 50));
   }
@@ -127,18 +127,22 @@ async function raceNotifyBeforeHandlerResolve(sql: Sql, orderId: string, key: nu
   const heal = postgres(DB_URL, { max: 1, onnotice: () => {} });
   const notify = postgres(DB_URL, { max: 1, onnotice: () => {} });
   const gate = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  let pending: Promise<unknown> | undefined;
   try {
     await gate`select pg_advisory_lock(${key})`;
+    const [{ pid }] = await heal`select pg_backend_pid() as pid`;
     // postgres.js 的查詢是 lazy：不 execute() 不會送出。
-    const pending = heal`select public.complete_paid_pending_order(${orderId}::uuid) as r`
-      .execute();
-    await waitAdvisoryWaiter(sql);
+    const call = heal`select public.complete_paid_pending_order(${orderId}::uuid) as r`.execute();
+    pending = call;
+    await waitAdvisoryWaiter(sql, pid as number);
     // 子交易已回滾、列鎖已放：notify 開通並提交（此處以直接改狀態代表 notify 的提交結果）。
     await notify`update public.payment_orders set status = 'completed' where id = ${orderId}`;
     await gate`select pg_advisory_unlock(${key})`;
-    const [row] = await pending;
+    const [row] = await call;
     return row.r as { outcome: string };
   } finally {
+    // 中途擲錯（如逾時）時 call 沒被 await：吞掉它的拒絕，免得 unhandled rejection 蓋掉真正的錯。
+    pending?.catch(() => {});
     await gate`select pg_advisory_unlock_all()`.catch(() => {});
     await Promise.all([heal.end(), notify.end(), gate.end()]);
   }
