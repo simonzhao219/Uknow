@@ -117,3 +117,39 @@
 3. 跑 check-test-names.py、`npm run check`。
 流程：`git checkout -B test/remove-dead-422-cases origin/develop`；小 PR。
 ```
+
+---
+
+## 第三批（業主 2026-12-06 W9-20：晉升前空檔再開；S8 有完成才上，S9 只規劃，S10 晉升後才合）
+
+## S8. 首頁分頁去重（Sonnet，`/fix-bug`，`fix/home-listings-paging`）
+
+```text
+工項 S8（W9-20；R8 P2-3，S2 延後的前端那半，W9-2）。有完成才上。逐字讀 R8 §1.3 P2-3。
+`src/utils/fetchAllListings.ts`：(a) 依 `id` 去重（分頁間新刊登把第 1 頁末列推到第 2 頁 → 同一卡片出現兩次、React 重複 key）；(b) 首請求改帶 `count: 'exact'`（或等效做法）做對帳，不再以「少於 1000 列」判斷完整（max_rows 被調低時會被當成完整）；(c) 剛好 1000 列時不要從 0 重抓、下載兩次。行為不變的部分（排序、欄位）不要動。有 vitest（含重複列、max_rows<1000、剛好 1000 列三案，紅綠相位）。
+**前端預算**：`fetchAllListings` 在 entry（HomePage eager）。entry 棘輪已下調到 raw 852／gzip 267（W9-18），總 JS raw 1984（現約 1938）。先量；增量要能放進現有上限，不能就回報主 session，**不要自己放寬**。
+流程：`git checkout -B fix/home-listings-paging origin/develop`，跑 `/fix-bug`。
+```
+
+## S9. 推薦獎勵剩餘缺口——規劃（Opus，三段式，`feature/referral-first-award-gate`）
+
+```text
+工項 S9（W9-20）。**本階段只做 /plan-feature → /review-plan，審完停下回報主 session，不寫產品碼**；/tdd-implement 由業主在本 session 親打。動錢路徑。
+範圍（先讀第 9 波 plan.md §0 W9-10、W9-13～16 與 §8 12/06 15:23 起各列；#557 的 PR 內文與兩輪獨立審查留言 `gh api repos/simonzhao219/uknow/issues/557/comments`；#556（已關）調查內文）：
+1. W9-15 P2-2：晚到開通（`complete_paid_pending_order` → `process_successful_payment`）的首次發獎不經 `referral_heal_gate_ok`／`referral_event_gate`，上游在付款後換線就照現況發。即時 notify 路徑是否也有同型窗口（付款時點 vs 實際開通時點）要一併釐清。
+2. W9-16：T1 自身經 3a-bis 補綁預設推薦人 D 時，重判在補綁前，看不到 D 的上游換線（修要動 `apply_referral_side_effects`）。
+3. 列候選（規劃內評估做或不做）：U4 清 GUC 防線（觸發器用過即清）；缺推薦碼被擋時主動通知（目前只寫 warning）。
+規劃要回答：被擋的首次發獎怎麼處理（整筆不發交人工？與 W9-13 一致？）、對正常即時付款有無行為改變、資料面影響（給主 session 唯讀 SQL 代跑）、規格書 §8.3／§13.2 同步。
+流程：`git checkout -B feature/referral-first-award-gate origin/develop`（feature/* 觸發規劃守衛），`/plan-feature referral-first-award-gate`，規劃檔加 plans-keep。審完 send_message 回報：摘要、審查發現、需業主裁的點。
+```
+
+## S10. vitest／vite 大版本升級（Sonnet，`chore/vitest-vite-major`）
+
+```text
+工項 S10（W9-20；#467 相依安全掃描：vitest／@vitest/mocker、tinypool critical）。**晉升前不合併**：本波晉升 PR 開出後 develop 凍結，S10 等晉升完成才合（主 session 通知）。
+1. 讀 #467，確認現行版本（vite 6.4.5、vitest ^3.2.7）與修補版本；查 vitest／vite 官方 migration guide 列出 breaking changes，PR 內文逐條對照本 repo 的影響（vitest 設定、jsdom 環境、`vite.config`、`scripts/check-bundle-budget.mjs`、coverage 棘輪、knip）。
+2. 升到最小足以修補漏洞的版本（不必追最新大版本，除非必要）；`npm audit` 前後對照。
+3. `npm run check:full` 全綠；coverage 棘輪不得下降；bundle 前後數字（vite 升級可能改輸出），超預算就回報主 session，不放寬。
+4. e2e（全 mock）軌綠。
+流程：`git checkout -B chore/vitest-vite-major origin/develop`；PR 開 draft，CI 綠回報，等主 session 通知再轉 ready。
+```
