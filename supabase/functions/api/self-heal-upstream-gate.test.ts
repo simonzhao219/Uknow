@@ -372,6 +372,15 @@ Deno.test('repair_orphaned_payments：缺推薦碼＋上游事後換線 → 推�
       select count(*)::int as n from public.referral_codes
       where user_id = ${x}::uuid and status = 'active'`;
     assertEquals(r.n, 0, '閘門擋在候選查詢頂層，缺碼分支一起擋；改走手冊〈補建推薦碼〉');
+    const [a] = await sql`
+      select count(*)::int as n from public.system_alerts
+      where source = 'repair_orphaned_payments' and context->>'kind' = 'referral_code_missing'
+        and context->>'referee' = ${x} and severity = 'error'`;
+    assertEquals(
+      a.n,
+      1,
+      '第 9 波 S9（Q4）：跑完仍缺碼 → error 告警推 LINE，不再只靠付款當下的 warning',
+    );
   } finally {
     await sql.end();
     await deleteTestUsers(client, ids);

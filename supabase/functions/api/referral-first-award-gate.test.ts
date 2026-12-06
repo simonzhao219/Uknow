@@ -499,3 +499,80 @@ Deno.test('apply_referral_side_effects：閘門本身擲錯 → 視同被擋、�
     await deleteTestUsers(client, ids);
   }
 });
+
+// ------------------------------------------------------------
+// 驗收 H：被閘門擋在 repair 候選外且缺推薦碼 → error 告警（Q4，W9-13 Q3 維持一起擋）
+// ------------------------------------------------------------
+
+async function codeMissingAlerts(sql: Sql, referee: string) {
+  return await sql`
+    select severity, message, context, resolved_at from public.system_alerts
+    where source = 'repair_orphaned_payments'
+      and context->>'kind' = 'referral_code_missing'
+      and context->>'referee' = ${referee}`;
+}
+
+Deno.test('repair_orphaned_payments：缺推薦碼且被閘門擋下 → 碼不補、告警一則、標處理後也不重推', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [newTop] = await paidChain(client, sql, ids, ['S9H 新第二代']);
+    const [, r1, x] = await paidChain(client, sql, ids, [
+      'S9H 原第二代',
+      'S9H 第一代',
+      'S9H 付款人',
+    ]);
+    const [po] = await sql`
+      select transaction_id from public.payment_orders
+      where user_id = ${x}::uuid and status = 'completed'`;
+    await sql`delete from public.referral_codes where user_id = ${x}::uuid`;
+    await rewire(sql, r1, newTop); // 付款後上游換線 → repair 候選閘門整筆擋下
+
+    const repair = async () => {
+      const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
+      assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    };
+    await repair();
+    assertEquals(await hasActiveCode(sql, x), false, '維持 W9-13 Q3：推薦碼一併不補');
+    const alerts = await codeMissingAlerts(sql, x);
+    assertEquals(alerts.length, 1, '跑完仍缺碼 → 一則');
+    assertEquals(alerts[0].severity, 'error');
+    assert(
+      (alerts[0].message as string).startsWith(
+        `【推薦碼未建立・請開 Claude 補建】單號 ${po.transaction_id} 會員已付款但沒有推薦碼`,
+      ),
+      `訊息開頭：${alerts[0].message}`,
+    );
+    assertEquals(alerts[0].context.trade_no, po.transaction_id);
+
+    await repair();
+    assertEquals((await codeMissingAlerts(sql, x)).length, 1, '未處理時重跑不重寫');
+    await sql`update public.system_alerts set resolved_at = now()
+              where source = 'repair_orphaned_payments' and context->>'referee' = ${x}`;
+    await repair();
+    assertEquals(
+      (await codeMissingAlerts(sql, x)).length,
+      1,
+      '業主裁不補標處理後，載入個人頁不再重推',
+    );
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('repair_orphaned_payments：有推薦碼的會員 → 不寫缺碼告警', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [, x] = await paidChain(client, sql, ids, ['S9H2 推薦人', 'S9H2 付款人']);
+    const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
+    assertEquals(error, null);
+    assertEquals((await codeMissingAlerts(sql, x)).length, 0);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
