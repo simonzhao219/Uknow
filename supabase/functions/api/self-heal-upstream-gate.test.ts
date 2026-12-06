@@ -422,6 +422,70 @@ Deno.test('process_successful_payment：晚到的新約單在另一筆已開通�
 });
 
 // ------------------------------------------------------------
+// 階段 3：repair_orphaned_claim_rewards 套同一閘門（事件時點＝claimed_at）
+// ------------------------------------------------------------
+
+/** 以 DB 的 now() 記一筆已領取、尚未發獎的推薦王 credit，回傳 claim id。 */
+async function seedClaim(
+  client: Client,
+  sql: postgres.Sql,
+  x: string,
+  month: string,
+): Promise<string> {
+  const [r] = await sql`
+    insert into public.referral_king_rewards (user_id, month_key, status, claimed_at, resulting_subscription_id)
+    values (${x}::uuid, ${month}, 'claimed', now(), ${await latestSub(client, x)}::uuid)
+    returning id`;
+  return r.id as string;
+}
+
+async function claimRewards(sql: postgres.Sql, claim: string): Promise<number> {
+  const [r] = await sql`
+    select count(*)::int as n from public.reward_transactions
+    where source_claim_id = ${claim}::uuid and type = 'referral_reward'`;
+  return r.n as number;
+}
+
+Deno.test('repair_orphaned_claim_rewards：第 1 代在領取後才換線 → 整筆不補', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [newTop] = await paidChain(client, ids, ['領取 新第二代']);
+    const [, r1, x] = await paidChain(client, ids, ['領取 原第二代', '領取 第一代', '領取 付款人']);
+    const claim = await seedClaim(client, sql, x, '2025-01');
+    await rewire(sql, r1, newTop); // 交易晚於領取 → changed_at、written_at 都晚於 claimed_at
+
+    const { error } = await client.rpc('repair_orphaned_claim_rewards', { p_user_id: x });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    assertEquals(await claimRewards(sql, claim), 0);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('repair_orphaned_claim_rewards：付款人推薦人實際寫入晚於領取 → 不補', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [, x] = await paidChain(client, ids, ['領取 推薦人 E', '領取 付款人 E']);
+    const claim = await seedClaim(client, sql, x, '2025-02');
+    // 推薦人未變，觸發器不動；直接把實際寫入時點推到領取之後（changed_at 維持較早）。
+    await sql`update public.profiles set referred_by_written_at = now() + interval '1 hour'
+              where id = ${x}::uuid`;
+
+    const { error } = await client.rpc('repair_orphaned_claim_rewards', { p_user_id: x });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    assertEquals(await claimRewards(sql, claim), 0);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+// ------------------------------------------------------------
 // 階段 1：共用規則 referral_event_gate（後台與自癒同一份；W9-13）
 // ------------------------------------------------------------
 
