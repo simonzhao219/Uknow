@@ -133,6 +133,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 23:25 | S9 規劃 r3（2e0f58dd；r2 重審 P0 0／P1 8／P2 21 全併入）停等 `/tdd-implement`。主 session 代跑 develop 資料題：(a) late=false **1**／late=true 0、(b) 0、(c) 1。(a) 該筆＝10/28 首購（早於 #548），本人 changed_at＝written_at＝交易內 now() 10:56:01 ≠ paid_at 10:55:57，W8-12 豁免未對上；已發 1 筆 reward、repair 不再碰。要求 S9 循環 A 前以 DB 測試證明現行碼首購 3a-bis／0d 即時路徑 changed_at＝paid_at，否則停工。正式站資料題晉升後跑 | 業主裁 S9 兩點（推薦王 credit 副作用、告警前綴） |
 | 12/06 23:41 | #565（dompurify 3.4.17→3.5.1，只動 package-lock，posthog-js 範圍內；audit high 消除、bundle 不變）CI 綠 → 合併 **3a6e0d8**。#563 head 0ae9815 CI 綠，維持 draft 至晉升後 | 晉升 PR 準備 |
 | 12/07 00:37 | S9 完成 **#564**（head 3c81e9b4，CI 全綠 719 passed）：migration `20261209000001`——`apply_referral_side_effects` 於 3b 後、3c 前過 `referral_event_gate`（事件時點＝付款時點），被擋只跳三代、寫【獎金未發・請開 Claude 判定】，閘門擲錯 fail-closed；`repair_orphaned_payments` 缺碼寫【推薦碼未建立・請開 Claude 補建】。紅綠：A 紅 b04afabf／4befde1d → 綠 12ed7135；B 紅 f03ae089 → 綠 7078827e；B2／B3 綠。偏離：heal-lock-split fixture 校正（業主於 S9 核准）。派獨立審查（W9-6）。派工範本 `-f body=@` 改 `-F`（S9 指出） | 審查結果；不趕本次晉升 |
+| 12/07 02:09 | S9 W9-24 修正（紅 27cbe2bc → 綠 9d588651，api-tests 721 passed）：P1-1 於 migration 加第 4 段重定義 `process_successful_payment`（基準 `20261117000001`，AuthDay 有、AuthTime 空時 `v_paid_at := greatest(當日 00:00, 建單時點)`；效期錨點不變）；P2-1 double-checked 鎖；P2-2 coalesce；README 寫 mismatch 已知限制。請原審查員複核（動核心付款函式） | 複核結果；不趕本次晉升 |
 
 ## A. 上游與現況
 
