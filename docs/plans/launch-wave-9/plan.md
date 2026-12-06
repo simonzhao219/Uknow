@@ -80,7 +80,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
 | S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | #559 ✅ aa851a8 | 收工 |
 | S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 收工（P0 0／P1 0／P2 1／nit 4） |
-| S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 | LazyMotion 另開（W9-18） |
+| S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 ✅ 7a30135 | 收工 
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
@@ -116,6 +116,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 21:06 | #560（S6）entry 棘輪下調至 raw 898／gzip 280（實測 897.3／279.3，W9-18），CI 綠 → 合併 **849ceba** | S6 續做 `refactor/motion-lazy`；S5 修 W9-19 |
 | 12/06 21:20 | S6 交 **#561**（LazyMotion，只改 NotificationCard／ToastCard——全站僅此兩處用 motion；domAnimation＋strict）：總 JS raw 1983.6→**1937.9**（-45.7）、entry raw 897.3→851.5、gzip 279.3→265.9。主 session 審過；依 W9-18 原則請再下調 entry 棘輪，總 raw 1984 不動（留空間給後續前端工項）。S5 #559 W9-19 已修、CI 綠，待 rebase（#560 後落後） | #559、#561 CI 綠即合 |
 | 12/06 21:26 | #559（S5）W9-19 修正（紅 58919fb5 → 綠 ea006033 → 審查修正 a2c4f466），rebase 至 849ceba、CI 綠 → 合併 **aa851a8**（migration `20261208000001`） | #561 下調棘輪後合；develop 部署確認 `20261208000001` 套用 |
+| 12/06 21:39 | #561（S6）entry 棘輪再下調至 raw 852／gzip 267（總 raw 1984 不動），rebase 含 #559、CI 綠 → 合併 **7a30135**。**第二批 S5～S7 全部合併**；develop 現含 #548、#553、#554、#555、#557、#558、#559、#560、#561 | develop 部署確認 `20261208000001`；12/07 07:30 UTC 提醒→晉升 |
 
 ## A. 上游與現況
 
