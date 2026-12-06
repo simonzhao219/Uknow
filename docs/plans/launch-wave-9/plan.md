@@ -65,7 +65,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
-| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | （調查）`test/self-heal-written-at-probe` | — | 調查中 |
+| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | （調查）`test/self-heal-written-at-probe` | #556（draft，只含特性測試） | 調查交件；待業主裁修法 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -85,6 +85,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 14:56 | #553 rebase 至 9cc2af1、CI 全綠（api-tests 實測 `profiles!inner` 與 row-cap 新案）→ 主 session 合併 **5e5a287** | 前端 422 死測試（`WithdrawalManagement.test.tsx`、`apiClient.test.ts`）列第 10 波清理 |
 | 12/06 14:58 | #554 develop 實證：deploy-supabase run 47620167280（9cc2af1）印出部署前 **v933** → secrets set 後 **v934** → 部署後 **v935**。坐實 R8 P2-7「secrets set 本身產生新版本」；deploy 確實再遞增 | 403 診斷 step 待下一次真實 403 驗 |
 | 12/06 15:12 | #555 審查修正（P2-1 措辭、P2-2 內文、nit 1～3）＋rebase 至 5e5a287，CI 全綠（紅 651492c → 綠 58cee5e → 審查修正 0027426）→ 主 session 合併 **8d4a9fb**。**本波必上（W9-1）完成**。另：11/16 告警事故 triage session（session_01MQovbB5tsEXzncvZyuX5eK）回報正式站唯一未處理告警 `4faaa056`（payuni-query QUERY03001，11/25，舊碼殘留、該單 11/29 已 expired），不在本波待辦——待業主裁 | 開 S4 調查（W9-5）；develop 部署後確認 `20261206000001` 已套用；準備晉升（W9-4） |
+| 12/06 15:23 | S4 調查交 **#556**（fa13304，4 支特性測試，產品碼未動）。**U4：不會發生**（GUC 確會沿用到交易結束，但只有 0d 換線與 3a-bis 兩個寫入點設 GUC，皆 UPDATE 前一刻在子交易內設；跨會員單交易路徑已關——`complete_paid_pending_orders` 已 drop、repair 全量擲 U6R02）。**W8-16**：自癒閘門（`repair_orphaned_payments`／`claim_rewards`）只看付款人本人 changed_at；改看 written_at 只影響晚到窗口內本人另一筆付款／推薦王領取（需 notify 遺失＋重複付款＋發獎失敗同時成立），且要比照 W8-12 本人豁免。**新發現**：自癒閘門不看上游，第 1 代付款後才換推薦人時，自癒把第 2、3 代照現況補給新上游（測試實證；後台閘門有看 recipients[1..2]）。影響皆為誤發（每代約 100 點）。建議 A＝兩支 repair 閘門比照後台（付款人＋第 1、2 代，本人豁免），1 支 migration、三段式、規格書 §8.3 同步；B＝只做 W8-16 原題；C＝不修只加清 GUC 防線 | 業主裁 A／B／C；主 session 代跑 #556 的 Q1、Q2（正式站＋develop，需業主在場核准 MCP） |
 
 ## A. 上游與現況
 
