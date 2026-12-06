@@ -32,6 +32,7 @@
 | W9-12 | S4 規劃的告警文案矛盾、#556 去向 | 主 session 定：告警文案不改，只在規格書補「先走手冊第 2 步判定」；#557 進實作後關閉 #556（屬 W9-10 授權內） |
 | W9-13 | S4 規劃開放問題（#557） | **全照建議**：Q1 整筆三代都不補、交人工（被推翻：分代擋）；**單一實作**——共用函式，後台 `admin_referral_evaluate_event` 改呼叫、簽章不變（被推翻：兩份實作＋等價測試）；Q3 缺碼修復一起擋、手冊補寫（被推翻：拆開）；Q2 U4 防線不做、列第 10 波候選（被推翻：本次做）（業主 2026-12-06） |
 | W9-14 | S4 規劃 r3 剩餘題（#557） | **規劃人審通過、開工**；Q8 推薦人與推薦邊不一致＝照擋（正式站 4 筆皆未付款、無推薦對象＝首付才建邊的正常狀態；develop 0）；Q9 同一付款人後續單＝照擋（與後台一致，W8-13 延伸）；缺碼 warning 補通知＝列第 10 波候選（業主 2026-12-06 16:51，於 S4 session 互動選項並親打 `/tdd-implement`） |
+| W9-15 | #557 獨立審查（P0 0／P1 0／P2 2／nit 2） | 主 session 定：**P2-1 本 PR 修**（閘門只在迴圈前判一次，同一次 repair 內 T1 經 3a-bis 補綁後 T2 仍照發——未落實 W9-14 Q9；改迴圈內取鎖後重判、候選補 order by、補 DB 測試）；nit-1 措辭（service_role 依 default privileges 持 EXECUTE）本 PR 改；**P2-2 列第 10 波候選**（晚到開通 `complete_paid_pending_order`→`process_successful_payment` 的首次發獎不經閘門）；nit-2（R1／R2 不鎖的毫秒 TOCTOU）記已知限制 |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -72,7 +73,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 | 實作完成、等獨立審查 |
-| S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 審查中 |
+| S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 交件（P0 0／P1 0／P2 2／nit 2）；修後複核 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -99,6 +100,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 16:35 | 業主裁 **W9-13**（全照建議），轉 S4 修 plan（含審查 P1） | S4 修 plan 後回報 → 業主在 S4 session 親打 `/tdd-implement self-heal-upstream-gate` |
 | 12/06 16:52 | S4 規劃 r2／r3 重審（P0 0、P1 1 已補、P2 13 併入）：單一實作 `referral_event_gate`（後台改呼叫、簽章／ACL 不變）＋自癒 `referral_heal_gate_ok`（`referral_award_chain` 取收獎人）。主 session 代跑 Q8 SQL：正式站 edge_missing 4（皆未付款、無推薦對象、無 reward）、develop 0。業主裁 **W9-14** 並親打 `/tdd-implement` | S4 施工階段 0～4 → 合併前派獨立審查（W9-6） |
 | 12/06 18:00 | S4 施工完成 **#557**（head cc4daaa2，CI 全綠、api-tests 704 passed）：migration `20261207000001`（`referral_event_gate` 規則唯一一份、`referral_heal_gate_ok` 以 chain 取收獎人；後台改呼叫、簽章／ACL 不變；兩支 repair 只換閘門行）。紅綠：1 805965a8→81287679、2 d895c56c→2583cef9、3 2be6313c→b6f3f9c9（皆 CI 斷言紅；本機拉不到 supabase 映像）。實作四視角 P0 0／P1 1 已處置。#556 已關。主 session 代跑 `completed 且 completed_at is null`：兩站皆 0。依賴 #548 written_at（已在 develop、同批晉升）。派獨立審查（W9-6） | 等審查；有完成才上（W9-1），趕得上就併本次晉升 |
+| 12/06 18:06 | #557 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455572483)）：後台判定與 `20261201000001` 逐行等價；兩支 repair 只換閘門行、只多擋；chain 與 `pay_referral_generations` 同口徑；紅燈皆斷言紅；spec-drift OK。主 session 定 **W9-15**，轉 S4 | S4 修 P2-1＋nit-1 → 原審查員複核 → 合併 |
 
 ## A. 上游與現況
 
