@@ -1,93 +1,164 @@
 # 自癒閘門看上游與實際寫入時點 規劃書
 
-<!-- plans-keep: 第 9 波 S4（W9-10）施工鷹架；退場條件＝feature/self-heal-upstream-gate 的 PR 合併前由 /tdd-implement 收尾刪除（決策升級進規格書 §8.3／§13.2） -->
+<!-- plans-keep: 第 9 波 S4（W9-10）施工鷹架；退場條件＝feature/self-heal-upstream-gate 的 PR 合併前由 /tdd-implement 收尾刪除（決策升級進規格書 §8.3／§13.2、supabase/README） -->
+
+修訂紀錄：
+- r1：初稿。
+- r2（2026-12-06）：依業主裁決 W9-13、主 session 定 W9-12，以及 `review.md` 的 P1／P2 修訂。
 
 ## 0. 一句話
 
-讓兩支自癒補發（`repair_orphaned_payments`／`repair_orphaned_claim_rewards`）和後台查帳用同一道「這筆事件能不能依現況判定」閘門。原因是現行自癒只看付款人本人的換線時點：第 1、2 代在事件之後才換線時，自癒會把獎金補給事件當下不在鏈上的人（#556 已實證）。
+讓兩支自癒補發（`repair_orphaned_payments`／`repair_orphaned_claim_rewards`）和後台查帳共用**同一支**「這筆事件能不能依現況判定」的閘門函式。現行自癒只看付款人本人的換線時點，第 1、2 代在事件之後才換線時，會把獎金補給事件當下不在鏈上的人（#556 已實證）。
 
 ## 1. 使用者需求
 
 - 對照規格書：
-  - §8.3 冪等鍵（自癒只補「事件發生時推薦關係已存在」）
-  - §13.2「付款與三代獎金」（後台「無法判定」條件）
-  - 裁決：W8-12（本人豁免）、W8-13（晚到窗口一律無法判定）、W8-16、W8-19 U4，以及 W9-10（業主 2026-12-06 裁 S4＝A）
-- 驗收情境（事件時點記為 t：付款單 `completed_at` 或推薦王 `claimed_at`）：
-  1. 第 1 代（R1）的推薦人在 t 之後才變動或實際寫入，X 該筆付款缺第 2 代 → 自癒**不補**（現行補給新上游，#556 案 4）。
-  2. 第 2 代（R2）的推薦人在 t 之後變動，缺第 3 代 → 不補。
-  3. 第 1 或第 2 代的會員資料推薦人和推薦邊不一致 → 不補（比照後台 `referrer_mismatch`）。
-  4. 付款人本人的推薦人實際寫入晚於 t，但 `changed_at = t`（就是這筆付款寫的：晚到開通的首購預設推薦人、新約換線）→ **照補**（W8-12 豁免；守住 `default-referrer.test.ts` 的 W5-52 案）。
-  5. 付款人本人 `changed_at ≠ t` 且 `written_at > t` → 不補（#556 案 3 翻轉）。
-  6. legacy（`changed_at`／`written_at` 為 null）→ 視為不晚於，照現行放行（W8-15）。
-  7. 上述被擋的事件不寫新告警：原發獎失敗當下已推過「【獎金未發・請開 Claude 補發】」，人工補發手冊已在 `supabase/README`。
-  8. 推薦王領取的自癒（`claim_rewards`）套用同一閘門。
+  - §8.3 冪等鍵：自癒只補「事件發生時推薦關係已存在」
+  - §13.2「付款與三代獎金」：後台「無法判定」條件
+- 依據的裁決：
+  - W8-12（本人豁免）、W8-13（晚到窗口一律無法判定）、W8-15（legacy null 不擋）
+  - W9-10（業主裁 S4＝A）
+  - W9-12（告警文案不改，規格書補一句；#557 進實作後關閉 #556）
+  - W9-13：粒度＝整筆三代都不補；單一實作；缺碼一起擋，手冊補處理法；U4 不做，列第 10 波候選
+- 驗收情境（事件時點記為 t：付款單 `completed_at` 或推薦王 `claimed_at`；R1、R2＝`referral_award_chain(付款人)` 的第 1、2 代收獎人）：
+  1. R1 的推薦人在 t 之後才變動或實際寫入，X 該筆付款缺第 2 代 → 自癒**整筆不補**。
+     - 第 1 代若也缺，同樣不補（W9-13 整筆）。
+     - 現行會補給新上游（#556 案 4 翻轉）。
+  2. R2 的推薦人在 t 之後變動，缺第 3 代 → 整筆不補。
+  3. R1 或 R2 的會員資料推薦人與推薦邊不一致 → 整筆不補（比照後台 `referrer_mismatch`）。
+  4. 付款人本人的推薦人實際寫入晚於 t，但 `changed_at = t`（就是這筆付款寫的：晚到開通的首購預設推薦人、新約換線）→ **照補**。這是 W8-12 豁免，守住 `default-referrer.test.ts` 的 W5-52 案。
+  5. 付款人本人 `changed_at ≠ t` 且 `written_at > t` → 整筆不補（#556 案 3 翻轉）。
+  6. 時點為 null 的列（`changed_at`／`written_at`，含付款人、R1、R2）視為不晚於。付款人部分依 W8-15；R1、R2 部分比照後台現行行為（後台同一條件本來就適用 R1、R2），不是新裁決。
+  7. 成環（R1 或 R2＝付款人）時，該代收獎人在 chain 為 null，不參與閘門。付款人只走本人分支（含豁免），與後台一致。
+  8. 推薦王領取（`claim_rewards`）套同一閘門，t＝`claimed_at`。本人豁免為與後台等價而保留：沒有任何 claim 路徑會設 `uknow.referred_by_changed_at`（設定點只在付款路徑 0d、3a-bis），實務不會觸發。測試只釘「本人晚寫入 → 不補」，不造豁免情境。
+  9. 後台查帳對同一批事件的判定**不變**：`admin_referral_evaluate_event` 改呼叫共用函式後，簽章與回傳不變，既有 `admin-referral-tree-db.test.ts` 全綠。
+  10. 被擋的事件不寫新告警，告警文案也不改（W9-12）。原「【獎金未發・請開 Claude 補發】」告警的處理照手冊〈補發漏發獎金〉第 2 步：後台判「無法判定」就停下回報業主。
+  11. 缺推薦碼分支 (a) 一起被擋（W9-13）。
+     - 這條路徑的告警是 3a 建碼失敗時的 warning（`apply_referral_side_effects`，step=`referral_code`），不推 LINE。
+     - 手冊補〈補建推薦碼〉段，寫查法與人工建碼步驟。
+     - 被擋的範圍也含「付款人自己晚寫入＋缺碼」。
 - 不做：
-  - 後台查帳函式重構（`admin_referral_evaluate_event` 不動，只加等價測試）
-  - per-generation 部分補發（見開放問題 1）
-  - 新告警、前端、Edge
-  - 既有已誤補資料的追溯更正（見 §7 與開放問題 4）
+  - 分代補發（W9-13）
+  - U4 清 GUC 防線（W9-13，第 10 波候選）
+  - 新告警或改告警文案（W9-12）
+  - 前端、Edge
+  - 資料回填或更正：主 session 12/06 代跑 #556 的 Q1、Q2，兩站都沒有已發生的誤發
 
 ## 2. 系統設計
 
-- **新 SQL 函式** `public.referral_heal_gate_ok(p_user uuid, p_at timestamptz) returns boolean`
-  - 屬性：stable、security definer、`search_path = public`，revoke anon／authenticated
-  - 收獎人：R1＝`profiles.referred_by_user_id`（付款人），R2＝`referral_edges`（R1）。讀法同 `pay_referral_generations`／`referral_award_chain`
-  - 回 false 的條件（與 `admin_referral_evaluate_event` 第 1～2 段逐條同義）：
-    - 付款人 `changed_at > p_at`，或（`written_at > p_at` 且 `changed_at is distinct from p_at`）
-    - R1、R2 任一人 `changed_at > p_at` 或 `written_at > p_at`
-    - R1、R2 任一人的 `profiles.referred_by_user_id is distinct from` 其推薦邊的 referrer
-  - `p_at` 為 null → false（與後台一致；`completed_at`／`claimed_at` 實務上不會是 null）
-  - 成環（R1＝付款人等）不在閘門處理，交給 `pay_referral_generations` 既有的成環停發
-- **`repair_orphaned_payments`**（基準＝20261125000001）：唯一差異是候選查詢頂層的 `changed_at <= completed_at` 換成 `public.referral_heal_gate_ok(po.user_id, po.completed_at)`。
-- **`repair_orphaned_claim_rewards`**（基準＝20261125000001）：唯一差異是候選查詢的 `changed_at <= claimed_at` 換成同一函式。
-- **競態**：閘門在候選查詢（迴圈開始前）評估，R1、R2 的列不上鎖。評估後到補發之間若有上游換線並 commit，補發會讀到新鏈。窗口是單一函式執行期間（毫秒級），和現行「付款人以外不看」相比只會更窄，列為已知殘留，不加鎖（加鎖會新增跨會員鎖序、碰互鎖，20261115000001 的教訓）。
-- **（開放問題 2 裁 A 才做）U4 防線**：`track_referred_by_change`（基準＝20261201000001）在用到交易層時點並寫入 `changed_at` 後，`set_config('uknow.referred_by_changed_at', '', true)` 清掉，讓時點變成一次性。
-- **資料庫變更**：1 支 migration，含新函式＋兩支 repair（＋觸發器函式，視開放問題 2 而定）。無新欄位、無回填、無 RLS 變更。
-- **API／Edge**：不動。Edge 仍逐人呼叫 `repair_orphaned_payments(p_user_id)`，回傳格式不變（被擋的事件不列入 `candidates_found`，同現行閘門）。
+- **共用規則函式（單一實作，W9-13）**：`public.referral_event_gate(p_user uuid, p_at timestamptz, p_recipients uuid[]) returns text`
+  - 屬性：stable、security definer、`search_path = public`
+  - 回傳：null＝可依現況判定；`'changed_after'` 或 `'referrer_mismatch'`＝不可判定
+  - 本體：從 `admin_referral_evaluate_event`（基準＝20261201000001）第 1～2 段原樣搬出，條件與判定順序都不變：
+    1. `p_at is null` → `changed_after`
+    2. `p_user` 及 `p_recipients[1..2]`（`array_remove` null）任一人觸發以下條件 → `changed_after`：
+       - 任一人 `changed_at > p_at`
+       - 付款人：`written_at > p_at and changed_at is distinct from p_at`
+       - 非付款人：`written_at > p_at`
+    3. R1、R2 任一人的 `profiles.referred_by_user_id is distinct from` 其推薦邊的 referrer → `referrer_mismatch`。此條覆寫前一條的結果，同現行後台。
+  - 時點讀法：每個人的推薦人時點讀**該人自己那列** `profiles` 的 `referred_by_changed_at`／`referred_by_written_at`。
+    - R1 的那兩欄代表「R1 換推薦人」，影響第 2 代。
+    - R2 的那兩欄影響第 3 代。
+    - 推薦邊沒有時間戳，所以另以第 3 條比對 profile 與推薦邊是否一致。
+- **自癒用的薄包裝**：`public.referral_heal_gate_ok(p_user uuid, p_at timestamptz) returns boolean`
+  - 收獎人以 `select array_agg(recipient_id order by generation) from referral_award_chain(p_user)` 取得，與 `admin_referral_payment_events`（20261116000004）取法相同。
+  - 回傳 `referral_event_gate(p_user, p_at, recipients) is null`。
+  - 這層只負責取收獎人，規則只在 `referral_event_gate` 一處。
+- **`admin_referral_evaluate_event`**（基準＝20261201000001）：唯一差異是第 1～2 段內聯的 `v_gate_ok`／`v_reason` 計算，改成 `v_reason := public.referral_event_gate(p_user, p_at, p_recipients); v_gate_ok := v_reason is null;`。
+  - `no_subscription` 分支、三代結果迴圈、簽章、ACL 都不變。
+  - 用 create or replace，保留既有 ACL。
+- **`repair_orphaned_payments`**（基準＝20261125000001）：唯一差異是候選查詢頂層的 `(changed_at is null or changed_at <= po.completed_at)`，換成 `public.referral_heal_gate_ok(po.user_id, po.completed_at)`。
+- **`repair_orphaned_claim_rewards`**（基準＝20261125000001）：唯一差異是候選查詢的 `(changed_at is null or changed_at <= rkr.claimed_at)`，換成 `public.referral_heal_gate_ok(rkr.user_id, rkr.claimed_at)`。
+- **超集性**：
+  - 付款人的 `changed_at > t` 原樣保留，null 照現行放行，所以新閘門只會多擋、不會多放。
+  - 唯一的「放行」差異是 `referrer_mismatch` 覆寫：它只會把可判定改成不可判定，不會反向。
+- **權限**：兩支新函式都 `revoke execute ... from public, anon, authenticated`（照 `referral_award_chain` 寫法；`security-definer-grants.test.ts` 的要求）。
+  - 不 grant service_role：只由 security definer 的 repair 與後台函式在內部呼叫。
+  - 若 `security-definer-grants.test.ts` 的白名單要求登記，就照它的格式補。
+- **column comment**：同一支 migration 更新 `profiles.referred_by_written_at` 的 comment。原文「後台推薦樹查帳閘門用，§8.3 自癒不看」改成「後台查帳與 §8.3 自癒閘門共用（referral_event_gate）」。
+- **競態**：
+  - 閘門在候選查詢評估，不鎖 R1、R2。評估後到補發前若有上游換線並 commit，補發會讀到新鏈。
+  - 窗口是單一函式執行期間（毫秒級），比現行（完全不看上游）窄。
+  - 不加鎖，避免新增跨會員鎖序（20261115000001 的互鎖教訓）。列為已知殘留。
+- **migration**：1 支，版號須大於 repo 現存最大者。目前是 20261206000001，rebase 後重核，並跑 `check-migration-versions.py`。
+  - 依賴 20261201000001（#548）新增的 `referred_by_written_at`。
+  - 已核：20261125000001 之後沒有人重定義 `repair_orphaned_*`、`apply_referral_side_effects`、`pay_referral_generations`；20261201000001 之後沒有人重定義 `admin_referral_evaluate_event`。實作時重核一次。
+- **API／Edge**：不動。Edge 仍逐人呼叫 `repair_orphaned_payments(p_user_id)`，回傳格式不變；被擋的事件不列入 `candidates_found`，同現行閘門。
 
 ## 3. 架構影響
 
-- 只動 SQL。前端、Edge、`_shared/api-contract.ts`、bundle 預算都不受影響。
-- 「同一條閘門規則」此後有兩份實作：後台 `admin_referral_evaluate_event` 內聯，自癒用新函式。以**等價測試**釘住：同一組情境矩陣，兩邊判定一致（後台「無法判定」⇔ 閘門 false；排除「無訂閱」這個後台獨有原因）。不在本 PR 把後台改成呼叫新函式：後台函式剛在 #548 重定義過，且它的 `p_recipients` 由 `referral_award_chain` 傳入，換成內部重算會改變簽章語意，風險不值得。
-- 效能：候選查詢對每列多 2～3 次 profiles／edges 主鍵查找，逐人呼叫、單人事件數在百筆以內，可忽略。
-- 安全：新函式 security definer，只回 boolean；revoke 對外執行權，同其他內部函式。
+- 只動 SQL 與文件。前端、Edge、`_shared/api-contract.ts`、bundle 預算都不受影響。
+- 「能否依現況判定」的規則從後台內聯，收斂為 `referral_event_gate` 一處，後台與兩支自癒共用。這是 §13.2 原則「該拿與發獎同一套規則」的延伸：收獎人讀法已由 `referral_award_chain` 收斂，現在連可判定條件也收斂。
+- `referral_heal_gate_ok` 只做「取收獎人＋呼叫規則」，不含規則，不構成第二份實作。
+- 效能：候選查詢對每列多一次 `referral_award_chain`（三次主鍵查找）加 profiles 查找。逐人呼叫、單人事件在百筆以內，可忽略。
 
 ## 4. UI/UX
 
-不適用：無畫面變更。後台查帳畫面對同一批事件本來就標「無法判定」，所以自癒改擋後，「無法判定」與「缺漏」的分布不變（被擋的事件後台本來就判無法判定）。
+不適用：無畫面變更。
+- 後台：「無法判定」的判定由同一支函式產生，結果不變（情境 9）。被自癒改擋的事件在後台本來就是「無法判定」，因為後台閘門先於缺漏判定；差別只在這些事件不再被自癒補上。
+- 會員端：獎金明細只會少掉「補給事件當下不在鏈上的人」那種列，沒有新文案。
 
 ## 5. 階段切分
 
+測試檔：`supabase/functions/api/self-heal-upstream-gate.test.ts`。由 #556 的 `self-heal-gate-probe.test.ts` 改名而來，需要資料庫，不叫 `.unit`。
+
 | # | 階段 | 測試落點 | 驗證標準 |
 |---|---|---|---|
-| 0 | 帶入 #556 特性測試 | cherry-pick `fa13304`（`self-heal-gate-probe.test.ts`）到本分支 | 原樣綠（現行行為基線） |
-| 1 | 閘門函式＋`repair_orphaned_payments` 套用 | `self-heal-gate-probe.test.ts`：案 4 翻成「不補」、案 3 翻成「不補」，並新增情境 2、3、4、6 | 紅：翻轉案在現行 SQL 下紅；綠：全綠，且 `default-referrer.test.ts`、`repair-retro-rewards.test.ts`、`payment-closeout.test.ts` 仍綠 |
-| 2 | `repair_orphaned_claim_rewards` 套用 | 同檔新增：推薦王 credit 領取後 R1 換線、缺第 1 代之外的第 2 代→不補；付款人本人晚寫入→不補 | 紅→綠；`repair-retro-rewards.test.ts` 的 claim 案仍綠 |
-| 3 | 後台等價測試 | 同檔：情境矩陣 × `referral_heal_gate_ok` vs `admin_referral_evaluate_event` 的 undeterminable | 寫完即綠屬預期（等價釘），記入 progress |
-| 4 | （開放問題 2＝A）U4 防線 | 同檔「U4 機制」案翻成「Z 的 changed_at＝now()」 | 紅→綠；`referral-written-at.test.ts`、`default-referrer.test.ts` 仍綠 |
-| 5 | 規格書同步 | `python3 scripts/check-spec-drift.py` | §8.3 改寫「自癒閘門＝§13.2 的無法判定條件（扣除無訂閱）」；§13.2 刪掉「比 §8.3 的自癒更保守」；漂移檢查綠 |
+| 0 | 帶入 #556 特性測試 | cherry-pick `fa13304`，改名為上述檔名、檔頭改寫，無行為變更 | 原樣綠（基線）；`check-test-names.py` 綠 |
+| 1 | 共用規則函式抽出、後台改呼叫 | 新增 `referral_event_gate` 的情境矩陣（見下方說明），以及 anon、authenticated 呼叫兩支新函式回 42501 | 紅：函式不存在；綠：矩陣綠，且 `admin-referral-tree-db.test.ts` 與 `security-definer-grants.test.ts` 全綠（後台判定不變） |
+| 2 | `repair_orphaned_payments` 套用 | 案 4 翻成「整筆不補」（斷言第 1、2 代都沒補）、案 3 翻成「不補」；新增 R2 換線缺第 3 代不補、R1 推薦人與推薦邊不一致不補、缺碼＋上游換線不補碼；新增多筆付款案（見下方說明） | 紅：翻轉案在現行 SQL 下紅；綠：全綠，且 `default-referrer.test.ts`（W5-52 豁免照補）、`repair-retro-rewards.test.ts`、`payment-closeout.test.ts` 仍綠 |
+| 3 | `repair_orphaned_claim_rewards` 套用 | 推薦王 credit 領取後 R1 換線、刪第 1 代 → 不補（整筆）；付款人本人晚寫入 → 不補 | 紅→綠；`repair-retro-rewards.test.ts` 的 claim 案仍綠 |
+| 4 | 文件同步 | `python3 scripts/check-spec-drift.py`、`check-document-naming.py` | 規格書與手冊逐句改完（見下方清單）；漂移檢查綠 |
 
-#556 去向：階段 0 cherry-pick 進本分支，本分支的 PR 開出後關閉 #556（留言指向新 PR）。調查報告留在 #556 內文作紀錄。
+階段 1 的情境矩陣：
+
+| 情境 | 預期 |
+|---|---|
+| 付款人 `changed_at > t` | `changed_after` |
+| 付款人豁免（`changed_at = t`、`written_at > t`） | null |
+| 付款人晚寫入、未豁免 | `changed_after` |
+| R1 `changed_at > t`／`written_at > t` | `changed_after` |
+| R2 同上 | `changed_after` |
+| R1、R2 推薦人與推薦邊不一致 | `referrer_mismatch` |
+| 不一致＋時點晚 | `referrer_mismatch`（覆寫） |
+| 付款人、R1、R2 時點皆 null | null |
+| `p_at` null | `changed_after` |
+| 成環：recipients 含 null 的那代不參與 | 依其餘人判定 |
+
+階段 2 的多筆付款案：晚到換線那張單若在另一張先開通後才處理，會被 0c 判為重複付款、不做 0d 換線，證實 `review.md` 需人工裁決項（窗口內付款到不了 0d）。若結果與預期不符，記入 progress 的 Blockers 並回報主 session，不擅改規劃。
+
+階段 4 的文件逐句清單：
+- 規格書 §8.3 第 569～572 行：
+  - 原句「自癒只補…（`referred_by_changed_at` ≤ 付款時點）」與「`referred_by_written_at`…只供 §13.2 查帳閘門用，自癒不看」，改寫為：自癒與 §13.2 查帳共用同一閘門（付款人、第 1、2 代任一人的推薦人在事件後才變動或實際寫入、第 1、2 代會員資料推薦人與推薦邊不一致 → 整筆不補、交人工；付款人本人的推薦人正是這筆付款寫入的不算）。
+  - 補一句（W9-12）：「【獎金未發】告警的處理先走〈補發漏發獎金〉第 2 步判定」。
+- 規格書 §13.2 第 987～988 行：「——比 §8.3 的自癒更保守，這種情形不算缺漏」改為「與 §8.3 自癒同一閘門；付款單找不到訂閱是後台獨有原因（自癒的候選查詢本來就只看有訂閱的付款）」。
+- `supabase/README.md`：
+  - 〈補發漏發獎金〉第 2 步補一句：自癒對「無法判定」的事件同樣不補，所以這類告警不會自行消失。
+  - 新增〈補建推薦碼〉段，與其他補救段同格式：何時看到（3a 建碼 warning `step=referral_code`，或會員反映沒有推薦碼）→ 先查後台與 `referral_codes` → 以 `generate_referral_code()` 人工建 active 碼，先回報業主再執行 → 確認。
+- 寫入點盤點（README「衍生 View／函數」表）：新增兩支函式各一列。
+
+#556 去向（W9-12）：階段 0 cherry-pick 進本分支。本 PR 進入實作（業主親打 `/tdd-implement`）後，在 #556 留言指向本 PR 並關閉。調查報告留在 #556 內文作紀錄。「U4 機制」那案保留為特性測試，標註第 10 波候選。
 
 ## 6. 開放問題
 
-- [ ] **1. 擋的粒度**
-  - A（建議）：整筆事件擋下，三代都不補。理由：與後台 W8-13「一律無法判定」一致，也不改 `pay_referral_generations`。
-  - B：分代擋。第 1 代只看付款人，第 2 代加看 R1，第 3 代加看 R2。補得較多，但要在 `pay_referral_generations` 加「最多補到第幾代」參數，動到付款主路徑共用的函式。
-- [ ] **2. U4 防線（觸發器用過即清）**
-  - A：做。1 支函式，成本低。
-  - B（建議）：不做，列候選。理由：現行無路徑踩到（#556 盤點），清 GUC 屬加固；且「推薦人未變的 no-op UPDATE」不會進到清除分支，防線不完整，要完整就得改 0d／3a-bis 兩支大函式。
-- [ ] **3. 缺推薦碼的修復也被擋**：候選查詢頂層的 (a)「已付款卻沒有 active 推薦碼」分支會一起被新閘門擋下（`apply_referral_side_effects` 碼與獎金同一次呼叫）。
-  - A（建議）：接受。該會員下次付款仍會建碼，且需要「上游事後換線＋缺碼」同時成立。
-  - B：閘門只擋獎金，另開缺碼分支。要拆 `apply_referral_side_effects`，範圍大。
-- [x] **4. 已誤補的資料**：主 session 12/06 15:40（台北）代跑 #556 的 Q1、Q2，結果如下。兩站都沒有已發生的誤發，本規劃**不含資料回填或補正段**。
-  - Q1 正式站：late_writers 1（12/03 付款，訂閱晚 2.6 秒；該會員沒有推薦對象，只有 1 筆已付款單），窗口內付款 0、窗口內領取 0
+- [x] 1. 擋的粒度：整筆三代都不補（W9-13）
+- [x] 2. U4 防線：不做，列第 10 波候選（W9-13）
+- [x] 3. 缺碼修復一起擋：接受，手冊補〈補建推薦碼〉（W9-13）
+- [x] 4. 已誤補的資料：主 session 12/06 15:40（台北）代跑 #556 的 Q1、Q2，兩站都沒有已發生的誤發，不含資料回填或補正段。
+  - Q1 正式站：late_writers 1（該會員沒有推薦對象、只有 1 筆已付款單），窗口內付款 0、窗口內領取 0
   - Q1 develop：全 0
-  - Q2（上游事後換線的付款）：正式站 0、develop 0
-- [ ] **5. 調查修正**：#556 案 3「付款人晚到換線窗口內的另一筆付款」在正式流程實際**到不了**。若窗口內另一筆先開通，晚到那張會被 0c 判為重複付款（付款時點已在效期內），不做 0d 換線。所以付款人側改看 written_at 主要是語意對齊，實際差異集中在上游。不需裁決，僅告知。
+  - Q2：兩站皆 0
+- [x] 5. 實作形式：單一實作（W9-13）
+- [x] 6. 告警文案：不改，規格書補一句（W9-12）
+- [x] 7. 關閉 #556：W9-10 授權內，#557 進實作後關閉（W9-12）
+
+目前沒有未決問題。
 
 ## 7. 風險與回滾
 
-- 最壞情況：閘門寫錯成過寬，該補的不補，獎金漏發交人工。該補的情境由 `default-referrer.test.ts` W5-52 案與 `repair-retro-rewards.test.ts` 守住。不會多發：新閘門只會多擋，不會多放（條件是現行條件的超集，付款人分支的 `changed_at > t` 原樣保留）。
-- 回滾：新 migration 重定義兩支 repair 回 20261125000001 版本，並 drop 新函式。無資料變更，可隨時回滾。
-- 不擋本波晉升（W9-10）：本 PR 獨立排程，不需要和 #548 同批晉升。但 `written_at` 欄位由 #548 的 migration 新增，**本 migration 必須排在 20261201000001 之後**，正式站晉升時兩者同批或 #548 先行。
+- 最壞情況：
+  - 閘門過寬：該補的不補，獎金漏發，交人工。該補的情境由 `default-referrer.test.ts` W5-52 案、`repair-retro-rewards.test.ts` 守住。
+  - 後台改呼叫後判定漂移：由 `admin-referral-tree-db.test.ts` 全套守住。
+  - 新閘門是現行的超集，不會多發。
+- 回滾：新 migration 把三支函式（兩支 repair 回 20261125000001、後台回 20261201000001）重定義回基準版，並 drop 兩支新函式。無資料變更，可隨時回滾。
+- 不擋本波晉升（W9-10）。但本 migration 依賴 #548 的 `written_at` 欄，正式站晉升時必須與 #548 同批，或 #548 先行。
