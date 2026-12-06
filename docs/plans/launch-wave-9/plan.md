@@ -63,7 +63,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | — | 施工中 |
-| S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | — | 施工中 |
+| S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 | 主 session 審過（nit 1），等 CI |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | — | 施工中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
@@ -72,6 +72,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 |---|---|---|
 | 12/06 | 主 session 開局：讀交接、W8 plan、R8（#551 draft）、〈慣例〉。現況同交接（main `dccba38`、develop `4808ac0`）。業主裁 **W9-1～4**；主 session 定 W9-5、6。本檔擴寫、落 `dispatch-prompts.md`。本分支從 `claude/uknow-wave-8-lead` 切（#543 合併後 rebase 會自然收斂） | 開 S1、S2 後端、S3 |
 | 12/06 14:21 | 開 S1（Opus）、S2 後端（Sonnet）、S3（Sonnet），tag `uknow-wave-9`；prompt 只放指標，正本是本分支 `dispatch-prompts.md` | 等各 session 回報；S1 合併後開 S4 調查（W9-5） |
+| 12/06 14:31 | S2 後端交 **#553**（d7d1af7）：selectAllPages keyOf 去重、提領搜尋改 `profiles!inner`、拿掉 150／422。主 session 審：selectInChunks 現有呼叫末位排序鍵皆唯一、withdrawals→profiles 單一外鍵；nit＝把「末位排序鍵須唯一」寫進契約。偏離：無獨立紅燈 commit（pre-commit deno 型別檢查擋），本機還原證紅。前端 422 死測試列後續 | 等 CI api-tests（DB 端 `!inner` 行為）→ 合併 |
 
 ## A. 上游與現況
 
