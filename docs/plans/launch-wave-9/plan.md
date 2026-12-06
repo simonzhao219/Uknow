@@ -71,7 +71,8 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
-| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557（draft） | 實作中（業主 16:51 親打 /tdd-implement） |
+| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 | 實作完成、等獨立審查 |
+| S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 審查中 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -97,6 +98,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 16:13 | S4 規劃＋四視角審查交 **#557**（7015f306 規劃、570f5220 審查、794d055b 結案開放問題 4）：新 SQL 函式 `referral_heal_gate_ok` 與後台 `admin_referral_evaluate_event` 閘門同義，兩支 repair 改呼叫；只多擋不多放；1 支 migration、不動 Edge／前端、無回填。審查 P0 0／P1 6／P2 10（R1／R2 改用 `referral_award_chain` 防成環失豁免、revoke 含 public、規格書 §8.3／§13.2 與 column comment 漏列、claim 路徑本人豁免明文、缺碼修復被擋的手冊）。主 session 定 **W9-12**：告警文案不改、只在規格書補「先走手冊第 2 步判定」；#557 進實作後關閉 #556（屬 W9-10 授權內） | 業主裁 Q1 粒度／Q2 U4 防線／Q3 缺碼修復／單一實作 → 轉 S4 修 plan |
 | 12/06 16:35 | 業主裁 **W9-13**（全照建議），轉 S4 修 plan（含審查 P1） | S4 修 plan 後回報 → 業主在 S4 session 親打 `/tdd-implement self-heal-upstream-gate` |
 | 12/06 16:52 | S4 規劃 r2／r3 重審（P0 0、P1 1 已補、P2 13 併入）：單一實作 `referral_event_gate`（後台改呼叫、簽章／ACL 不變）＋自癒 `referral_heal_gate_ok`（`referral_award_chain` 取收獎人）。主 session 代跑 Q8 SQL：正式站 edge_missing 4（皆未付款、無推薦對象、無 reward）、develop 0。業主裁 **W9-14** 並親打 `/tdd-implement` | S4 施工階段 0～4 → 合併前派獨立審查（W9-6） |
+| 12/06 18:00 | S4 施工完成 **#557**（head cc4daaa2，CI 全綠、api-tests 704 passed）：migration `20261207000001`（`referral_event_gate` 規則唯一一份、`referral_heal_gate_ok` 以 chain 取收獎人；後台改呼叫、簽章／ACL 不變；兩支 repair 只換閘門行）。紅綠：1 805965a8→81287679、2 d895c56c→2583cef9、3 2be6313c→b6f3f9c9（皆 CI 斷言紅；本機拉不到 supabase 映像）。實作四視角 P0 0／P1 1 已處置。#556 已關。主 session 代跑 `completed 且 completed_at is null`：兩站皆 0。依賴 #548 written_at（已在 develop、同批晉升）。派獨立審查（W9-6） | 等審查；有完成才上（W9-1），趕得上就併本次晉升 |
 
 ## A. 上游與現況
 
