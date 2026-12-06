@@ -105,3 +105,21 @@
 4. 需要正式站／develop 資料（有無晚到開通的新約單、換線筆數），send_message 給主 session 代跑唯讀 SQL。
 5. 收尾照 /tdd-implement：刪規劃檔、規格書 §13.2 與 supabase/README.md 同步、check-spec-drift.py、check-migration-versions.py。合併前主 session 會派獨立審查。
 ```
+
+## R8. 第 8 波審查（Opus，審查 session，`docs/wave8-review`）
+
+```text
+你是 Uknow 第 8 波的審查 session（R8）。主 session 是 session_01MQovbBd5r7atKUQX4ZdLpf，分支 claude/uknow-wave-8-lead。照 docs/README.md〈慣例〉的審查 session 職責：審該波合進 main 的全部變動、四視角＋事實核對＋上線後現場；不改產品碼、不直接用 Supabase MCP（要查的唯讀 SQL 寫進報告的待辦或 send_message 給主 session 代跑）、不進 Plan Mode。GitHub MCP 已停用，用 `gh api`（REST）。
+開局：`git fetch origin develop main claude/uknow-wave-8-lead`；讀 `git show origin/claude/uknow-wave-8-lead:docs/plans/launch-wave-8/plan.md`（§0 裁決 W8-1～23、§8 進度——含 S1 全鏈實證、兩次 journey-full 紅的現場與判讀）與同目錄 dispatch-prompts.md；上游 docs/plans/launch-wave-7/review.md（R7；§6.2 是 launch-wave-7/ 退場依據，由你執行）。
+範圍：main 4c1ce5f..dccba38（第 8 波晉升 #550）。程式 PR：#546（S1 部署閘門）、#544（S2 告警自動收斂）、#547（S4 1000 列截斷）、#545（S6 測試時序與覆蓋）、#549（T2 PhotoPicker Esc）；文件 PR：#540、#541、#542、#530。各 PR 內文有紅綠 hash、獨立審查（#546 W8-9、#544 W8-10）與未驗項。#548（S5）已合 develop、未上 main，不在本次範圍（第 9 波審）。
+重點：
+1. S1：config.toml 無 functions 宣告＋check-workflows 規則 15 是否仍有漏網；`/health` edgeVersion；文件（CLAUDE.md、〈慣例〉4a、規則 14、supabase/README、setup-checklist、deploy-supabase 檔頭）是否與現況一致；W8-9 的 P2-6（先 secrets set 再 deploy）殘留評估。
+2. S2：三種開通失敗告警自動收斂的比對條件、競態（W8-10 P2-1）、正控 control_failed／sample_stale 收斂；正式站與 develop 的實際收斂證據以 plan §8 為準（develop sample_stale 12/01 已自動標掉；control_failed 因換新 sandbox 商店仍開）。
+3. S4：分頁與 count 對帳、422 文案（未在真瀏覽器目視）、首頁剛好 1000 列的分頁行為。
+4. S6／T2：測試修補是否打中根因（S6 對 PhotoPicker 的推論被 T2 推翻——審 S6 其餘三項是否同樣只是推論）。
+5. 交接 §A／§C-6「journey-full 走 webhook 模式」是錯的（plan §8 12/01 02:16）——掃其他文件是否還有同樣的錯誤敘述。
+6. 未驗項核對：PR 內文與 plan 列的未驗項，哪些已被上線後證據關掉、哪些仍開著。
+上線後現場：主 session 會在 12/07 06:00 UTC 量（Edge 狀態／延遲、postgres ERROR、system_alerts、訂單、排程準時度、R7 P2-2 觀察項、正控），寫進 plan §8 並 send_message 通知你；先審程式，收到後補 §3，不要自己查。
+產出：`docs/plans/launch-wave-8/review.md`（格式比照 launch-wave-7/review.md：發現 P0／P1／P2、被推翻或降級的、未驗項、上線後現場、流程、給主 session／業主的待辦、§6 升級進長期文件表——含 launch-wave-8/ 退場依據（由第 9 波 R9 執行）與第 9 波候選補遺）；執行 launch-wave-7/ 退場（依 R7 §6.2 逐條處置，plan 的 §0 上游改成 `git show <hash>:` 由主 session 處理，你在報告裡列出）；friction-log 記本波摩擦（建議至少含：worker 重啟關掉核准視窗、雲端本機 DB 測試做法（S5 friction-log 已記）、PayUni sandbox 對 runner 403 與換商店的連鎖）。
+流程：`git checkout -B docs/wave8-review origin/develop`；PR 回 develop（`gh api repos/simonzhao219/Uknow/pulls -f title=... -f head=docs/wave8-review -f base=develop -f body=... -F draft=true`），內文照 .github/pull_request_template.md；review.md 開頭加 plans-keep 註解。P0 立即 send_message 主 session。交件時 send_message 回報：P0／P1／P2 數、需業主裁決的題目（每題附選項與建議）、PR 號。不要自己合併。
+```
