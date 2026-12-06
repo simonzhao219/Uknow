@@ -3653,3 +3653,16 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 - **bundle**：總 JS raw 本工項後為 1984.0／1984（實際餘裕約 10 B），下一個動前端的工項幾乎必然要 W7-12 授權。
 
 處置：本 PR（`feature/referral-rewire-written-at`）收；雲端 DB 測試作法待整併。
+
+## 2026-12-06｜環境、測試陷阱｜自癒寫告警後再收斂（第 9 波 S1；R8 P2-1）
+
+- **2026-11-30 的雲端 `test:db` 作法要補一步**：本機 supabase 的 service_role 金鑰現為 ES256（`test-helpers.ts` 內建的也是），
+  手動起的 PostgREST 只給 `PGRST_JWT_SECRET=<HS256 字串>` 會回「No suitable key or wrong key type」。改把 auth 容器的
+  `GOTRUE_JWT_KEYS`（拿掉私鑰 `d`）＋HS256 oct key 組成 JWKS 傳給 `PGRST_JWT_SECRET`。其餘同 11-30 節（dockerd、`supabase start -x …`、
+  node 反向代理 `/auth/v1`、`/rest/v1`）。
+- **postgres.js 的查詢是 lazy**：`const p = sql\`…\`` 不 await／不 `.execute()` 就不會送出。造並發交錯（先送 A、等 A 卡鎖、再動 B）
+  時一定要 `.execute()`，否則「等 A 卡鎖」永遠等不到，看起來像造序寫錯。
+- **可複用造序法**：要證「handler 寫告警的那一刻，別的交易已提交」時，在 `system_alerts` 掛 before insert 觸發器讓該則等一把
+  advisory lock（測試端先握），從 `pg_stat_activity` 等到 `wait_event='advisory'` 再動另一條連線、放鎖——不靠 `pg_sleep`，可重現。
+
+處置：本 PR（`fix/self-heal-open-alert-resolve`）收；11-30 節的作法整併進〈慣例〉時一併帶上 JWKS 這步。
