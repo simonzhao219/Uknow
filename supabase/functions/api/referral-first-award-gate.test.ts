@@ -245,10 +245,19 @@ Deno.test('process_successful_payment：推薦鏈在付款前就定 → 三代�
   }
 });
 
-/** 兩種 PayUni 回應：有 PayTime（付款時點取它）、無時點欄位（付款時點退回建單時點）。 */
+/** PayUni 的 AuthDay（台北日期 YYYYMMDD，今天）。 */
+function authDayToday(): string {
+  return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '');
+}
+
+/**
+ * 三種 PayUni 回應：有 PayTime（付款時點取它）、無時點欄位（退回建單時點）、
+ * 只有 AuthDay 沒有 AuthTime（payuni_paid_at 錨在台北當日 00:00，W9-24 P1-1）。
+ */
 const PAY_VARIANTS = [
   { label: '有 PayTime', resp: () => ({ Status: 'SUCCESS', PayTime: payTimeMinutesAgo(1) }) },
   { label: '無時點欄位', resp: () => ({ Status: 'SUCCESS' }) },
+  { label: '只有 AuthDay', resp: () => ({ Status: 'SUCCESS', AuthDay: authDayToday() }) },
 ];
 
 Deno.test('process_successful_payment：首購無推薦人、當場綁預設推薦人 → 本人豁免、三代照發', async () => {
@@ -314,6 +323,43 @@ Deno.test('process_successful_payment：續費者新約換到新推薦人 → �
       );
       assertEquals((await gatedAlerts(sql, m.id)).length, 0, `${v.label}：無被擋告警`);
     }
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('process_successful_payment：只有 AuthDay 沒有 AuthTime、當天註冊當天付款 → 三代照發', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [g2, g1] = await paidChain(client, sql, ids, ['S9I 第二代', 'S9I 第一代']);
+    // 剛註冊（推薦人寫入＝現在），不校時點：正式站「當天註冊、當天付款」的形狀。
+    const x = await createTestUser(client, {
+      name: 'S9I 付款人',
+      referredByCode: await getActiveReferralCode(client, g1),
+    });
+    ids.push(x.id);
+    const trade = tradeNo20();
+    const paid = await payForUser(client, x.id, {
+      tradeNo: trade,
+      payuniResponse: { Status: 'SUCCESS', AuthDay: authDayToday() },
+    });
+    assertEquals(paid.error, null);
+    const sub = await subscriptionOf(sql, trade);
+
+    assertEquals(await rewardsOf(sql, x.id, sub), [[1, g1], [2, g2]], '事件時點不得錨在當日 00:00');
+    assertEquals((await gatedAlerts(sql, x.id)).length, 0);
+    const [po] = await sql`
+      select completed_at >= created_at as after_order,
+             (completed_at at time zone 'Asia/Taipei')::date = (now() at time zone 'Asia/Taipei')::date as same_day
+      from public.payment_orders where transaction_id = ${trade}`;
+    assertEquals(
+      [po.after_order, po.same_day],
+      [true, true],
+      '付款時點＝不早於建單、仍在 AuthDay 當天',
+    );
   } finally {
     await sql.end();
     await deleteTestUsers(client, ids);
@@ -571,6 +617,29 @@ Deno.test('repair_orphaned_payments：有推薦碼的會員 → 不寫缺碼告�
     const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
     assertEquals(error, null);
     assertEquals((await codeMissingAlerts(sql, x)).length, 0);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('repair_orphaned_payments：已完成付款卻沒有訂閱也沒有推薦碼 → 缺碼告警只寫一次', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const x = await createTestUser(client, { name: 'S9H3 無訂閱付款人' });
+    ids.push(x.id);
+    // 舊資料／人工刪過訂閱的形狀：completed 單沒有對應訂閱（後台 no_subscription 原因）。
+    await sql`
+      insert into public.payment_orders
+        (user_id, amount, status, payment_method, transaction_id, completed_at)
+      values (${x.id}::uuid, 1200, 'completed', 'payuni', ${tradeNo20()}, now())`;
+    for (let i = 0; i < 2; i++) {
+      const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x.id });
+      assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    }
+    assertEquals((await codeMissingAlerts(sql, x.id)).length, 1, '沒有訂閱時去重不得失效');
   } finally {
     await sql.end();
     await deleteTestUsers(client, ids);
