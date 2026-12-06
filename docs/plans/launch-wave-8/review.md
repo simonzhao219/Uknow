@@ -179,7 +179,7 @@ P2-6 殘留（e2e 設計書優化表；plan §B 與 `deploy-smoke.yml` 已由主
 **已於 develop 收（#554，9cc2af1，隨第 9 波晉升上 main）**：P2-5（`src/test-utils/radixEscape.ts` 反覆送 Esc 直到生效，套到 PhotoPicker／MemberManagement／WithdrawalManagement；刪 S6 預載與舊註解）、
 P2-7（煙霧測試記部署前／secrets set 後／部署後 `edgeVersion`，不硬擋）、nit「前提：規則 15」與 repair-retro 時鐘註解——R9 審第 9 波晉升時核對。
 
-**第 8 波裁決留下的**：W8-16＋W8-19 U4（S5 自癒閘門改看 `referred_by_written_at`；批次 heal 同交易內 `set_config` 付款時點沿用到下一位）——動錢路徑；
+**第 8 波裁決留下的**：W8-16＋W8-19 U4（S5 自癒閘門改看 `referred_by_written_at`；批次 heal 同交易內 `set_config` 付款時點沿用到下一位）——動錢路徑；**已於 develop 收（#557，94a675e，第 9 波 S4）**；
 develop 正控 `control_failed` 待真實觸發（§2）。
 
 **第 7 波／R7 帶過來未收的**：R7 P2-2 觀察項（12/07 現場量）；`repair_orphaned_*` 三支的死條件；Edge 空 userId guard 單元測試；
