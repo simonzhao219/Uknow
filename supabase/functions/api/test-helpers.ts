@@ -251,3 +251,16 @@ export async function requestWithdrawal(
 export function healPaidPendingForUser(client: SupabaseClient, userId?: string) {
   return healPaidPendingOrders(async (fn, args) => await client.rpc(fn, args), { userId });
 }
+
+/**
+ * 執行 20261201000001 migration 裡 `-- backfill:begin`～`-- backfill:end` 之間的 SQL
+ * （暫停 trg_profiles_updated → 回填 referred_by_written_at → 恢復），與正式套用時逐字相同。
+ * 回填是一次性、不留函式（W8-19），所以測試直接讀 migration 檔，避免兩份 SQL 漂移。
+ */
+export async function runWrittenAtBackfill(sql: { unsafe: (q: string) => Promise<unknown> }) {
+  const file = new URL('../../migrations/20261201000001_referral_written_at.sql', import.meta.url);
+  const text = await Deno.readTextFile(file);
+  const m = text.match(/-- backfill:begin\n([\s\S]*?)-- backfill:end/);
+  if (!m) throw new Error('migration 找不到 backfill:begin～end 區段');
+  await sql.unsafe(`begin;\n${m[1]}\ncommit;`);
+}
