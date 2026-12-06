@@ -58,6 +58,13 @@ Deno.test('排程 heal：與線上付款交錯（U1←X←U2）→ 兩筆第 1 �
     const u2 = (await createTestUser(client, { name: '互鎖 二' })).id;
     ids.push(u2);
     await sql`update public.profiles set referred_by_user_id = ${x} where id = ${u2}`;
+    // 第 9 波 S9：首次發獎經推薦閘門（付款時點＝下面回溯 1 分鐘的建單時點）。正式站註冊（寫推薦人）先於付款，
+    // 這裡把 X、U2 的推薦人時點校到建單之前，否則閘門會判「付款後才寫入」而不發——與本測試要驗的互鎖無關。
+    await sql`
+      update public.profiles
+      set referred_by_changed_at = now() - interval '10 minutes',
+          referred_by_written_at = now() - interval '10 minutes'
+      where id in (${x}, ${u2})`;
     // 讓 U1、X 不在效期內：避開重複付款判定，這兩筆都是正常續約。
     await sql`
       update public.subscriptions

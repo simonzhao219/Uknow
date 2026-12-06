@@ -22,6 +22,8 @@
 
 ## Blockers(逃生口紀錄)
 
+- 2026-12-06 循環 A 綠燈 12ed7135 CI `716 passed | 1 failed`：既有 `heal-lock-split.test.ts`（互鎖）先設推薦人、再把已付款待開通單的 created_at 回溯 1 分鐘（無時點欄位 → 付款時點＝建單時點），閘門正確判「付款後才寫入」。屬 plan §5 同類 fixture、盤點漏列。業主 2026-12-06 16:03 UTC 互動選項「校正 fixture，預期不動」：只把 X、U2 推薦人時點校到建單前，斷言不變。
+
 - 2026-12-06 循環 A 紅燈 b2aaace2：測試 G（閘門擲錯 fail-closed）是測試自身錯——注入的 `create or replace function public.referral_event_gate(uuid, timestamptz, uuid[])` 沒帶參數名，PG 拒絕改參數名（`cannot change name of input parameter "p_user"`）。屬逃生口 2 的測試錯，業主已改為先重審規劃；15:38 UTC 解鎖修正、另起紅燈 4befde1d（CI 斷言紅）。
 
 ## 框架摩擦
