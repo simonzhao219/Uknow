@@ -73,4 +73,12 @@
 
 ## S4. 自癒閘門看 `referred_by_written_at`＋批次 heal `set_config` 沿用（Opus，先調查）
 
-（W9-5：S1 合併後才開；prompt 開派時補。）
+```text
+工項 S4（plan.md §B S4；W8-16、W8-19 U4；W9-5）。**本階段只調查、不改產品碼**；結果回報主 session 後由業主裁修法與流程（動錢路徑，修法多半走三段式）。
+先讀：第 8 波 plan §0 W8-16、W8-19；#548（S5 推薦樹換線寫入時點）的 PR 內文與獨立審查留言（找 U4、Q3）——`gh api repos/simonzhao219/uknow/issues/548/comments`；S5 migration `20261201000001`；S1 剛合併的 `20261206000001`（`complete_paid_pending_order` 最新定義）。
+要回答：
+1. U4：批次 heal（`complete_paid_pending_orders` 或實際迴圈所在）同一交易內處理多張單時，`set_config` 設的付款時點（或同類 GUC）會不會沿用到下一位會員的推薦寫入／換線判定？以 DB 測試（同一交易連續處理兩張不同時點的單）實證會或不會；會的話，錯誤結果是什麼（推薦人判定錯、獎勵歸屬錯、只是「無法判定」標記錯？）、影響金額或範圍。
+2. W8-16（Q3）：自癒閘門目前看哪個時點（`referred_by_changed_at`？）；改看 `referred_by_written_at` 會讓哪些情境的結果改變（列出具體輸入→現行結果→改後結果）；正式站 develop 有沒有資料會落在差異區（給主 session 唯讀 SQL 代跑，不要自己用 MCP）。
+3. 建議修法（含是否需要 migration、是否動 Edge、是否碰前端——前端預算已滿）與建議流程（/fix-bug 或三段式），以及不修的風險。
+產出：DB 測試可以開成 draft PR（分支 `test/self-heal-written-at-probe`，只含測試＋調查報告寫在 PR 內文），或若測試證明不會發生，PR 內文寫結論即可。用 send_message 回報主 session：結論（會／不會、證據等級）、影響、建議修法與流程、需要主 session 代跑的 SQL。
+```

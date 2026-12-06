@@ -64,7 +64,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 | 等獨立審查＋CI |
+| S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -83,6 +83,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 14:50 | 業主經 session_01MQovbAmFwuW2e99tUQL3rz 轉述：正式站真付款已持續開立電子發票 → 業主待辦 §C-4「第一筆真付款發票」結案（R8 §2／§5-5 的「仍未回報」以此為準，R9 核對）；§C-4 #547 文案目視因 #553 免驗 | — |
 | 12/06 14:56 | #553 rebase 至 9cc2af1、CI 全綠（api-tests 實測 `profiles!inner` 與 row-cap 新案）→ 主 session 合併 **5e5a287** | 前端 422 死測試（`WithdrawalManagement.test.tsx`、`apiClient.test.ts`）列第 10 波清理 |
 | 12/06 14:58 | #554 develop 實證：deploy-supabase run 47620167280（9cc2af1）印出部署前 **v933** → secrets set 後 **v934** → 部署後 **v935**。坐實 R8 P2-7「secrets set 本身產生新版本」；deploy 確實再遞增 | 403 診斷 step 待下一次真實 403 驗 |
+| 12/06 15:12 | #555 審查修正（P2-1 措辭、P2-2 內文、nit 1～3）＋rebase 至 5e5a287，CI 全綠（紅 651492c → 綠 58cee5e → 審查修正 0027426）→ 主 session 合併 **8d4a9fb**。**本波必上（W9-1）完成**。另：11/16 告警事故 triage session（session_01MQovbB5tsEXzncvZyuX5eK）回報正式站唯一未處理告警 `4faaa056`（payuni-query QUERY03001，11/25，舊碼殘留、該單 11/29 已 expired），不在本波待辦——待業主裁 | 開 S4 調查（W9-5）；develop 部署後確認 `20261206000001` 已套用；準備晉升（W9-4） |
 
 ## A. 上游與現況
 
