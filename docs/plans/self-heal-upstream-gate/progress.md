@@ -10,8 +10,8 @@
 | # | 階段 | 狀態 | 紅燈 commit | 綠燈 commit |
 |---|---|---|---|---|
 | 0 | 帶入 #556 特性測試（改名 self-heal-upstream-gate.test.ts） | ✅ 綠 | — | 713f9f83 |
-| 1 | 共用規則函式 referral_event_gate 抽出、後台改呼叫 | 🟢 綠燈待 CI | 805965a8（CI api-tests 斷言紅：矩陣 11 案、上游晚換線案） | （本 commit） |
-| 2 | repair_orphaned_payments 套用 | ⬜ 未開始 | | |
+| 1 | 共用規則函式 referral_event_gate 抽出、後台改呼叫 | ✅ 綠（CI d895c56c：本階段 3 案綠、全套僅階段 2 的 5 案紅） | 805965a8（CI api-tests 斷言紅：矩陣 11 案、上游晚換線案） | 81287679 |
+| 2 | repair_orphaned_payments 套用 | 🟢 綠燈待 CI | d895c56c（CI api-tests 斷言紅 5 案；0c 案即綠＝現況特徵） | （本 commit） |
 | 3 | repair_orphaned_claim_rewards 套用 | ⬜ 未開始 | | |
 | 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ⬜ 未開始 | — | |
 
@@ -25,3 +25,5 @@
 
 - 本機起不了 supabase：映像拉取被擋（ghcr blob 403、Docker Hub 429），friction-log 11-30 的作法這次不可行。各階段紅綠改由 CI api-tests 軌驗證（紅燈 commit 先推、看斷言紅，再推綠燈）。
 - 階段 1 的「成環豁免」案在 stub 下即綠（stub 一律可判定）；它守的是「付款人不得被當成 R2」的回歸，對 stub 無鑑別力，屬預期。
+- 階段 2 的「0c 晚到新約單判重複付款、不換線」寫完即綠（逃生口 1 類：既有行為的特徵測試，plan 本就預期），證實 #556 調查修正。
+- 開放問題 9（同一付款人 T1 事後補綁、T2 被擋）未另立測試：其謂詞與階段 2 第一案（付款人晚寫入且未豁免）完全相同。另觀察：同一次 repair 呼叫內 T1、T2 都是候選（閘門在迴圈前評估），兩筆會在同一輪一起補；被擋只發生在之後的另一輪。

@@ -11,6 +11,7 @@
 -- 3. admin_referral_evaluate_event：基準＝20261201000001（之後無重定義）。唯一差異＝內聯的
 --    v_gate_ok／v_reason 計算改呼叫 1。簽章、回傳、ACL 不變（create or replace 保留 ACL）。
 -- 4. profiles.referred_by_written_at 的 column comment 更新（自癒也看）。
+-- 5. repair_orphaned_payments、6. repair_orphaned_claim_rewards：候選查詢閘門改呼叫 2（見各段）。
 -- 新函式只由 security definer 函式內部呼叫（以 owner 執行），不 grant 任何角色。
 -- ============================================================
 
@@ -163,3 +164,102 @@ comment on column public.profiles.referred_by_written_at is
   '推薦人欄最近一次實質變動「實際寫入」的交易開始時點（觸發器以 now() 維護，不讀 uknow.referred_by_changed_at）。'
   '與 referred_by_changed_at 的差＝晚到開通延遲；後台查帳與 §8.3 自癒閘門共用（referral_event_gate）。'
   'null＝本欄上線前的 legacy 列（回填後仍為 null 者），閘門視為不晚於。';
+
+-- ------------------------------------------------------------
+-- 5. repair_orphaned_payments（基準＝20261125000001，之後無重定義）
+--    唯一差異＝候選查詢頂層的 #167 閘門改呼叫 referral_heal_gate_ok（整筆三代都不補，W9-13）。
+--    缺推薦碼分支 (a) 一併被擋（W9-13 接受；手冊〈補建推薦碼〉）。
+-- ------------------------------------------------------------
+create or replace function public.repair_orphaned_payments(p_user_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_candidate       record;
+  v_repaired_ids    uuid[] := '{}';
+  v_failed          jsonb  := '[]'::jsonb;
+  v_candidate_count int    := 0;
+begin
+  -- 第 7 波 S4（W7-9 Q1＝A）：全量路徑（null）一個交易跨多位會員，子交易列鎖留到整批結束，
+  -- 與線上付款互鎖（同 20261115000001 檔頭的環）。生產只由 Edge 逐人呼叫，關掉全量。
+  if p_user_id is null then
+    raise exception using errcode = 'U6R02',
+      message = 'repair_orphaned_payments：必須逐人呼叫（帶 p_user_id），全量路徑已關閉';
+  end if;
+  for v_candidate in
+    select distinct po.user_id, s.id as subscription_id, po.completed_at as paid_at
+    from public.payment_orders po
+    join public.subscriptions s on s.source_payment_order_id = po.id
+    join public.profiles pr on pr.id = po.user_id
+    where po.status = 'completed'
+      and (p_user_id is null or po.user_id = p_user_id)
+      -- #167 閘門（第 9 波 S4，W9-13）：與後台查帳同一規則（referral_event_gate）。付款人、
+      -- 第 1、2 代任一人的推薦人在付款後才變動或實際寫入、第 1、2 代推薦人與推薦邊不一致
+      -- → 整筆不補、交人工；付款人本人 changed_at＝付款時點（這筆付款寫的換線）照補。
+      and public.referral_heal_gate_ok(po.user_id, po.completed_at)
+      and (
+        -- (a) 已付款完成卻沒有 active 推薦碼——每個付款成功的人都該有一個
+        not exists (
+          select 1 from public.referral_codes rc
+          where rc.user_id = po.user_id and rc.status = 'active'
+        )
+        or (
+          -- 有記錄推薦來源，但推薦鏈上該領獎勵的某一代還沒領到
+          -- （用這一次付款事件的 subscription_id 當冪等鍵，跟
+          -- apply_referral_side_effects 的判斷條件一致）
+          pr.referred_by_user_id is not null
+          and (
+            not exists (
+              select 1 from public.reward_transactions rt
+              where rt.referee_user_id = po.user_id and rt.generation = 1 and rt.subscription_id = s.id
+            )
+            or exists (
+              select 1
+              from public.referral_edges e1
+              join public.referral_edges e2 on e2.referee_user_id = e1.referrer_user_id
+              where e1.referee_user_id = po.user_id
+                and not exists (
+                  select 1 from public.reward_transactions rt
+                  where rt.referee_user_id = po.user_id and rt.generation = 2 and rt.subscription_id = s.id
+                )
+            )
+            or exists (
+              select 1
+              from public.referral_edges e1
+              join public.referral_edges e2 on e2.referee_user_id = e1.referrer_user_id
+              join public.referral_edges e3 on e3.referee_user_id = e2.referrer_user_id
+              where e1.referee_user_id = po.user_id
+                and not exists (
+                  select 1 from public.reward_transactions rt
+                  where rt.referee_user_id = po.user_id and rt.generation = 3 and rt.subscription_id = s.id
+                )
+            )
+          )
+        )
+      )
+  loop
+    v_candidate_count := v_candidate_count + 1;
+    begin
+      perform public.apply_referral_side_effects(
+        v_candidate.user_id, v_candidate.subscription_id, v_candidate.paid_at);
+      v_repaired_ids := array_append(v_repaired_ids, v_candidate.user_id);
+    exception when others then
+      v_failed := v_failed || jsonb_build_object('user_id', v_candidate.user_id, 'error', sqlerrm);
+      perform public.log_system_alert('repair_orphaned_payments', 'error', sqlerrm,
+        jsonb_build_object('user_id', v_candidate.user_id, 'subscription_id', v_candidate.subscription_id));
+      raise warning 'repair_orphaned_payments：修復 user_id=% 失敗: %', v_candidate.user_id, sqlerrm;
+    end;
+  end loop;
+
+  return jsonb_build_object(
+    'candidates_found',  v_candidate_count,
+    'repaired_count',    coalesce(array_length(v_repaired_ids, 1), 0),
+    'repaired_user_ids', to_jsonb(v_repaired_ids),
+    'failed',            v_failed
+  );
+end;
+$$;
+
+revoke execute on function public.repair_orphaned_payments(uuid) from anon, authenticated, public;
