@@ -9,15 +9,16 @@
 
 | # | 階段 | 狀態 | 紅燈 commit | 綠燈 commit |
 |---|---|---|---|---|
-| 1 | 首次發獎閘門 | ⬜ 未開始 | | |
-| 2 | 被擋告警與去重 | ⬜ 未開始 | | |
-| 3 | repair 缺碼分支脫鉤（視 Q4） | ⬜ 未開始 | | |
-| 4 | U4 防線（視 Q3） | ⬜ 未開始 | | |
+| 1 | 首次發獎閘門 | 🔴 紅燈（循環 A，待 r2 重審後續作） | b2aaace2 | |
+| 2 | 被擋告警與去重 | 🔴 紅燈（併循環 A） | b2aaace2 | |
+| 3 | repair 後仍缺推薦碼 → error 告警（Q4＝維持擋） | ⬜ 未開始 | | |
+| 4 | U4 防線 | ➖ 取消（業主 15:16 UTC：不做） | | |
 | 5 | 規格書／手冊同步 | ⬜ 未開始 | | |
 
 ## 目前位置與下一步
 
-規劃與四視角審查完成，等業主裁 plan §6 Q1～Q6、主 session 代跑 Q7，再由業主在本 session 親打 `/tdd-implement referral-first-award-gate`。
+循環 A 紅燈 b2aaace2 已推（PR #564 draft）。業主 15:16 UTC 改為「先重審 plan r2 再施工」：r2 重跑 `/review-plan` → 回報主 session（附 Q7 SQL）
+→ 業主在本 session 親打 `/tdd-implement` 後再續綠燈。循環 A 的 migration 草稿暫放 session scratchpad、未進 repo（重開 session 時依 plan §8 重寫）。
 
 ## Blockers(逃生口紀錄)
 

@@ -131,8 +131,12 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
 
 ## 8. r2 修訂（業主裁決＋審查 r1 處置，2026-12-06）
 
-**業主 2026-12-06 23:05 互動選項**（本 session，`/tdd-implement` 親打後）：Q1「整筆不發＋告警」、Q2「照做，只擋錢」、
-Q3「做，限推薦人變動時清」、Q4「維持擋＋error 告警」。Q5 error、Q6 §8.2 表不動、會員端少一筆獎金列已知限制（規劃者定，見下）。
+**裁決**：主 session 轉述 **W9-21**（15:02 UTC）與業主在本 session 的互動選項（15:05、15:16 UTC）有兩處不一致，業主 15:16 UTC 於本 session 定案：
+Q1＝整筆三代不發＋error 告警（沿用【獎金未發・請開 Claude 判定】）；Q2＝**照做，只擋錢**（任務計數／推薦王照做，業主選本 session 的答案）；
+Q3＝**U4 防線不做**（業主選 W9-21，維持 W9-13）；Q4＝維持一起擋＋偵測後寫 error 告警（W9-13 Q3 不推翻）；Q5＝error；
+會員端少一筆獎金＝supabase/README 補救手冊列客服口徑「獎金審核中」，前端不改（W9-21）。
+流程：業主 15:16 UTC 選「先重審 plan r2 再施工」——本節修完重跑 `/review-plan`、回報主 session，再由業主在本 session 親打 `/tdd-implement`。
+（業主 15:05 UTC 已打過一次 `/tdd-implement`，循環 A 紅燈 b2aaace2 已推、產品碼未提交；重審後續用該紅燈或依審查調整。）
 本節優先於 §2～§6 的舊敘述。
 
 - **閘門（§2，審查 #1、#14）**：apply 在 3b 之後、3c 之前，以 `referral_event_gate(p_user, coalesce(p_paid_at, now()), chain)` 取原因（同規則、
@@ -150,8 +154,7 @@ Q3「做，限推薦人變動時清」、Q4「維持擋＋error 告警」。Q5 e
 - **repair（Q4，審查 #3）**：候選查詢與重判**不動**（維持 W9-13 Q3：缺碼與獎金一起擋）。迴圈後若該會員**有已完成付款卻仍無 active 推薦碼**，
   寫 error 告警 `【推薦碼未建立・請開 Claude 補建】單號 <最新一筆已完成單>…`（`source='repair_orphaned_payments'`、`kind=referral_code_missing`，
   同會員未處理就不重寫）。會員載入個人頁才觸發；人工標處理後若仍缺會再寫一則（README 說明）。不涉歷史訂閱逐張進 apply，無洗版疑慮（審查 #2 的情境只在推翻 Q3 時成立）。
-- **U4（Q3，審查 #7）**：`track_referred_by_change` 只在 INSERT 有推薦人、或 UPDATE 推薦人實際改變的分支內，用完即 `set_config(...,'',true)`；
-  無關 UPDATE 不清。測試：(1) 改寫 `self-heal-upstream-gate.test.ts`「U4 機制」案為「後續寫入回到 now()」；(2) 無關欄位 UPDATE 不吃掉 GUC。
+- **U4（Q3，審查 #7）**：不做（業主 15:16 UTC）；`self-heal-upstream-gate.test.ts` 的 U4 兩案維持釘現行行為。
 - **既有測試 fixture（審查 #4）**：盤點結果——會因新閘門改變發獎結果的只有「付款人剛以推薦碼註冊（changed_at＝now）＋回溯付款時點」者：
   `self-heal-upstream-gate.test.ts` 的「付款人晚寫入且未豁免」等用 `payTimeMinutesAgo` 且付款人帶推薦碼者。改法：前置把付款人（及上游）的
   `referred_by_changed_at`／`referred_by_written_at` 校到付款時點之前（直接 UPDATE 這兩欄不觸發觸發器）。其餘回溯時點的檔：
@@ -160,8 +163,8 @@ Q3「做，限推薦人變動時清」、Q4「維持擋＋error 告警」。Q5 e
   新增 `'reward_gated'` 元素不破契約（審查 #10）。
 - **驗收 E（審查 #6）**：即時路徑（`process_successful_payment` 直呼、PayTime＝數秒前）上游在付款後換線 → 同樣三代 0 筆＋告警。正式呼叫端
   （`process_successful_payment`、repair）皆帶非 null 付款時點（讀碼確認）。
-- **會員端（審查 #12）**：列已知限制——被擋時推薦人看不到這筆獎金，直到人工裁補；客服口徑＝「這筆付款後推薦關係有變動，正由人工核對」。
-  前端不動（預算已滿）。寫進規格書 §8.3。
+- **會員端（審查 #12、W9-21）**：被擋時推薦人看不到這筆獎金，直到人工裁補。客服口徑寫進 supabase/README〈補發漏發獎金〉：
+  會員詢問時回「這筆獎金審核中」（付款後推薦關係有變動，正由人工核對）。前端不動（預算已滿）；規格書 §8.3 記這個已知行為。
 - **Q7 資料題（審查 #8、#9、nit 22）改為窗口版**（主 session 代跑，唯讀）：
 
 ```sql
@@ -199,5 +202,5 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
 ```
 
 - **階段（取代 §5）**：雲端容器跑不了 DB 測試（friction-log 2026-11-30／12 月：映像被 proxy 擋），紅燈以 CI api-tests 為證；為省 CI 來回，
-  合成兩個紅綠循環——**循環 A＝階段 1＋2**（閘門、被擋告警與去重、驗收 A／B／C／D／E、fixture 校正）、**循環 B＝階段 3＋4**（缺碼告警、U4）；
+  合成兩個紅綠循環——**循環 A＝階段 1＋2**（閘門、被擋告警與去重、驗收 A／B／C／D／E、fixture 校正）、**循環 B＝階段 3**（缺碼告警；階段 4 U4 取消）；
   文件（階段 5）隨循環 B 的綠燈 commit 一起。
