@@ -1,6 +1,12 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { importWithRetry } from '../utils/lazyWithRetry';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
-import { LegalMarkdown } from './LegalMarkdown';
+
+// react-markdown 整串（micromark／mdast／hast，約 100 kB raw）只有彈窗打開才用得到，
+// 而 LegalDialog 被首屏 eager 的 CompleteProfile 引用：改 lazy 讓它不進 entry。
+const LegalMarkdown = lazy(() =>
+  importWithRetry(() => import('./LegalMarkdown')).then((m) => ({ default: m.LegalMarkdown })),
+);
 
 interface LegalDialogProps {
   /** 觸發用的連結文字，例如「服務條款」。 */
@@ -64,7 +70,15 @@ export function LegalDialog({
             max-h 用 dvh（動態視窗高度），行動瀏覽器網址列縮放時不會誤算高度；
             標題列 + 這塊 ≤ 約 85dvh，整個彈窗穩穩落在螢幕內、不被底部導覽列蓋住。 */}
         <div className="max-h-[70dvh] overflow-y-auto pr-2 -mr-2" data-testid="legal-dialog-body">
-          <LegalMarkdown content={content} />
+          <Suspense
+            fallback={
+              <div className="py-8 text-center text-sm text-muted-foreground" role="status">
+                載入中…
+              </div>
+            }
+          >
+            <LegalMarkdown content={content} />
+          </Suspense>
         </div>
       </DialogContent>
     </Dialog>
