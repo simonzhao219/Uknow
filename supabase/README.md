@@ -67,7 +67,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `register_profile` | Step 2 資料寫入：與付款完成共用 profiles 列鎖，註冊完成後拒寫（只給 service_role） |
 | `request_withdrawal` / `confirm_withdrawal_collection` | 提領申請與查收 |
 | `admin_update_withdrawal_status` | 管理端審核（含退件退款） |
-| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02` |
+| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02`。前兩支的候選閘門＝`referral_heal_gate_ok`，與後台查帳同一規則（第 9 波 S4）：付款人或第 1、2 代的推薦人在事件後才變動／實際寫入、或第 1、2 代推薦人與推薦邊不一致 → 整筆不補（含缺推薦碼的修復） |
+| `referral_event_gate` / `referral_heal_gate_ok` | 事件能否依現況推薦鏈判定的唯一規則（回 null 或 `changed_after`／`referrer_mismatch`），後台 `admin_referral_evaluate_event` 與兩支自癒共用；後者以 `referral_award_chain` 取收獎人。只供內部呼叫，不授權任何角色 |
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
@@ -158,6 +159,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 2. 先在後台推薦樹打開這位付款人（`referee`），看該筆付款三代的判定：**「無法判定」**（付款後推薦人或推薦連結變過、
    含晚到開通（推薦人在付款後才實際寫入）、或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
+   自癒對「無法判定」的事件同樣不補（同一閘門），所以這類告警不會自行消失：業主裁「不補」就直接跳到第 4 步標處理，並在回報裡註記原因；
+   裁「照現況補」才走第 3 步。
    不是無法判定，才以 `referral_award_chain` 回的收獎人為準（`beneficiary` 只是第 1 代；第 2、3 代不要自己沿
    `referral_edges` 找——chain 與發獎函式同一套讀法與成環停發條件）：
 
@@ -192,7 +195,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 4. 標成已處理：`update public.system_alerts set resolved_at = now() where id = <告警 id>;`
 
-以下四節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
+以下五節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
 與查到的現況回報業主，同意後才執行**；只查詢、標處理不必等。告警去重只留第一次的 `sqlerrm`，要看當下錯誤就請會員重新載入
 個人頁（觸發自癒）後看資料庫 log 的 warning。
 
@@ -200,7 +203,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **何時看到**：LINE「【推薦連結未寫入・請開 Claude 補寫】單號 …：之後二代三代獎金會漏發。」（`source=apply_referral_side_effects`、
 `context.step=referral_edge`）。這位會員付款時推薦人已在，但 `referral_edges` 沒寫成；之後**以這位會員為第 1 代推薦人**的付款，
-第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 只看第 1 代缺漏）。
+第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 只看第 1 代缺漏）；而且推薦邊缺列時，以這位會員為第 1、2 代的付款在自癒與後台都判「無法判定」、整筆不補，補寫連結後才恢復。
 
 **context**：`user_id`（會員）、`referrer_id`（付款當下的推薦人）、`subscription_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
@@ -322,8 +325,35 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```
 
    再請會員重新載入個人頁（`repair_orphaned_payments` 會補推薦連結、三代獎金與任務進度），或依〈補發漏發獎金〉手動補。
+   以付款時點補綁時，本人這筆仍照補；但若第 1、2 代在這筆付款之後才換過推薦人，自癒同樣不補（見〈補發漏發獎金〉第 2 步）。
 4. **確認**：`referred_by_user_id` 有值、該筆付款三代依 `referral_award_chain` 已發（後台推薦樹這筆付款照常判定，
    不是「無法判定」——`referred_by_written_at` 記補綁當下，但推薦人變動時點等於這筆付款時點，閘門視為本人這筆寫的）；標告警處理。
+
+## 補建推薦碼
+
+**何時看到**：這類告警**不推 LINE、不會主動通知**，靠下面的查詢或會員反映「沒有推薦碼」發現。來源是付款時建推薦碼失敗的 warning
+（`source=apply_referral_side_effects`、`context.step=referral_code`）。平常 `repair_orphaned_payments` 會在會員載入個人頁時補建；
+但付款人或第 1、2 代的推薦人在該筆付款後變動過時，自癒閘門會整筆擋下，連推薦碼也不補（第 9 波 S4，W9-13）。
+
+**context**：`user_id`、`subscription_id`、`step`。
+
+1. 找告警：
+
+   ```sql
+   select id, created_at, context from public.system_alerts
+    where source = 'apply_referral_side_effects' and context->>'step' = 'referral_code' and resolved_at is null
+    order by created_at desc;
+   ```
+
+2. 確認仍缺：`select id, code, status from public.referral_codes where user_id = '<user_id>';` 已有 active 碼就跳到第 4 步。
+3. 回報業主，同意後補建：
+
+   ```sql
+   insert into public.referral_codes (user_id, code, status, subscription_id)
+   values ('<user_id>', public.generate_referral_code(), 'active', '<subscription_id>');
+   ```
+
+4. **確認**：該會員有一筆 active 推薦碼、會員端推薦頁看得到；標告警處理。
 
 ## 已付款未開通
 

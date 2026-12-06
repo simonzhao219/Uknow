@@ -13,7 +13,7 @@
 | 1 | 共用規則函式 referral_event_gate 抽出、後台改呼叫 | ✅ 綠（CI d895c56c：本階段 3 案綠、全套僅階段 2 的 5 案紅） | 805965a8（CI api-tests 斷言紅：矩陣 11 案、上游晚換線案） | 81287679 |
 | 2 | repair_orphaned_payments 套用 | ✅ 綠（CI 2be6313c：本階段 6 案綠、全套僅階段 3 的 2 案紅） | d895c56c（CI api-tests 斷言紅 5 案；0c 案即綠＝現況特徵） | 2583cef9 |
 | 3 | repair_orphaned_claim_rewards 套用 | 🟢 綠燈待 CI | 2be6313c（CI api-tests 斷言紅 2 案） | （本 commit） |
-| 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ⬜ 未開始 | — | |
+| 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ✅（spec-drift、naming 綠；grep「自癒不看」「比 §8.3 的自癒」0 處） | — | （本 commit） |
 
 ## 目前位置與下一步
 
