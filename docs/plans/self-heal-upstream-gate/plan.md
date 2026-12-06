@@ -171,14 +171,15 @@
 - [x] 6. 告警文案：不改，規格書補一句（W9-12）
 - [x] 7. 關閉 #556：W9-10 授權內，#557 進實作後關閉（W9-12）
 
-- [ ] 8. **R1、R2 推薦人與推薦邊不一致的現存筆數**（r2 系統審查 P2-3）：新閘門會把這類事件整筆停補。請主 session 兩站代跑以下唯讀 SQL；非 0 時，請業主裁決「照擋」或「不一致不計入閘門」（後者偏離「與後台同一閘門」）。
+- [x] 8. （業主 2026-12-06 16:51 互動選項：照擋。主 session 代跑：正式站 edge_missing 4、mismatch 4，皆為未付款會員、無被推薦人、無獎勵，屬正常狀態，影響 0 人；develop 0）**R1、R2 推薦人與推薦邊不一致的現存筆數**（r2 系統審查 P2-3）：新閘門會把這類事件整筆停補。請主 session 兩站代跑以下唯讀 SQL；非 0 時，請業主裁決「照擋」或「不一致不計入閘門」（後者偏離「與後台同一閘門」）。
   ```sql
   select count(*) filter (where e.referee_user_id is null) as edge_missing,
          count(*) filter (where e.referrer_user_id is distinct from p.referred_by_user_id) as mismatch
   from public.profiles p left join public.referral_edges e on e.referee_user_id = p.id
   where p.referred_by_user_id is not null;
   ```
-- [ ] 9. **同一付款人 T1 由 repair 事後補綁後，較晚的 T2 單整筆被擋**（r2 系統審查 P2-4，需人工裁決）：這與後台現行判定一致，屬 W8-13「晚到窗口一律無法判定」的延伸。只有業主能定這個窗口是否包含同一付款人的後續單。建議：照擋，與後台同口徑。
+- [x] 9. （業主 2026-12-06 16:51 互動選項：照擋）**同一付款人 T1 由 repair 事後補綁後，較晚的 T2 單整筆被擋**（r2 系統審查 P2-4，需人工裁決）：這與後台現行判定一致，屬 W8-13「晚到窗口一律無法判定」的延伸。只有業主能定這個窗口是否包含同一付款人的後續單。建議：照擋，與後台同口徑。
+- [x] 10. 缺碼 warning 補主動通知：業主 2026-12-06 16:51 互動選項「列第 10 波候選」，本 PR 不做。
 
 ## 7. 風險與回滾
 
