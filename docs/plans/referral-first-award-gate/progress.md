@@ -17,9 +17,11 @@
 
 ## 目前位置與下一步
 
-循環 A 紅燈 b2aaace2 已推（PR #564 draft）。業主 15:16 UTC 改為「先重審 plan r2 再施工」：r2 重跑 `/review-plan` → 回報主 session（附 Q7 SQL）
-→ 業主在本 session 親打 `/tdd-implement` 後再續綠燈。循環 A 的 migration 草稿暫放 session scratchpad、未進 repo（重開 session 時依 plan §8 重寫）。
+plan r3（r2 重審後全文改寫）已交主 session；等業主在本 session 親打 `/tdd-implement`。續作：`scripts/tdd-unlock.sh` 解鎖 → 修測試 G（注入函式要帶原參數名
+`p_user, p_at, p_recipients`）、補驗收 B2／B3 → 新紅燈 commit 推 CI → 綠燈寫 migration（三支函式見 plan §2）。
 
 ## Blockers(逃生口紀錄)
+
+- 2026-12-06 循環 A 紅燈 b2aaace2：測試 G（閘門擲錯 fail-closed）是測試自身錯——注入的 `create or replace function public.referral_event_gate(uuid, timestamptz, uuid[])` 沒帶參數名，PG 拒絕改參數名（`cannot change name of input parameter "p_user"`）。屬逃生口 2 的測試錯，業主已改為先重審規劃；續作時解鎖修正、另起紅燈。
 
 ## 框架摩擦
