@@ -66,7 +66,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 | 等獨立審查＋CI |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
-| S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 | 主 session 審過（nit 1），等 CI |
+| S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 部署後看 summary 三個 edgeVersion） |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
@@ -81,6 +81,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 14:41 | #555 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/555#issuecomment-7453142512)）：與基準逐行 diff 只差 handler 8 行；本機 PG16 以真實 `for update` 等鎖路徑重現，基準紅、修後綠；變異測試（拿掉子交易）被第 3 支測試擋下。Deno 測試未在審查容器跑（交 CI）。主 session 定 **W9-8**，轉 S1 修 | S1 修完＋CI 綠 → 合併 → 開 S4 調查 |
 | 12/06 14:45 | #554 CI 全綠（Supabase Preview cancelled＝預覽分支數上限，無 migration、無關）→ 主 session 合併 **9cc2af1** | develop deploy-supabase run 的 summary 核對三個 edgeVersion，記此表 |
 | 12/06 14:50 | 業主經 session_01MQovbAmFwuW2e99tUQL3rz 轉述：正式站真付款已持續開立電子發票 → 業主待辦 §C-4「第一筆真付款發票」結案（R8 §2／§5-5 的「仍未回報」以此為準，R9 核對）；§C-4 #547 文案目視因 #553 免驗 | — |
+| 12/06 14:56 | #553 rebase 至 9cc2af1、CI 全綠（api-tests 實測 `profiles!inner` 與 row-cap 新案）→ 主 session 合併 **5e5a287** | 前端 422 死測試（`WithdrawalManagement.test.tsx`、`apiClient.test.ts`）列第 10 波清理 |
 
 ## A. 上游與現況
 
