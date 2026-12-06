@@ -152,10 +152,10 @@ Deno.test('U4 機制：同交易後續不設時點的推薦人寫入 → 沿用�
 });
 
 // ------------------------------------------------------------
-// W8-16：自癒閘門只看付款人本人的 changed_at
+// 階段 2：repair_orphaned_payments 套 referral_heal_gate_ok（整筆三代都不補，W9-13）
 // ------------------------------------------------------------
 
-Deno.test('W8-16 現行：晚到換線窗口內另一筆付款缺第 1 代 → 自癒補給新推薦人', async () => {
+Deno.test('repair_orphaned_payments：付款人晚寫入且未豁免 → 缺的第 1 代不補', async () => {
   const client = adminClient();
   const ids: string[] = [];
   const sql = postgres(DB_URL, { max: 1 });
@@ -203,8 +203,8 @@ Deno.test('W8-16 現行：晚到換線窗口內另一筆付款缺第 1 代 → �
     assertEquals(error, null, `自癒失敗: ${error?.message}`);
     assertEquals(
       await recipientOf(client, x.id, sub, 1),
-      [newRef.id],
-      '現行閘門看 changed_at 放行，補給 T2 當下尚未生效的新推薦人',
+      [],
+      '實際寫入晚於這筆付款、changed_at 也不是這筆的付款時點 → 無法判定，交人工',
     );
   } finally {
     await sql.end();
@@ -212,7 +212,7 @@ Deno.test('W8-16 現行：晚到換線窗口內另一筆付款缺第 1 代 → �
   }
 });
 
-Deno.test('W8-16 現行：第 1 代的推薦人在付款後才換線 → 自癒把第 2 代補給新上游', async () => {
+Deno.test('repair_orphaned_payments：第 1 代在付款後才換線 → 整筆三代都不補', async () => {
   const client = adminClient();
   const ids: string[] = [];
   const sql = postgres(DB_URL, { max: 1 });
@@ -238,6 +238,7 @@ Deno.test('W8-16 現行：第 1 代的推薦人在付款後才換線 → 自癒�
     assertEquals(paid.error, null, '前置：付款');
     const sub = await subscriptionOf(client, paid.tradeNo);
     assertEquals(await recipientOf(client, x.id, sub, 2), [oldTop.id], '前置：當時第 2 代歸原上游');
+    await deleteReward(client, x.id, sub, 1);
     await deleteReward(client, x.id, sub, 2);
 
     // 付款之後第一代才換推薦人（changed_at 與 written_at 都晚於付款）。
@@ -250,9 +251,169 @@ Deno.test('W8-16 現行：第 1 代的推薦人在付款後才換線 → 自癒�
     const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x.id });
     assertEquals(error, null, `自癒失敗: ${error?.message}`);
     assertEquals(
-      await recipientOf(client, x.id, sub, 2),
-      [newTop.id],
-      '閘門不看上游的換線時點（changed_at、written_at 都不看），照現況補給新上游',
+      [await recipientOf(client, x.id, sub, 1), await recipientOf(client, x.id, sub, 2)],
+      [[], []],
+      '上游事後換線 → 無法判定；第 1 代雖不受影響也一併不補（整筆，W9-13）',
+    );
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+/** 由上而下建一條已付款的推薦鏈，回傳 id（index 0 為最上游）。 */
+async function paidChain(client: Client, ids: string[], names: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const name of names) {
+    const up = out.at(-1);
+    const u = await createTestUser(client, {
+      name,
+      ...(up ? { referredByCode: await getActiveReferralCode(client, up) } : {}),
+    });
+    ids.push(u.id);
+    const { error } = await payForUser(client, u.id);
+    assertEquals(error, null, `前置：${name} 付款`);
+    out.push(u.id);
+  }
+  return out;
+}
+
+async function rewire(sql: postgres.Sql, id: string, to: string, edgeOnly = false) {
+  await sql.begin(async (tx) => {
+    if (!edgeOnly) {
+      await tx`update public.profiles set referred_by_user_id = ${to}::uuid where id = ${id}::uuid`;
+    }
+    await tx`update public.referral_edges set referrer_user_id = ${to}::uuid
+             where referee_user_id = ${id}::uuid`;
+  });
+}
+
+async function latestSub(client: Client, userId: string): Promise<string> {
+  const { data } = await client.from('subscriptions').select('id').eq('user_id', userId)
+    .order('created_at', { ascending: false }).limit(1).single();
+  if (!data) throw new Error(`latestSub: ${userId} 沒有訂閱`);
+  return data.id;
+}
+
+Deno.test('repair_orphaned_payments：第 2 代在付款後才換線 → 缺的第 3 代不補', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [newTop] = await paidChain(client, ids, ['W816 新第三代']);
+    const [oldTop, r2, , x] = await paidChain(client, ids, [
+      'W816 原第三代',
+      'W816 第二代',
+      'W816 第一代 B',
+      'W816 付款人 B',
+    ]);
+    const sub = await latestSub(client, x);
+    assertEquals(await recipientOf(client, x, sub, 3), [oldTop], '前置：當時第 3 代歸原上游');
+    await deleteReward(client, x, sub, 3);
+    await rewire(sql, r2, newTop);
+
+    const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    assertEquals(await recipientOf(client, x, sub, 3), []);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('repair_orphaned_payments：第 1 代的推薦邊與會員資料不一致 → 缺的第 2 代不補', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [other] = await paidChain(client, ids, ['W816 邊外的人']);
+    const [top, r1, x] = await paidChain(client, ids, [
+      'W816 第二代 C',
+      'W816 第一代 C',
+      'W816 付款人 C',
+    ]);
+    const sub = await latestSub(client, x);
+    assertEquals(await recipientOf(client, x, sub, 2), [top], '前置：當時第 2 代');
+    await deleteReward(client, x, sub, 2);
+    await rewire(sql, r1, other, true); // 只改推薦邊（無時間戳的改線）
+
+    const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    assertEquals(await recipientOf(client, x, sub, 2), []);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('repair_orphaned_payments：缺推薦碼＋上游事後換線 → 推薦碼也一併不補（W9-13）', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [newTop] = await paidChain(client, ids, ['W816 新第二代 D']);
+    const [, r1, x] = await paidChain(client, ids, [
+      'W816 原第二代 D',
+      'W816 第一代 D',
+      'W816 付款人 D',
+    ]);
+    await sql`delete from public.referral_codes where user_id = ${x}::uuid`;
+    await rewire(sql, r1, newTop);
+
+    const { error } = await client.rpc('repair_orphaned_payments', { p_user_id: x });
+    assertEquals(error, null, `自癒失敗: ${error?.message}`);
+    const [r] = await sql`
+      select count(*)::int as n from public.referral_codes
+      where user_id = ${x}::uuid and status = 'active'`;
+    assertEquals(r.n, 0, '閘門擋在候選查詢頂層，缺碼分支一起擋；改走手冊〈補建推薦碼〉');
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('process_successful_payment：晚到的新約單在另一筆已開通後才處理 → 判重複付款、不換線', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [oldRef] = await paidChain(client, ids, ['0c 原推薦人']);
+    const [newRef] = await paidChain(client, ids, ['0c 新推薦人']);
+    const m = await createTestUser(client, {
+      name: '0c 會員',
+      referredByCode: await getActiveReferralCode(client, oldRef),
+    });
+    ids.push(m.id);
+    assertEquals((await payForUser(client, m.id)).error, null, '前置：首購');
+    const past = new Date(Date.now() - 10 * 86400_000).toISOString();
+    await sql`update public.subscriptions set end_date = ${past}::timestamptz,
+              grace_period_end = ${past}::timestamptz where user_id = ${m.id}::uuid`;
+
+    // T1：新約換到新推薦人的單，notify 遺失（仍 pending）。
+    const t1 = `0C-FRESH-${crypto.randomUUID().slice(0, 8)}`;
+    const [p] = await sql`
+      select public.prepare_payment_order(
+        p_user_id => ${m.id}::uuid, p_trade_no => ${t1}, p_renewal_mode => 'fresh',
+        p_referrer_user_id => ${newRef}::uuid,
+        p_referrer_code => ${await getActiveReferralCode(client, newRef)},
+        p_referrer_source => 'code') as r`;
+    assertEquals(p.r.outcome, 'ok', '前置：建新約單');
+    // T2：另一張續約單先開通。
+    const t2 = `0C-EXT-${crypto.randomUUID().slice(0, 8)}`;
+    await sql`insert into public.payment_orders (user_id, amount, status, payment_method, transaction_id, renewal_mode)
+              values (${m.id}::uuid, 1200, 'pending', 'payuni', ${t2}, 'extend')`;
+    await sql`select public.process_successful_payment(${m.id}::uuid, ${t2}, ${t2},
+              ${sql.json({ Status: 'SUCCESS', PayTime: payTimeMinutesAgo(30) })})`;
+    // T3：晚到的 T1 單才處理（付款時點 60 分鐘前）。
+    await sql`select public.process_successful_payment(${m.id}::uuid, ${t1}, ${t1},
+              ${sql.json({ Status: 'SUCCESS', PayTime: payTimeMinutesAgo(60) })})`;
+
+    const [r] =
+      await sql`select referred_by_user_id as ref from public.profiles where id = ${m.id}::uuid`;
+    assertEquals(
+      r.ref,
+      oldRef,
+      '0c 判重複付款 → 0d 不換線；窗口內的付款到不了晚到換線（#556 調查修正）',
     );
   } finally {
     await sql.end();
