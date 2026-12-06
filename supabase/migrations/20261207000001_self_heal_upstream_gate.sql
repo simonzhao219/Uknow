@@ -263,3 +263,79 @@ end;
 $$;
 
 revoke execute on function public.repair_orphaned_payments(uuid) from anon, authenticated, public;
+
+-- ------------------------------------------------------------
+-- 6. repair_orphaned_claim_rewards（基準＝20261125000001，之後無重定義）
+--    唯一差異＝候選查詢的 #167 閘門改呼叫 referral_heal_gate_ok（事件時點＝claimed_at）。
+-- ------------------------------------------------------------
+create or replace function public.repair_orphaned_claim_rewards(p_user_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reward_amount   int;
+  v_candidate       record;
+  v_candidate_count int := 0;
+  v_repaired_count  int := 0;
+begin
+  -- 第 7 波 S4（W7-9 Q1＝A）：全量路徑（null）一個交易跨多位會員，子交易列鎖留到整批結束，
+  -- 與線上付款互鎖（同 20261115000001 檔頭的環）。生產只由 Edge 逐人呼叫，關掉全量。
+  if p_user_id is null then
+    raise exception using errcode = 'U6R02',
+      message = 'repair_orphaned_claim_rewards：必須逐人呼叫（帶 p_user_id），全量路徑已關閉';
+  end if;
+  select referral_reward_amount into v_reward_amount from public.reward_config where id = true;
+  v_reward_amount := coalesce(v_reward_amount, 100);
+
+  for v_candidate in
+    select rkr.id as claim_id, rkr.user_id as claimer_id
+    from public.referral_king_rewards rkr
+    join public.profiles pr on pr.id = rkr.user_id
+    where rkr.status = 'claimed'
+      and (p_user_id is null or rkr.user_id = p_user_id)
+      and pr.referred_by_user_id is not null
+      -- #167 閘門（第 9 波 S4，W9-13）：同 repair_orphaned_payments，事件時間 = claimed_at。
+      -- 付款人本人豁免為與後台等價而保留，claim 路徑不寫推薦人，實務不觸發。
+      and public.referral_heal_gate_ok(rkr.user_id, rkr.claimed_at)
+      and not exists (
+        select 1 from public.reward_transactions rt
+        where rt.referee_user_id = rkr.user_id
+          and rt.generation = 1
+          and rt.source_claim_id = rkr.id
+      )
+    -- 排序：全量路徑已關（第 7 波 S4），只剩逐人呼叫；排序僅保留處理順序穩定。
+    order by rkr.user_id, rkr.id
+  loop
+    -- 並行防線（ref P1-2）：與同一人另一個 repair 序列化——先鎖 claimer 的
+    -- profiles 列，拿到鎖後重查；對方已補完（commit 後新 snapshot 看得到）就跳過。
+    perform 1 from public.profiles where id = v_candidate.claimer_id for update;
+    if exists (
+      select 1 from public.reward_transactions rt
+      where rt.referee_user_id = v_candidate.claimer_id
+        and rt.generation = 1
+        and rt.source_claim_id = v_candidate.claim_id
+    ) then
+      continue;
+    end if;
+    v_candidate_count := v_candidate_count + 1;
+    begin
+      perform public.pay_referral_generations(
+        v_candidate.claimer_id, v_reward_amount, null, v_candidate.claim_id, '・任務續約');
+      v_repaired_count := v_repaired_count + 1;
+    exception when others then
+      perform public.log_system_alert('repair_orphaned_claim_rewards', 'error', sqlerrm,
+        jsonb_build_object('claim_id', v_candidate.claim_id, 'claimer_id', v_candidate.claimer_id));
+      raise warning 'repair_orphaned_claim_rewards：補發失敗（claim_id=%）: %', v_candidate.claim_id, sqlerrm;
+    end;
+  end loop;
+
+  return jsonb_build_object(
+    'candidates_found', v_candidate_count,
+    'repaired_count',   v_repaired_count
+  );
+end;
+$$;
+
+revoke execute on function public.repair_orphaned_claim_rewards(uuid) from anon, authenticated, public;

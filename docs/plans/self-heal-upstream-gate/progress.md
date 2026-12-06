@@ -11,13 +11,13 @@
 |---|---|---|---|---|
 | 0 | 帶入 #556 特性測試（改名 self-heal-upstream-gate.test.ts） | ✅ 綠 | — | 713f9f83 |
 | 1 | 共用規則函式 referral_event_gate 抽出、後台改呼叫 | ✅ 綠（CI d895c56c：本階段 3 案綠、全套僅階段 2 的 5 案紅） | 805965a8（CI api-tests 斷言紅：矩陣 11 案、上游晚換線案） | 81287679 |
-| 2 | repair_orphaned_payments 套用 | 🟢 綠燈待 CI | d895c56c（CI api-tests 斷言紅 5 案；0c 案即綠＝現況特徵） | （本 commit） |
-| 3 | repair_orphaned_claim_rewards 套用 | ⬜ 未開始 | | |
+| 2 | repair_orphaned_payments 套用 | ✅ 綠（CI 2be6313c：本階段 6 案綠、全套僅階段 3 的 2 案紅） | d895c56c（CI api-tests 斷言紅 5 案；0c 案即綠＝現況特徵） | 2583cef9 |
+| 3 | repair_orphaned_claim_rewards 套用 | 🟢 綠燈待 CI | 2be6313c（CI api-tests 斷言紅 2 案） | （本 commit） |
 | 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ⬜ 未開始 | — | |
 
 ## 目前位置與下一步
 
-業主 12/06 16:51 親打 /tdd-implement 並裁通過。階段 1 綠燈已推，待 CI api-tests 確認；下一步階段 2（repair_orphaned_payments）。
+業主 12/06 16:51 親打 /tdd-implement 並裁通過。階段 0～2 綠（CI 證）；階段 3 綠燈已提交待 CI；下一步階段 4 文件同步，之後收尾（check:full、/review-implementation、清規劃檔）。
 
 ## Blockers（逃生口紀錄）
 
