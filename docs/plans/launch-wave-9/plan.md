@@ -35,6 +35,7 @@
 | W9-15 | #557 獨立審查（P0 0／P1 0／P2 2／nit 2） | 主 session 定：**P2-1 本 PR 修**（閘門只在迴圈前判一次，同一次 repair 內 T1 經 3a-bis 補綁後 T2 仍照發——未落實 W9-14 Q9；改迴圈內取鎖後重判、候選補 order by、補 DB 測試）；nit-1 措辭（service_role 依 default privileges 持 EXECUTE）本 PR 改；**P2-2 列第 10 波候選**（晚到開通 `complete_paid_pending_order`→`process_successful_payment` 的首次發獎不經閘門）；nit-2（R1／R2 不鎖的毫秒 TOCTOU）記已知限制 |
 | W9-16 | #557 複核殘留（T1 自身經 3a-bis 補綁預設推薦人 D 時，重判在補綁前、看不到 D 的上游換線；最多約 200 點、後台事後判「無法判定」；既有問題、修要動 `apply_referral_side_effects`） | 主 session 定：**與 W9-15 P2-2 併列第 10 波候選**，本 PR 記已知限制 |
 | W9-17 | 晉升前空檔要不要先開下一批 | **開 S5（W9-7＋W9-8 告警收斂兩處小修，Opus）、S6（前端瘦身，Sonnet）、S7（清兩個死 422 測試，Sonnet）**；皆有完成才上、不擋晉升，晉升 PR 開出後來不及的晉升後再合（被推翻：推薦獎勵剩餘漏洞 W9-15 P2-2＋W9-16 先規劃——留第 10 波）（業主 2026-12-06） |
+| W9-18 | S6 前端瘦身後續（#560：LegalDialog lazy，entry raw 1014.3→897.3、gzip 316.4→279.3；總 JS raw 只 1984.0→1983.6） | **調低 entry 上限鎖住成果**（被推翻：不調）；**motion 改 LazyMotion 現在做、另開 PR**（預估總量省約 120 kB）（被推翻：留第 10 波）；realtime-js 不動（業主 2026-12-06） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -77,8 +78,8 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 ✅ 94a675e | 收工 |
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
 | S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | — | 施工中（W9-17） |
-| S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim` | — | 施工中（W9-17） |
-| S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | — | 施工中（W9-17） |
+| S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 | 主 session 審過，補棘輪；LazyMotion 另開（W9-18） |
+| S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 | 主 session 審過，等 CI |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
