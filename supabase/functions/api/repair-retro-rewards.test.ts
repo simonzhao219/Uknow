@@ -95,8 +95,8 @@ Deno.test('repair_orphaned_payments：換線後的新付款孤兒仍可自癒（
     assertEquals(rewireErr, null);
 
     // 時間基準取 DB 觸發器寫下的 changed_at（DB 時鐘），再往後 1 小時當付款時間：
-    // 不可用測試機的 new Date()——它與 DB now() 有時鐘偏差（CI 重跑才綠的根因），
-    // 偏差為負時 completed_at < changed_at，閘門就會（正確地）拒補。
+    // 測試端時間不得與 DB now() 比較（閘門的另一側是 DB now()，
+    // 兩側必須同一個時鐘，否則 completed_at < changed_at 時閘門會（正確地）拒補）。
     const { data: stamped } = await client
       .from('profiles')
       .select('referred_by_changed_at')
