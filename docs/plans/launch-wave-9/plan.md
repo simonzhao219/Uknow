@@ -36,6 +36,7 @@
 | W9-16 | #557 複核殘留（T1 自身經 3a-bis 補綁預設推薦人 D 時，重判在補綁前、看不到 D 的上游換線；最多約 200 點、後台事後判「無法判定」；既有問題、修要動 `apply_referral_side_effects`） | 主 session 定：**與 W9-15 P2-2 併列第 10 波候選**，本 PR 記已知限制 |
 | W9-17 | 晉升前空檔要不要先開下一批 | **開 S5（W9-7＋W9-8 告警收斂兩處小修，Opus）、S6（前端瘦身，Sonnet）、S7（清兩個死 422 測試，Sonnet）**；皆有完成才上、不擋晉升，晉升 PR 開出後來不及的晉升後再合（被推翻：推薦獎勵剩餘漏洞 W9-15 P2-2＋W9-16 先規劃——留第 10 波）（業主 2026-12-06） |
 | W9-18 | S6 前端瘦身後續（#560：LegalDialog lazy，entry raw 1014.3→897.3、gzip 316.4→279.3；總 JS raw 只 1984.0→1983.6） | **調低 entry 上限鎖住成果**（被推翻：不調）；**motion 改 LazyMotion 現在做、另開 PR**（預估總量省約 120 kB）（被推翻：留第 10 波）；realtime-js 不動（業主 2026-12-06） |
+| W9-19 | #559 獨立審查（P0 0／P1 0／P2 1／nit 4） | 主 session 定：**P2-1 本 PR 修**（逾時測試在 subscriptions insert 時睡，「單仍 pending」不驗回滾——改在改 completed 後睡或另斷言無 subscriptions 列）；nit-1 檔頭補鎖競爭說明、nit-2「三種」措辭、nit-4 rebase；nit-3 接受。測試強化不再複審 |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -78,7 +79,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557 ✅ 94a675e | 收工 |
 | S4 審 | `session_01MQovbErqujuXL3MT96wSP6` | Opus | — | 審 #557 | 收工（複核可合併） |
 | S5 | `session_01MQovbAzQiQy3nFBNFomASe` | Opus | `fix/alert-gaps-reconcile-timeout` | #559 | 等獨立審查 |
-| S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 審查中 |
+| S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 收工（P0 0／P1 0／P2 1／nit 4） |
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 | 主 session 審過，補棘輪；LazyMotion 另開（W9-18） |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
