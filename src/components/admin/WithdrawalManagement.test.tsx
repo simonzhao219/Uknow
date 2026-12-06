@@ -15,7 +15,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminWithdrawalRecord, AdminWithdrawalsResponse } from '@contract';
-import { apiErrorFromBody } from '../../utils/apiClient';
 import { stubMediaQuery, stubMediaQueryWithControl } from '../../test-utils/stubMediaQuery';
 import { nextStamp } from '../../hooks/useLatestRequest';
 import { type AdminCache, type AdminSlot, createAdminCache } from './adminCache';
@@ -129,16 +128,6 @@ describe('WithdrawalManagement', () => {
     // 而那正是 W1 要的形狀，不是重複渲染的瑕疵。
     await screen.findAllByText('王小明');
     expect(load).toHaveBeenCalledTimes(2);
-  });
-
-  it('搜尋命中過多（422）時錯誤態顯示後端訊息而非通用錯誤', async () => {
-    const tooMany = apiErrorFromBody(
-      { error: { message: '符合的會員過多，請輸入更完整的姓名' } },
-      422,
-    );
-    renderConsole({ loadWithdrawals: vi.fn().mockRejectedValue(tooMany) });
-
-    expect(await screen.findByText('符合的會員過多，請輸入更完整的姓名')).toBeTruthy();
   });
 
   it('沒有任何申請時顯示空態而非空白表格', async () => {

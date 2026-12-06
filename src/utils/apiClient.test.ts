@@ -75,9 +75,9 @@ describe('extractApiErrorMessage', () => {
 // 的「您目前無法掃描」vs「掃描過於頻繁」vs 通用「無法驗證」）就只能比對中文
 // 訊息字串，而訊息是隨時會被改文案的東西。
 describe('apiErrorFromBody', () => {
-  it('提領搜尋 422 信封 → 帶出「符合的會員過多」而非通用請求失敗', () => {
-    const err = apiErrorFromBody({ error: { message: '符合的會員過多，請輸入更完整的姓名' } }, 422);
-    expect(err.message).toBe('符合的會員過多，請輸入更完整的姓名');
+  it('非 5xx 的訊息信封（如 422）帶出伺服器訊息而非通用請求失敗', () => {
+    const err = apiErrorFromBody({ error: { message: '欄位格式不正確' } }, 422);
+    expect(err.message).toBe('欄位格式不正確');
     expect(err.status).toBe(422);
   });
 
