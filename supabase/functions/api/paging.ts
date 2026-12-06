@@ -56,6 +56,8 @@ export async function selectAllPages<T>(
 // 一律切塊撈再合併。查詢失敗擲出，
 // 由各 handler 統一回 500——先前「錯誤靜默轉空樹」會讓使用者誤以為沒有下線。
 export const IN_CHUNK = 150;
+// 契約：order 的最後一欄必須「唯一」且「包含在 columns 裡」——它同時是去重鍵。
+// 不唯一會把合法的列當重複而靜默丟掉；不在 columns 裡則鍵為 undefined、等於不去重。
 // order：全序排序欄位（分頁需要穩定順序；最後一個須唯一）。每塊再走 selectAllPages——
 // 單塊結果也可能超過 PostgREST max_rows（一塊 150 位上線 × 每人多位下線）。
 export async function selectInChunks(
