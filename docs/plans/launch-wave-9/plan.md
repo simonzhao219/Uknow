@@ -1,13 +1,75 @@
-# 第 9 波：交接（第 8 波主 session 寫，2026-12-06）
+# 第 9 波：SQL 自癒收斂＋S4／測試部署收尾＋S5 上線
 
 <!-- plans-keep: 跨 session 鷹架（第 9 波主／執行／審查 session 的共同事實來源）；退場條件＝第 9 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
 
-寫給**全新的第 9 波主 session**：開局只有 repo 和這份檔，沒有對話記憶。本檔只是第 8 波主 session 的交接。
-開局後請擴寫成本波完整的 plan（裁決表、工作分解、名冊、進度表），格式比照 `docs/plans/launch-wave-8/plan.md`。
-三種 session 的分工、凍結規則、雲端執行環境須知在 `docs/README.md`〈慣例〉；派工 prompt 的共用開頭照抄
-`docs/plans/launch-wave-8/dispatch-prompts.md` 的「共用開頭」（把「第 8 波」「主 session id」「分支」換成本波的），再補本檔 §1。
+寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
+派工 prompt 在同目錄的 `dispatch-prompts.md`。主 session 是 `session_01MQovbEejexCc9yjZAnq9GU`，分支 `claude/uknow-wave-9-lead`。
+行號一律現算。第 8 波主 session 寫的交接原文：`git show 0ae78f9:docs/plans/launch-wave-9/plan.md`（下方 §A 起保留原文）。
 
-## 0. 上游與現況
+## 0. 目標與裁決
+
+**目標**：S1 合進 develop、develop 實證完就晉升（帶上已在 develop 的 S5 #548）；S2 後端、S3、S4 有完成才上（W9-1、W9-4）。
+
+**裁決（AskUserQuestion，業主 2026-12-06）**
+
+| # | 題 | 裁決 |
+|---|---|---|
+| W9-1 | 本波範圍 | **S1 必上，其餘有完成才上**（S5 已在 develop，隨晉升上線）（被推翻：S1＋S3 必上；S1～S4 全必上） |
+| W9-2 | 前端預算（總 JS raw 餘約 10 B） | **S2 拆前後端兩半**：後端（推薦網絡分頁去重＋檔頭措辭 P2-2、提領姓名搜尋改內連 P2-4）先做、不碰 bundle；首頁那半（P2-3，刊登 16 筆不急）延到有瘦身空間後（被推翻：照做逐支授權加預算；先開一支瘦身工項） |
+| W9-3 | 首批派工 | **S1（Opus）＋S3（Sonnet）＋S2 後端（Sonnet）同時開**（被推翻：只開 S1；S1＋S4 調查） |
+| W9-4 | 晉升時點 | **必上工項合併、develop 實證完就晉升**；晉升前照 W8-17 正式站重跑 S5 資料題（被推翻：等全部做完一次晉升；S1 一合併就晉升） |
+
+**主 session 定**
+
+| # | 題 | 定案 |
+|---|---|---|
+| W9-5 | S4 何時開 | S1 合併後開（兩支都碰 `complete_paid_pending_order`／自癒周邊，並行會互相 rebase migration 基準；沿 W8-6）。S4 先做調查（讀碼＋DB 測試證 U4 是否真會發生），結果回報後再定修法與是否走三段式 |
+| W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
+
+## 1. 時程
+
+| 時點（台北） | 事 |
+|---|---|
+| 12/06 | 本檔擴寫、落 `dispatch-prompts.md`；開 S1、S2 後端、S3 |
+| 12/07 14:00（06:00 UTC） | 第 8 波主 session 量上線後現場；有異常會 send_message 給本 session |
+| S1 PR 合併 | 開 S4 調查（W9-5）；develop 部署後確認 S1 函式已套用 |
+| S1 合併＋develop 實證 | 正式站重跑 W8-17 資料題 (a)(c)（§A）→ 確認第 8 波現場已記進其 plan §8 → 開晉升 PR → journey-full 綠 → merge commit → 4a → 業主核准 `production` → `/health` sha／edgeVersion 對上 |
+| 晉升後 24～48 小時 | 上線後現場（W4-26）＋比對後台推薦樹「無法判定」筆數前後差 → 開 R9 |
+
+## 2. 工作分解
+
+在途上限：程式碼工項同時最多 3 個；調查／規劃期不佔名額。派工 prompt 在 `dispatch-prompts.md`。
+
+| ID | 流程／分支 | 模型 | 撞檔 |
+|---|---|---|---|
+| S1 SQL 自癒收斂 | `/fix-bug`，`fix/self-heal-open-alert-resolve` | Opus＋獨立審查 | 新 migration（`complete_paid_pending_order`）、Deno DB 測試、`supabase/README.md`〈已付款未開通〉 |
+| S2 後端 | `/fix-bug`，`fix/paging-and-withdrawal-search` | Sonnet | `supabase/functions/api/paging.ts`、`index.ts` `/admin/withdrawals` 段 |
+| S3 測試與部署小修 | 一般 PR，`test/radix-esc-and-deploy-smoke` | Sonnet | `src/**/*.test.tsx`（不進 bundle）、`deploy-supabase.yml`、`journey.yml`／`deploy-smoke.yml`、`scripts/check-remote-migrations.py` 註解 |
+| S4 自癒閘門 written_at＋U4 | 先調查，再定流程 | Opus | S1 合併後開；`complete_paid_pending_order`／heal 批次 |
+| S2 前端（P2-3） | 延後（W9-2） | — | 首頁 `fetchAllListings.ts`；bundle |
+| R9 | 審查 session | Opus | 兼 `launch-wave-8/` 退場（R8 §6.2）、審 S5 |
+
+## 4. 晉升清單（主 session）
+
+沿用第 8 波 §4：4a 人工核對（W6-38）；正式站 Edge 版本**不得**在核准前改變（以 `/health` edgeVersion 與 MCP `list_edge_functions` 版本核對）。
+本波另加：晉升前正式站 W8-17 (a)(c) 兩題；PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經業主授權再重跑）。
+
+## 5. 第 10 波候選
+
+R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3＝P2-5／P2-7／nit、S4＝W8-16／U4）。
+
+## 7. 執行 session 名冊（主 session 維護）
+
+| ID | session | 模型 | 分支 | PR | 狀態 |
+|---|---|---|---|---|---|
+
+## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
+
+| 時間（台北） | 事件 | 下一步 |
+|---|---|---|
+| 12/06 | 主 session 開局：讀交接、W8 plan、R8（#551 draft）、〈慣例〉。現況同交接（main `dccba38`、develop `4808ac0`）。業主裁 **W9-1～4**；主 session 定 W9-5、6。本檔擴寫、落 `dispatch-prompts.md`。本分支從 `claude/uknow-wave-8-lead` 切（#543 合併後 rebase 會自然收斂） | 開 S1、S2 後端、S3 |
+
+## A. 上游與現況
 
 **要讀的上游檔**
 
@@ -31,7 +93,7 @@
 - **前端預算**：總 JS raw **1984.0／1984 kB（餘約 10 B）**、entry gzip 316.4／316.5——**本波任何動前端的工項必撞**，規劃期就要排：逐支授權（W7-12）或先開一支瘦身工項。
 - 工具：內建 GitHub MCP 已停用，一律 `gh api`（REST；`gh pr` 等 porcelain 會失敗）；Supabase MCP 工具名為 `mcp__Supabase__*`。
 
-## 1. 本波工項（交接時的建議，開局後要和業主確認）
+## B. 本波工項（交接時的建議；W9-1～6 為準）
 
 | # | 工項 | 來源 | 建議模型／流程 | 備註 |
 |---|---|---|---|---|
@@ -44,7 +106,7 @@
 
 其他候選以 **R8 §6.3** 為準（第 7 波／R7 未收、稽核其餘 P1、vitest／vite 大版本 #467、後台刪帳號 W5-12、unknown 單手動開通 W5-44③ 等）。
 
-## 2. 業主待辦
+## C. 業主待辦（交接時）
 
 | # | 事 | 狀態 |
 |---|---|---|
@@ -53,7 +115,7 @@
 | 3 | 本波晉升時核准 `production` | 等晉升 |
 | 4 | 承接：320px 推薦樹三分頁、摺疊機實測、第一筆真付款發票、PostHog、`tel-national` 真機、後台提領頁「符合的會員過多」文案目視（#547） | 待回報 |
 
-## 3. 業主溝通與執行慣例（第 5～8 波累積）
+## D. 業主溝通與執行慣例（第 5～8 波累積）
 
 - 每個決策用互動選項（題目、選項、說明、建議），回覆用繁體中文；開工前先推薦模型與分工。**雲端 worker 常重啟**：跳出的選項視窗或 MCP 核准視窗會被關掉——重啟後改用文字列「1A／1B」選項請業主回覆；要業主核准的 MCP 查詢等業主在場再跑。
 - 對業主**不用「下線／上線」**指推薦關係（W5-53）：一律「推薦人／您推薦的會員／一代二代三代」。
