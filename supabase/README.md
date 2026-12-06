@@ -150,7 +150,12 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 兩種：【獎金未發・請開 Claude **補發**】＝系統發放失敗（錯誤、互鎖）；【獎金未發・請開 Claude **判定**】＝首次發獎被閘門擋下
 （`context.kind=reward_gated`，第 9 波 S9）——付款後推薦關係有變動（`reason=changed_after`）、推薦人資料兩處不一致（`referrer_mismatch`）
 或閘門判定出錯（`gate_error`），三代一筆都沒發、自癒也不會補，**一律走第 2 步交業主裁**。`gate_error` 在後台沒有對應標籤（查帳依現況重判，
-可能顯示「缺漏」），以告警為準，不要因後台寫「缺漏」就直接補。
+可能顯示「缺漏」），以告警為準，不要因後台寫「缺漏」就直接補。該事件若當初已發過部分代數（例如只補了第 1 代），之後被擋時其餘各代
+**不另告警**，以後台推薦樹為準。
+
+**已知限制（W9-24）**：某位有推薦碼的會員 R 的「會員資料推薦人」與推薦邊不一致時（`reason=referrer_mismatch`），R 推薦的會員（R 為第 1 代）
+與其推薦的會員（R 為第 2 代）**每一筆付款（含續約）都會被擋、逐筆推一則**，直到把 R 修成一致——依〈補寫推薦連結〉以會員資料為準補寫
+推薦邊（或依業主裁示改會員資料），修好後各筆依第 2 步判定補發。預設推薦人帳號若處於此狀態，每筆首購補綁都會被擋，優先處理。
 
 **會員詢問（客服口徑，W9-21）**：被擋的事件推薦人看不到這筆獎金（任務進度照常會動）。裁決前回「這筆獎金審核中」；
 原因涉及其他會員的推薦關係變動，**僅供內部、不對會員說**。業主裁補並補完後回「審核完成，獎金已入帳」；裁不補回「審核完成，這筆付款不符合發放條件」。
@@ -494,7 +499,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261124000001_payuni_query_controls` | PayUni 查詢正控紀錄表（W6-36、W7-2）；純新增，新舊 Edge／DB 任意組合都不 500 |
 | `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
 | `20261208000001_alert_gaps_reconcile_timeout` | `resolve_order_open_alerts` 多認對帳單筆例外 warning（`kind=reconcile_exception`）；`complete_paid_pending_order` 的 handler 多接 `query_canceled`（57014）寫 `open_failed` |
-| `20261209000001_referral_first_award_gate` | 首次發獎閘門：`apply_referral_side_effects` 發三代前過 `referral_event_gate`（放在補綁預設推薦人、寫推薦邊之後），被擋只不發三代並寫 `log_referral_reward_gated`；`repair_orphaned_payments` 跑完仍缺推薦碼寫 `referral_code_missing` error |
+| `20261209000001_referral_first_award_gate` | 首次發獎閘門（另：PayUni 只回 AuthDay 時事件時點取 greatest(當日 00:00, 建單)）：`apply_referral_side_effects` 發三代前過 `referral_event_gate`（放在補綁預設推薦人、寫推薦邊之後），被擋只不發三代並寫 `log_referral_reward_gated`；`repair_orphaned_payments` 跑完仍缺推薦碼寫 `referral_code_missing` error |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
