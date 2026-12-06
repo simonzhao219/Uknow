@@ -162,7 +162,7 @@ sandbox 停機或改版導致主模式紅燈時，nightly 可切此模式續跑�
 3. 導航回 `/payuni/return` 對應的結果頁繼續斷言。
 
 後端的付款處理、冪等、獎勵連動在兩種模式下走的是**同一段真程式碼**；差異只在「誰產生
-notify」。CI 預設 sandbox 模式，連續失敗自動降級 webhook 模式重跑並標記告警。
+notify」。CI（含晉升 PR 的 journey-full）一律 sandbox 模式，沒有自動降級；webhook 模式只在手動 dispatch 時選用（第 8 波 R8 核對 `ci.yml`、`journey.yml`）。
 
 ---
 
