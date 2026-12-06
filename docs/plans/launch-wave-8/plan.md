@@ -115,6 +115,7 @@
 | 12/06 12:55 | W8-21 第 2 次重跑（#550 run 46481281918 attempt 3，12/05 18:57～19:21 UTC）**journey-full 148 passed、0 skipped**，ci-ok 綠（PayUni sandbox 403 已自癒）→ 轉 ready → **#550 合進 main（dccba38）**。**4a**：正式站 `schema_migrations` 含 `20261130000003`、`20261130000004`（整合已套）；develop 最近部署「確認 migration 已套用」綠（32f835e）。**S1 正式站實證**：main 合併、migration 已套之後正式站 Edge **仍 v248**（第 7 波同時點已是 v246）——核准前不換版成立。main push CI 跑中 → deploy-supabase 將停在 production 核准 | 業主核准 production → `/health` sha＋edgeVersion |
 | 12/06 13:05 | #550 合併後 develop 解凍 → **#548（S5）合進 develop（4808ac0）**，S5 收工（依 W8-11 隨第 9 波晉升上線）。主 session 定 **W8-22**：撤回 W8-3 排程暫停（本分支的 `journey-scheduled.yml` 改回與 develop 相同） | develop 實證 S5 migration（tgenabled／unfilled／updated_at）；業主核准 production |
 | 12/06 13:15 | **S5 develop 實證（審查 U1 結案）**：`20261201000001` 已套；profiles 觸發器 `trg_profiles_no_escalation`／`trg_profiles_referred_by_changed`／`trg_profiles_updated` 皆 `O`（hosted 可 disable／enable）；unfilled 0、earlier 0；近 30 分鐘 `updated_at` 被推進 0；一次性回填函式 absent。main push CI（dccba38）綠 → deploy-supabase run 47610455562 **waiting**（顯示 head 32f835e；與 dccba38 tree 同為 2822602） | 業主核准 production |
+| 12/06 13:10 | **第 8 波上線**：業主核准 production → deploy-supabase run 47610455562 全綠（05:08 UTC：確認 migration 已套用、部署、`/health` sha 比對）；煙霧測試「線上函式已是 dccba38」「Edge 版本：v250」（`edgeVersion` 新欄位正式站首見）、PayUni production 憑證齊、預設推薦人 ok。正式站 `api` v248 → **v250**（updated 05:08:25 UTC），**中間無任何版本＝核准前零提前部署**——S1（R7 P1-1、W7-24）全鏈實證結案 | 24～48 小時後上線後現場（W4-26）→ 開 R8 |
 
 ---
 
