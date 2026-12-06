@@ -1,0 +1,1 @@
+{"branch": "develop", "ended": "2026-12-06T05:39:19+00:00", "fired": {}, "passed": {"bash-guard": 67, "check-output-filter": 67, "deletion-residue-check": 1, "feature-plan-guard": 1, "model-effort-advisor": 1, "tdd-test-guard": 1}, "session": "a0a8df9762d3", "started": "2026-12-06T05:37:00+00:00"}

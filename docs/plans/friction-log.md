@@ -3592,7 +3592,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   scheduled-job-runs net schema）固定紅、與 diff 無關，疑 CLI 預設權限與 CI 不同；以 CI api-tests 為準。
 - **把關鍵防線做突變驗證**（可複用做法）：P0 級的「呼叫端雙保險」先拿掉再跑對應測試，確認會轉紅，再還原——比只看測試綠更能證明測試守得住。
 
-## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`docs/plans/launch-wave-7/review.md`）
+## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`git show 4808ac0:docs/plans/launch-wave-7/review.md`）
 
 - **部署途徑的假設寫進四處文件，卻沒人對照平台文件查證**（漏網，流程）：CLAUDE.md「核准前不會動到線上」、〈慣例〉人工 4a、規則 14
   「Migration 由整合、Edge 由 workflow，兩者各走各的」、`supabase/README.md` 部署段，都假設 Supabase GitHub 整合只套 migration。
