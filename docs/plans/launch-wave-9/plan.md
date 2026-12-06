@@ -83,6 +83,9 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 收工（P0 0／P1 0／P2 1／nit 4） |
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 ✅ 7a30135 | 收工 |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
+| S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | — | 施工中（W9-20） |
+| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | — | 規劃中（W9-20） |
+| S10 | `session_01MQovbB1CLuLd7rZvTXJXs5` | Sonnet | `chore/vitest-vite-major` | — | 施工中，晉升後才合（W9-20） |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -119,6 +122,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 21:26 | #559（S5）W9-19 修正（紅 58919fb5 → 綠 ea006033 → 審查修正 a2c4f466），rebase 至 849ceba、CI 綠 → 合併 **aa851a8**（migration `20261208000001`） | #561 下調棘輪後合；develop 部署確認 `20261208000001` 套用 |
 | 12/06 21:39 | #561（S6）entry 棘輪再下調至 raw 852／gzip 267（總 raw 1984 不動），rebase 含 #559、CI 綠 → 合併 **7a30135**。**第二批 S5～S7 全部合併**；develop 現含 #548、#553、#554、#555、#557、#558、#559、#560、#561 | develop 部署確認 `20261208000001`；12/07 07:30 UTC 提醒→晉升 |
 | 12/06 22:23 | develop deploy-supabase：849ceba、aa851a8、7a30135 三輪皆成功；最新 run 47657086555「已套用全部 108 支」（含 `20261208000001`），Edge v945 → v946 → v947 | 12/07 07:30 UTC 提醒 → 晉升 |
+| 12/06 22:48 | 業主裁 **W9-20**：開第三批 S8（Sonnet）、S9（Opus，規劃）、S10（Sonnet，晉升後合），prompt 在 `dispatch-prompts.md`〈第三批〉 | S8 趕得上就帶進晉升；S9 審完停等業主；S10 晉升後合 |
 
 ## A. 上游與現況
 
