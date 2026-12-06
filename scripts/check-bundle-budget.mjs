@@ -35,8 +35,10 @@ const BUDGET = {
   // 故總量 +1（W6-20 只明寫 entry 額度，總量 +1 請主 session 追認）。
   // 第 9 波 S6（W9-18、#560）：LegalDialog 改 lazy 載入 react-markdown，entry 實測 raw 1014.3→897.3、
   // gzip 316.4→279.3；業主 W9-18 裁棘輪調低到實測加 ≤1 kB 緩衝（raw 898、gzip 280）。總 JS raw 上限不動。
-  entryRawKB: 898, // 原 1000；S4 +2；S6 +3；S7 +10；W9-18 棘輪下調至實測加緩衝
-  entryGzipKB: 280, // W9-18 棘輪下調（原 316.5）；以下為歷史： 原 310→312（H1 hotfix）；S4 +1.0；S7 +3；第 6 波 S6 +0.5（新約第三態文案，實測 316.0→316.2；業主 2026-11-09 01:53 授權）
+  // W9-18、#561（motion 改 LazyMotion）：entry 實測 raw 897.3→851.5、gzip 279.3→265.9、總 JS raw 1983.6→1937.9；
+  // 棘輪再下調到實測加緩衝（raw 852、gzip 267）。總 JS raw 上限 1984 不動（省下的 45.7 kB 留給後續前端工項）。
+  entryRawKB: 852, // 原 1000；S4 +2；S6 +3；S7 +10；W9-18 棘輪下調至實測加緩衝
+  entryGzipKB: 267, // W9-18 棘輪下調（原 316.5）；以下為歷史： 原 310→312（H1 hotfix）；S4 +1.0；S7 +3；第 6 波 S6 +0.5（新約第三態文案，實測 316.0→316.2；業主 2026-11-09 01:53 授權）
   // S4：posthog-js 的動態 chunk（module-*.js ≈ 357 kB raw）與 analyticsConfig chunk
   // 只在 idle 之後載入，不影響首屏，實測總量 1917.8 kB（原 1555.8）。
   // 第 6 波 S3a（後台推薦樹查帳）：新增的元件全在 lazy 的後台 chunk（AdminDashboard 路由層
