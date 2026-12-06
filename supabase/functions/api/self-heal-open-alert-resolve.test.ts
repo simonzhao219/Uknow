@@ -51,7 +51,7 @@ async function orderStatus(sql: Sql, id: string) {
 
 /**
  * 以觸發器注入故障；回傳拆除函式。
- *  - 該會員的 subscriptions 寫入擲錯（＝自癒開通失敗）
+ *  - 該會員的 subscriptions 寫入擲錯（＝自癒開通失敗）；sleepSec 有值時改成「訂單改 completed 後」睡那麼久（造逾時）
  *  - pauseKey 有值：同單 open_failed 寫入前先等 advisory lock pauseKey
  *  - failResolve：同單告警被標 resolved_at 時擲錯（＝收斂本身失敗）
  */
@@ -60,19 +60,33 @@ async function inject(
   tag: string,
   userId: string,
   orderId: string,
-  opts: { pauseKey?: number; failResolve?: boolean },
+  opts: { pauseKey?: number; failResolve?: boolean; sleepSec?: number },
 ) {
   const open = `s1_open_${tag}`;
   const pause = `s1_pause_${tag}`;
   const res = `s1_resolve_${tag}`;
-  await sql.unsafe(`
-    create or replace function public.${open}() returns trigger language plpgsql as $f$
-    begin
-      if new.user_id = '${userId}'::uuid then raise exception 'injected open failure'; end if;
-      return new;
-    end $f$;
-    create trigger ${open} before insert on public.subscriptions
-      for each row execute function public.${open}();`);
+  if (opts.sleepSec === undefined) {
+    await sql.unsafe(`
+      create or replace function public.${open}() returns trigger language plpgsql as $f$
+      begin
+        if new.user_id = '${userId}'::uuid then raise exception 'injected open failure'; end if;
+        return new;
+      end $f$;
+      create trigger ${open} before insert on public.subscriptions
+        for each row execute function public.${open}();`);
+  } else {
+    // 訂單已被改成 completed（訂閱也已寫入）之後才睡：逾時時若子交易沒整段回滾，斷言會紅。
+    await sql.unsafe(`
+      create or replace function public.${open}() returns trigger language plpgsql as $f$
+      begin
+        if new.id = '${orderId}'::uuid and new.status = 'completed' then
+          perform pg_sleep(${opts.sleepSec});
+        end if;
+        return new;
+      end $f$;
+      create trigger ${open} after update on public.payment_orders
+        for each row execute function public.${open}();`);
+  }
   if (opts.pauseKey !== undefined) {
     await sql.unsafe(`
       create or replace function public.${pause}() returns trigger language plpgsql as $f$
@@ -100,6 +114,7 @@ async function inject(
   return async () => {
     await sql.unsafe(`
       drop trigger if exists ${open} on public.subscriptions;
+      drop trigger if exists ${open} on public.payment_orders;
       drop function if exists public.${open}();
       drop trigger if exists ${pause} on public.system_alerts;
       drop function if exists public.${pause}();
@@ -219,6 +234,46 @@ Deno.test('complete_paid_pending_order：handler 收斂擲錯 → 仍回 failed�
     const alerts = await openFailed(sql, id);
     assert(alerts.length === 1, '收斂失敗不得連告警一起回滾');
     assertEquals(alerts, [true]);
+  } finally {
+    await teardown();
+    await cleanup(sql, id);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+// ------------------------------------------------------------
+// W9-8（#555 審查 nit 4）：外層 handler 原本只有 when others，不接 query_canceled（57014）。
+// statement_timeout 落在開通途中 → 整支 RPC 擲錯、沒有 open_failed，Edge 只記 heal 失敗計數。
+// ------------------------------------------------------------
+
+Deno.test('complete_paid_pending_order：開通逾時（57014）→ 回 failed 並寫 open_failed', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  let id = '';
+  let teardown = async () => {};
+  try {
+    const m = (await createTestUser(client, { name: '自癒 逾時' })).id;
+    ids.push(m);
+    id = await seedPaidPending(sql, m, tradeNo('T'));
+    teardown = await inject(sql, 'tmo', m, id, { sleepSec: 3 });
+
+    const r = await sql.begin(async (tx) => {
+      await tx`set local statement_timeout = '300ms'`;
+      const [row] = await tx`select public.complete_paid_pending_order(${id}::uuid) as r`;
+      return row.r as { outcome: string };
+    }).catch((e) => ({ outcome: `threw ${(e as { code?: string }).code}` }));
+    assertEquals(r.outcome, 'failed', '逾時要被 handler 接住、回 failed，不是整支擲錯');
+    assertEquals(await orderStatus(sql, id), 'pending', '開通的子交易必須整段回滾');
+    const [{ n }] =
+      await sql`select count(*)::int as n from public.subscriptions where user_id = ${m}`;
+    assertEquals(n, 0, '逾時前已寫的訂閱也要回滾');
+    const [a] = await sql`select context->>'sqlstate' as s, resolved_at is null as open
+      from public.system_alerts
+      where source = 'complete_paid_pending_orders' and context->>'kind' = 'open_failed'
+        and context->>'order_id' = ${id}`;
+    assertEquals({ ...a }, { s: '57014', open: true });
   } finally {
     await teardown();
     await cleanup(sql, id);

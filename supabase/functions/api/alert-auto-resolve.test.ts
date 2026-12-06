@@ -525,3 +525,94 @@ Deno.test('正控收斂（真 DB）：sandbox 樣本超過 14 天 → 既有 sam
     await sql.end();
   }
 });
+
+// ------------------------------------------------------------
+// W9-7：對帳迴圈 catch(e) 寫的 reconcile-pending-payments warning（查詢／收斂擲例外）。
+// 原本 context 只有 { tradeNo, error }，resolve_order_open_alerts 不認 → 同單開通後殘留。
+// 新列帶 kind=reconcile_exception；只標同單這一種，整批失敗與其他寫入失敗告警不動。
+// ------------------------------------------------------------
+
+/** 對帳一輪：tradeNos 內的單在查詢時執行 before（可選）後擲錯，其他單一律「還在處理」。 */
+async function reconcileThrowing(
+  client: ReturnType<typeof adminClient>,
+  tradeNos: string[],
+  before?: (no: string) => Promise<void>,
+) {
+  await reconcilePendingOrders(
+    client,
+    async (no) => {
+      if (!tradeNos.includes(no)) return { stillProcessing: true };
+      if (before) await before(no);
+      throw new Error('PayUni query fetch failed');
+    },
+    () => Promise.resolve({ ok: true, status: 'SUCCESS' }),
+    { thresholdMinutes: 20, limit: 500, expireAfterDays: 100_000 },
+  );
+}
+
+Deno.test('對帳例外告警：查詢擲錯留 warning → 同單之後開通即標掉，別單與非例外告警不動', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('E');
+  const other = tradeNo('F');
+  const hour = `W97-${t}`;
+  let id = '';
+  let otherId = '';
+  try {
+    const m = (await createTestUser(client, { name: '例外 本單' })).id;
+    const n = (await createTestUser(client, { name: '例外 別單' })).id;
+    ids.push(m, n);
+    id = await seedPending(sql, m, t, false);
+    otherId = await seedPending(sql, n, other, false);
+    await reconcileThrowing(client, [t, other]);
+    // 非例外的同單告警（寫入失敗形狀）與整批失敗告警（無單號）：都不該被收斂。
+    await sql`select public.log_system_alert('reconcile-pending-payments', 'warning', 'x',
+      ${sql.json({ tradeNo: t, error: '記錄 reconcile_unknown_at 失敗: x' })})`;
+    await sql`select public.log_system_alert('reconcile-pending-payments', 'error', 'x',
+      ${sql.json({ reason: 'query_all_failed', hour })})`;
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'reconcile-pending-payments', reason: 'reconcile_exception', open: true },
+      { source: 'reconcile-pending-payments', reason: null, open: true },
+    ]);
+
+    await sql`update public.payment_orders set status = 'completed' where id = ${id}`;
+    await sql`select public.resolve_order_open_alerts(${id}::uuid)`;
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false, true]);
+    assertEquals((await alertsOf(sql, otherId, other)).map((a) => a.open), [true]);
+    const [batch] = await sql`select resolved_at is null as open from public.system_alerts
+      where context->>'hour' = ${hour}`;
+    assertEquals(batch.open, true);
+  } finally {
+    await sql`delete from public.system_alerts where context->>'hour' = ${hour}`;
+    await cleanup(sql, id, t);
+    await cleanup(sql, otherId, other);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('對帳例外告警：擲錯前同單已被開通並收斂 → 寫完補收斂仍標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('G');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '例外 競態' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await reconcileThrowing(client, [t], async () => {
+      // 模擬 notify 搶先：這張單已開通、收斂也跑過了（那時例外告警還不存在）。
+      await sql`update public.payment_orders set status = 'completed' where id = ${id}`;
+      await sql`select public.resolve_order_open_alerts(${id}::uuid)`;
+    });
+    assertEquals(await alertsOf(sql, id, t), [
+      { source: 'reconcile-pending-payments', reason: 'reconcile_exception', open: false },
+    ]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});

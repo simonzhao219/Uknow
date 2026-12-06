@@ -2479,7 +2479,7 @@ export async function resolveSystemAlerts(source: string, dedupe: Record<string,
 }
 
 /**
- * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * 同單已 completed → 標掉同單開通相關告警（第 8 波 S2；R7 P2-1、W7-18；第 9 波 S5 擴及對帳例外）。判斷與比對全在
  * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
  */
 // deno-lint-ignore no-explicit-any
@@ -3092,10 +3092,15 @@ export async function reconcilePendingOrders(
       // 洗掉、擠掉真告警。這裡也不會造成靜默後果——例外直接 continue，訂單
       // 留在 pending 下輪再查，不會被標 expired。
       summary.queryErrors++;
+      // W9-7：帶 kind，同單之後開通時 resolve_order_open_alerts 才認得、能自動標掉
+      // （整批失敗與其他按單號的寫入失敗告警沒有這個 kind，不會被誤標）。
       await logSystemAlert('reconcile-pending-payments', {
+        kind: 'reconcile_exception',
         tradeNo: order.transaction_id,
         error: String(e),
       });
+      // 同 W8-10：擲錯到寫入之間同單若已被 notify 開通並收斂過，這則看不到——寫完補收斂一次。
+      await resolveOrderOpenAlertsBestEffort(order.id, client);
     }
   }
 
