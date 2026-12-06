@@ -174,6 +174,7 @@ S2、S4、S6＋T2＋文件掃描各派一個子 agent，結論由本 session 讀
 
 **本報告**：P2-1（SQL 自癒寫 `open_failed` 後再收斂；**W8-24 業主裁第 9 波修**，Opus 小工項＋DB 測試）、P2-2／P2-3（分頁去重與措辭、首頁首請求帶 count）、P2-4（提領搜尋改內連）、
 P2-6 殘留（e2e 設計書優化表；plan §B 與 `deploy-smoke.yml` 已由主 session 改）；nit 見 §1.3。
+**已於 develop 收（#555，8d4a9fb）**：P2-1（W8-24；migration `20261206000001` 自癒寫 `open_failed` 後同區塊再收斂＋造序 DB 測試）。
 **已於 develop 收（#553，5e5a287）**：P2-2（`selectAllPages` 分頁去重）、P2-4（提領姓名搜尋改內連）；P2-3 首頁 `fetchAllListings` 未動、仍是候選。
 **已於 develop 收（#554，9cc2af1，隨第 9 波晉升上 main）**：P2-5（`src/test-utils/radixEscape.ts` 反覆送 Esc 直到生效，套到 PhotoPicker／MemberManagement／WithdrawalManagement；刪 S6 預載與舊註解）、
 P2-7（煙霧測試記部署前／secrets set 後／部署後 `edgeVersion`，不硬擋）、nit「前提：規則 15」與 repair-retro 時鐘註解——R9 審第 9 波晉升時核對。
