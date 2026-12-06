@@ -80,6 +80,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 14:37 | S1 交 **#555**：紅 8197dc4 → 綠 f87ca2e；migration `20261206000001`（基準 `20261130000004`，唯一差異＝handler 寫 open_failed 後同區塊子交易 `perform resolve_order_open_alerts`）。advisory lock 造 R8 交錯，基準紅、修後綠（notify 以直接 update 代表）；殘餘毫秒窗口寫進檔頭。同類掃描：SQL 僅此一處；Edge 已有 W8-10。主 session 定 **W9-7**。派獨立審查員（W9-6） | 等審查＋CI；S1 合併後開 S4 調查（W9-5） |
 | 12/06 14:41 | #555 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/555#issuecomment-7453142512)）：與基準逐行 diff 只差 handler 8 行；本機 PG16 以真實 `for update` 等鎖路徑重現，基準紅、修後綠；變異測試（拿掉子交易）被第 3 支測試擋下。Deno 測試未在審查容器跑（交 CI）。主 session 定 **W9-8**，轉 S1 修 | S1 修完＋CI 綠 → 合併 → 開 S4 調查 |
 | 12/06 14:45 | #554 CI 全綠（Supabase Preview cancelled＝預覽分支數上限，無 migration、無關）→ 主 session 合併 **9cc2af1** | develop deploy-supabase run 的 summary 核對三個 edgeVersion，記此表 |
+| 12/06 14:50 | 業主經 session_01MQovbAmFwuW2e99tUQL3rz 轉述：正式站真付款已持續開立電子發票 → 業主待辦 §C-4「第一筆真付款發票」結案（R8 §2／§5-5 的「仍未回報」以此為準，R9 核對）；§C-4 #547 文案目視因 #553 免驗 | — |
 
 ## A. 上游與現況
 
@@ -125,7 +126,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 1 | 讓 develop 正控有新樣本：在 develop（`https://develop.uknow.pages.dev`）用 PayUni 測試卡完成一筆付款，或接受等 journey／其他測試自然產生 | 可選；不做則 develop `control_failed` 持續開著（fail-safe） |
 | 2 | 詢問 PayUni：sandbox 對雲端主機（GitHub runner）偶發 403 是否有 WAF／來源封鎖；Gmail 已有第 8 波擬的草稿（第 3 點），可改寫後寄出 | 可選 |
 | 3 | 本波晉升時核准 `production` | 等晉升 |
-| 4 | 承接：320px 推薦樹三分頁、摺疊機實測、第一筆真付款發票、PostHog、`tel-national` 真機、後台提領頁「符合的會員過多」文案目視（#547） | 待回報 |
+| 4 | 承接：320px 推薦樹三分頁、摺疊機實測、PostHog、`tel-national` 真機 | 待回報。~~第一筆真付款發票~~：**已完成**（業主 12/06 經 session_01MQovbAmFwuW2e99tUQL3rz 轉述：PayUni 正式商店電子發票已開通，真付款持續開立發票一段時間）。~~後台提領頁「符合的會員過多」文案目視（#547）~~：#553 拿掉 422，該文案不再出現，免驗 |
 
 ## D. 業主溝通與執行慣例（第 5～8 波累積）
 
