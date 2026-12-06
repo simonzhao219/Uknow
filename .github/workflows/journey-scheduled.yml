@@ -13,21 +13,17 @@ name: Journey Scheduled
 # 真正會付兩份分支費用、且會撞 PayUni sandbox 共用狀態的情況。
 # ============================================================================
 on:
-  # 排程暫停（W8-3，業主 2026-11-30）：PayUni sandbox 測試商店「信用卡收款額度
-  # 已達上限」，f70 自 09/12 起每週紅（friction-log 2026-11-30），每場白開付費
-  # Supabase preview branch。恢復條件：PayUni 重置 sandbox 額度後，把下列區塊
-  # 取消註解（頻率依據與原 cron 照舊）。需要時仍可 workflow_dispatch。
-  # schedule:
-  #   # 台北週日 02:00 = UTC 週六 18:00，每週一次。
-  #   # 頻率依據：真正擋上線的是晉升 PR 上的 journey-full（ci.yml，不受此檔
-  #   # 影響），這裡只是 develop 真後端的漂移偵測，週級延遲對目前的發布節奏
-  #   # 夠用。成本**不在 GitHub 分鐘**（repo 已轉 public，標準 runner 免費），
-  #   # 而在每場都要開一個**拋棄式 Supabase preview branch**——Branching 是
-  #   # 付費功能、按分支時數計；加上 PayUni sandbox 是共用狀態，所以同時
-  #   # 最多一場（見下方 concurrency）。訊號面的佐證：2026-07-26 起曾連紅
-  #   # 12 晚無人接手，日級頻率買不到日級價值。
-  #   # 需要即時驗證時用下面的 workflow_dispatch（可搭 pytest_expr 窄選）。
-  #   - cron: '0 18 * * 6'
+  schedule:
+    # 台北週日 02:00 = UTC 週六 18:00，每週一次。
+    # 頻率依據：真正擋上線的是晉升 PR 上的 journey-full（ci.yml，不受此檔
+    # 影響），這裡只是 develop 真後端的漂移偵測，週級延遲對目前的發布節奏
+    # 夠用。成本**不在 GitHub 分鐘**（repo 已轉 public，標準 runner 免費），
+    # 而在每場都要開一個**拋棄式 Supabase preview branch**——Branching 是
+    # 付費功能、按分支時數計；加上 PayUni sandbox 是共用狀態，所以同時
+    # 最多一場（見下方 concurrency）。訊號面的佐證：2026-07-26 起曾連紅
+    # 12 晚無人接手，日級頻率買不到日級價值。
+    # 需要即時驗證時用下面的 workflow_dispatch（可搭 pytest_expr 窄選）。
+    - cron: '0 18 * * 6'
   workflow_dispatch:
     inputs:
       scope:
