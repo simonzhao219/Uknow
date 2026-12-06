@@ -3092,10 +3092,15 @@ export async function reconcilePendingOrders(
       // 洗掉、擠掉真告警。這裡也不會造成靜默後果——例外直接 continue，訂單
       // 留在 pending 下輪再查，不會被標 expired。
       summary.queryErrors++;
+      // W9-7：帶 kind，同單之後開通時 resolve_order_open_alerts 才認得、能自動標掉
+      // （整批失敗與其他按單號的寫入失敗告警沒有這個 kind，不會被誤標）。
       await logSystemAlert('reconcile-pending-payments', {
+        kind: 'reconcile_exception',
         tradeNo: order.transaction_id,
         error: String(e),
       });
+      // 同 W8-10：擲錯到寫入之間同單若已被 notify 開通並收斂過，這則看不到——寫完補收斂一次。
+      await resolveOrderOpenAlertsBestEffort(order.id, client);
     }
   }
 
