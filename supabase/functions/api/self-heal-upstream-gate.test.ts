@@ -259,3 +259,245 @@ Deno.test('W8-16 現行：第 1 代的推薦人在付款後才換線 → 自癒�
     await deleteTestUsers(client, ids);
   }
 });
+
+// ------------------------------------------------------------
+// 階段 1：共用規則 referral_event_gate（後台與自癒同一份；W9-13）
+// ------------------------------------------------------------
+
+/** 直連建 auth.users（handle_new_user 會長出 profiles），不經 Edge。 */
+async function insertAuthUser(sql: postgres.Sql | postgres.TransactionSql): Promise<string> {
+  const [row] = await sql`
+    insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data,
+                            raw_app_meta_data, created_at, updated_at)
+    values (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'authenticated',
+            'authenticated', 'gate-' || gen_random_uuid() || '@example.invalid',
+            '{}', '{}', now(), now())
+    returning id`;
+  return row.id as string;
+}
+
+const T0 = '2026-01-01T00:00:00.000Z'; // 鏈建立的時點（早於事件）
+const T = '2026-02-01T00:00:00.000Z'; // 事件時點
+const LATE = '2026-03-01T00:00:00.000Z'; // 晚於事件
+
+/** 推薦人（換線時觸發器寫 now()）→ 再把兩個時點改成指定值（推薦人未變，觸發器不動）。 */
+async function setReferrer(
+  tx: postgres.TransactionSql,
+  id: string,
+  referrer: string,
+  changedAt: string | null = T0,
+  writtenAt: string | null = T0,
+) {
+  await tx`update public.profiles set referred_by_user_id = ${referrer}::uuid where id = ${id}::uuid`;
+  await tx`update public.profiles
+           set referred_by_changed_at = ${changedAt}::timestamptz,
+               referred_by_written_at = ${writtenAt}::timestamptz
+           where id = ${id}::uuid`;
+  await tx`insert into public.referral_edges (referee_user_id, referrer_user_id)
+           values (${id}::uuid, ${referrer}::uuid)
+           on conflict (referee_user_id) do update set referrer_user_id = excluded.referrer_user_id`;
+}
+
+class Rollback extends Error {}
+
+/** 在交易內造鏈 X→R1→R2→R3（時點皆 T0）、跑 fn，最後回滾，不留資料。 */
+async function withChain<T>(
+  fn: (
+    tx: postgres.TransactionSql,
+    c: { x: string; r1: string; r2: string; r3: string },
+  ) => Promise<T>,
+): Promise<T> {
+  const sql = postgres(DB_URL, { max: 1 });
+  let out: T | undefined;
+  try {
+    await sql.begin(async (tx) => {
+      const [x, r1, r2, r3] = [
+        await insertAuthUser(tx),
+        await insertAuthUser(tx),
+        await insertAuthUser(tx),
+        await insertAuthUser(tx),
+      ];
+      await setReferrer(tx, r2, r3);
+      await setReferrer(tx, r1, r2);
+      await setReferrer(tx, x, r1);
+      out = await fn(tx, { x, r1, r2, r3 });
+      throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  } finally {
+    await sql.end();
+  }
+  return out as T;
+}
+
+async function gate(
+  tx: postgres.TransactionSql,
+  user: string,
+  at: string | null,
+  recipients: (string | null)[] | null,
+): Promise<string | null> {
+  const [r] = await tx`
+    select public.referral_event_gate(${user}::uuid, ${at}::timestamptz, ${recipients}::uuid[]) as reason`;
+  return r.reason as string | null;
+}
+
+async function stamp(
+  tx: postgres.TransactionSql,
+  id: string,
+  changedAt: string | null,
+  writtenAt: string | null,
+) {
+  await tx`update public.profiles
+           set referred_by_changed_at = ${changedAt}::timestamptz,
+               referred_by_written_at = ${writtenAt}::timestamptz
+           where id = ${id}::uuid`;
+}
+
+type Case = {
+  name: string;
+  arrange: (
+    tx: postgres.TransactionSql,
+    c: { x: string; r1: string; r2: string; r3: string },
+  ) => Promise<void>;
+  at?: string | null;
+  recipients?: (c: { x: string; r1: string; r2: string; r3: string }) => (string | null)[] | null;
+  expected: string | null;
+};
+
+const CASES: Case[] = [
+  { name: '鏈都早於事件', arrange: async () => {}, expected: null },
+  {
+    name: '付款人 changed_at 晚於事件',
+    arrange: (tx, c) => stamp(tx, c.x, LATE, LATE),
+    expected: 'changed_after',
+  },
+  {
+    name: '付款人本人豁免（changed_at＝事件、written_at 晚）',
+    arrange: (tx, c) => stamp(tx, c.x, T, LATE),
+    expected: null,
+  },
+  {
+    name: '付款人晚寫入、未豁免',
+    arrange: (tx, c) => stamp(tx, c.x, T0, LATE),
+    expected: 'changed_after',
+  },
+  {
+    name: 'R1 changed_at 晚',
+    arrange: (tx, c) => stamp(tx, c.r1, LATE, LATE),
+    expected: 'changed_after',
+  },
+  {
+    name: 'R1 只有 written_at 晚',
+    arrange: (tx, c) => stamp(tx, c.r1, T0, LATE),
+    expected: 'changed_after',
+  },
+  {
+    name: 'R2 只有 written_at 晚',
+    arrange: (tx, c) => stamp(tx, c.r2, T0, LATE),
+    expected: 'changed_after',
+  },
+  {
+    name: 'R3 晚（第 3 代收獎人本身不看）',
+    arrange: (tx, c) => stamp(tx, c.r3, LATE, LATE),
+    expected: null,
+  },
+  {
+    name: 'R1 推薦邊與會員資料不一致',
+    arrange: async (tx, c) => {
+      await tx`update public.referral_edges set referrer_user_id = ${c.r3}::uuid where referee_user_id = ${c.r1}::uuid`;
+    },
+    expected: 'referrer_mismatch',
+  },
+  {
+    name: 'R2 缺推薦邊',
+    arrange: async (tx, c) => {
+      await tx`delete from public.referral_edges where referee_user_id = ${c.r2}::uuid`;
+    },
+    expected: 'referrer_mismatch',
+  },
+  {
+    name: '不一致＋R1 晚 → 不一致覆寫',
+    arrange: async (tx, c) => {
+      await stamp(tx, c.r1, LATE, LATE);
+      await tx`delete from public.referral_edges where referee_user_id = ${c.r1}::uuid`;
+    },
+    expected: 'referrer_mismatch',
+  },
+  { name: '事件時點為 null', arrange: async () => {}, at: null, expected: 'changed_after' },
+  {
+    name: '事件時點為 null＋不一致（不早退）',
+    arrange: async (tx, c) => {
+      await tx`delete from public.referral_edges where referee_user_id = ${c.r1}::uuid`;
+    },
+    at: null,
+    expected: 'referrer_mismatch',
+  },
+  {
+    name: '付款人、R1、R2 時點皆 null（legacy）',
+    arrange: async (tx, c) => {
+      await stamp(tx, c.x, null, null);
+      await stamp(tx, c.r1, null, null);
+      await stamp(tx, c.r2, null, null);
+    },
+    expected: null,
+  },
+  {
+    name: '成環那代為 null 不參與',
+    arrange: (tx, c) => stamp(tx, c.r1, LATE, LATE),
+    recipients: (c) => [null, c.r2, c.r3],
+    expected: null,
+  },
+  {
+    name: 'recipients 為 null 只看付款人',
+    arrange: (tx, c) => stamp(tx, c.r1, LATE, LATE),
+    recipients: () => null,
+    expected: null,
+  },
+];
+
+Deno.test('referral_event_gate：時點與推薦邊情境矩陣 → 原因代碼與後台同口徑', async () => {
+  const got = await withChain(async (tx, c) => {
+    const out: Record<string, string | null> = {};
+    for (const k of CASES) {
+      await tx`savepoint gate_case`;
+      await k.arrange(tx, c);
+      const recipients = k.recipients ? k.recipients(c) : [c.r1, c.r2, c.r3];
+      out[k.name] = await gate(tx, c.x, k.at === undefined ? T : k.at, recipients);
+      await tx`rollback to savepoint gate_case`;
+    }
+    return out;
+  });
+  assertEquals(got, Object.fromEntries(CASES.map((k) => [k.name, k.expected])));
+});
+
+Deno.test('referral_heal_gate_ok：收獎人取自 referral_award_chain → 上游晚換線即擋', async () => {
+  const got = await withChain(async (tx, c) => {
+    const ok = async () => {
+      const [r] =
+        await tx`select public.referral_heal_gate_ok(${c.x}::uuid, ${T}::timestamptz) as ok`;
+      return r.ok as boolean;
+    };
+    const base = await ok();
+    await tx`savepoint s`;
+    await stamp(tx, c.r2, T0, LATE);
+    const r2Late = await ok();
+    await tx`rollback to savepoint s`;
+    return { base, r2Late };
+  });
+  assertEquals(got, { base: true, r2Late: false });
+});
+
+Deno.test('referral_heal_gate_ok：成環（R1 的推薦人是付款人）→ 付款人仍適用本人豁免', async () => {
+  const got = await withChain(async (tx, c) => {
+    // 改成 X→R1→X：chain 第 2 代成環為 null，付款人不得被當成 R2 而失去豁免。
+    await tx`update public.referral_edges set referrer_user_id = ${c.x}::uuid where referee_user_id = ${c.r1}::uuid`;
+    await tx`update public.profiles set referred_by_user_id = ${c.x}::uuid where id = ${c.r1}::uuid`;
+    await stamp(tx, c.r1, T0, T0);
+    await stamp(tx, c.x, T, LATE);
+    const [r] =
+      await tx`select public.referral_heal_gate_ok(${c.x}::uuid, ${T}::timestamptz) as ok`;
+    return r.ok as boolean;
+  });
+  assertEquals(got, true);
+});
