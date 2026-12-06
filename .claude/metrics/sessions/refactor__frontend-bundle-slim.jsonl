@@ -1,1 +1,2 @@
-{"branch": "HEAD", "ended": "2026-12-06T12:43:18+00:00", "fired": {}, "passed": {"bash-guard": 16, "check-output-filter": 16, "model-effort-advisor": 2}, "session": "94ba3628b81b", "started": "2026-12-06T12:29:38+00:00"}
+{"branch": "HEAD", "ended": "2026-12-06T12:45:51+00:00", "fired": {}, "passed": {"bash-guard": 19, "check-output-filter": 19, "deletion-residue-check": 2, "model-effort-advisor": 3}, "session": "94ba3628b81b", "started": "2026-12-06T12:29:38+00:00"}
+{"branch": "refactor/frontend-bundle-slim", "ended": "2026-12-06T12:53:37+00:00", "fired": {}, "passed": {"bash-guard": 3, "check-output-filter": 3, "model-effort-advisor": 1}, "session": "436824f0787f", "started": "2026-12-06T12:53:11+00:00"}
