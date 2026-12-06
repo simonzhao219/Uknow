@@ -127,6 +127,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 22:48 | 業主裁 **W9-20**：開第三批 S8（Sonnet）、S9（Opus，規劃）、S10（Sonnet，晉升後合），prompt 在 `dispatch-prompts.md`〈第三批〉 | S8 趕得上就帶進晉升；S9 審完停等業主；S10 晉升後合 |
 | 12/06 23:07 | #562（S8 首頁分頁去重：id 去重、首請求 count 對帳、接續不重抓；entry 851.7／852、gzip 266.0／267、總 1938.1／1984）CI 綠 → 合併 **61879fc**。S9 依 W9-21 修 r2；S10 #563 晉升後合，dompurify 另開（W9-22） | dompurify 小 PR 趕晉升 |
 | 12/06 23:18 | S9：業主 15:05 UTC 已在 S9 親打 `/tdd-implement` 並答 Q1～Q4，與 W9-21 的 Q2／U4 不一致；15:16 UTC 業主在 S9 擇定：Q2 **只擋錢**（任務／推薦王照計）、U4 不做、先修 r2 重審再施工。W9-21 已更正。#564 draft 只有紅燈測試 b2aaace2 | r2 重審完回報 → 續施工；合併前派獨立審查 |
+| 12/06 23:25 | S9 規劃 r3（2e0f58dd；r2 重審 P0 0／P1 8／P2 21 全併入）停等 `/tdd-implement`。主 session 代跑 develop 資料題：(a) late=false **1**／late=true 0、(b) 0、(c) 1。(a) 該筆＝10/28 首購（早於 #548），本人 changed_at＝written_at＝交易內 now() 10:56:01 ≠ paid_at 10:55:57，W8-12 豁免未對上；已發 1 筆 reward、repair 不再碰。要求 S9 循環 A 前以 DB 測試證明現行碼首購 3a-bis／0d 即時路徑 changed_at＝paid_at，否則停工。正式站資料題晉升後跑 | 業主裁 S9 兩點（推薦王 credit 副作用、告警前綴） |
 
 ## A. 上游與現況
 
