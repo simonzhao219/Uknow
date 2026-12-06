@@ -25,6 +25,7 @@ import { type AdminCache, createAdminCache } from './adminCache';
 import type { AdminBusy } from './adminBusy';
 import { MemberManagement } from './MemberManagement';
 import type { ReferralTreeLoaders } from './referral-tree/loaders';
+import { closeWithEscape } from '../../test-utils/radixEscape';
 
 afterEach(cleanup);
 
@@ -792,8 +793,7 @@ describe('MemberManagement 查看與請求順序', () => {
     const panel = await openDetail();
     fireEvent.click(within(panel).getByRole('button', { name: '恢復' }));
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
-    fireEvent.keyDown(panel, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panel);
 
     reread.resolve(detail({ suspended: false }));
     await new Promise((r) => setTimeout(r, 0));
@@ -815,8 +815,7 @@ describe('MemberManagement 查看與請求順序', () => {
     const panelA = await openDetail();
     fireEvent.click(within(panelA).getByRole('button', { name: '恢復' }));
     await waitFor(() => expect(aCalls).toBe(2));
-    fireEvent.keyDown(panelA, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelA);
 
     fireEvent.click(viewButton('林小美'));
     const panelB = await screen.findByRole('dialog');
@@ -841,8 +840,7 @@ describe('MemberManagement 查看與請求順序', () => {
     const panelA = await openDetail();
     fireEvent.click(within(panelA).getByRole('button', { name: '恢復' }));
     await waitFor(() => expect(aCalls).toBe(2));
-    fireEvent.keyDown(panelA, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelA);
 
     fireEvent.click(viewButton('林小美'));
     const panelB = await screen.findByRole('dialog');
@@ -859,8 +857,7 @@ describe('MemberManagement 查看與請求順序', () => {
     const panel = await openDetail();
     fireEvent.click(within(panel).getByRole('button', { name: '暫停' }));
     fireEvent.click(await screen.findByRole('button', { name: '確認暫停' }));
-    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('dialog'));
     load.mockClear();
 
     suspend.reject(conflict('該會員已被其他管理員處理'));
@@ -881,8 +878,7 @@ describe('MemberManagement 查看與請求順序', () => {
     const panel = await openDetail();
     fireEvent.click(within(panel).getByRole('button', { name: '暫停' }));
     fireEvent.click(await screen.findByRole('button', { name: '確認暫停' }));
-    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('dialog'));
 
     const reopened = await openDetail();
     expect(within(reopened).getByText('帳號正常')).toBeTruthy();
@@ -907,8 +903,7 @@ describe('MemberManagement 查看與請求順序', () => {
 
     const panelA = await openDetail();
     fireEvent.click(within(panelA).getByRole('button', { name: '恢復' }));
-    fireEvent.keyDown(panelA, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelA);
 
     fireEvent.click(viewButton('林小美'));
     const panelB = await screen.findByRole('dialog');
@@ -957,8 +952,7 @@ describe('MemberManagement 查看與請求順序', () => {
     renderConsole({ loadMembers: async () => TWO_MEMBERS });
     fireEvent.click(await screen.findByRole('button', { name: /查看 林小美/ }));
     const panel = await screen.findByRole('dialog');
-    fireEvent.keyDown(panel, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panel);
     await waitFor(() => expect(document.activeElement).toBe(viewButton('林小美')));
   });
 
@@ -980,8 +974,7 @@ describe('MemberManagement 手機版的查看回饋', () => {
     const card = await screen.findByRole('group', { name: /林小美/ });
     fireEvent.click(within(card).getByRole('button', { name: /查看 林小美/ }));
     const panel = await screen.findByRole('dialog');
-    fireEvent.keyDown(panel, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panel);
     await waitFor(() =>
       expect(document.activeElement).toBe(
         within(screen.getByRole('group', { name: /林小美/ })).getByRole('button', {
@@ -1199,8 +1192,7 @@ describe('MemberManagement 晚到的動作失敗', () => {
     const panelA = await screen.findByRole('dialog');
     fireEvent.click(within(panelA).getByRole('button', { name: '暫停' }));
     fireEvent.click(await screen.findByRole('button', { name: '確認暫停' }));
-    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('dialog'));
     fireEvent.click(viewButton('林小美'));
     const panelB = await screen.findByRole('dialog');
     suspend.reject(conflict('該會員已被其他管理員處理'));
@@ -1218,8 +1210,7 @@ describe('MemberManagement 晚到的動作失敗', () => {
       const panel = await screen.findByRole('dialog');
       fireEvent.click(within(panel).getByRole('button', { name: '暫停' }));
       fireEvent.click(await screen.findByRole('button', { name: '確認暫停' }));
-      fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await closeWithEscape(await screen.findByRole('dialog'));
       await waitFor(() => expect(document.activeElement).toBe(viewButton('陳大文')));
 
       suspend.reject(conflict('該會員已被其他管理員處理'));
@@ -1247,8 +1238,7 @@ describe('MemberManagement 晚到的動作失敗', () => {
   it('B 關閉後，A 的失敗轉到列表上方，不隨面板消失', async () => {
     const panelB = await failAAfterSwitchingToB();
     await within(panelB).findByText(/陳大文：該會員已被其他管理員處理/);
-    fireEvent.keyDown(panelB, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelB);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('陳大文');
     expect(alert.textContent).toContain('該會員已被其他管理員處理');
@@ -1283,13 +1273,11 @@ describe('MemberManagement 送出中的管理區', () => {
 
     const panelA = await openChen();
     fireEvent.click(within(panelA).getByRole('button', { name: '恢復' }));
-    fireEvent.keyDown(panelA, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelA);
     fireEvent.click(viewButton('林小美'));
     const panelB = await screen.findByRole('dialog');
     fireEvent.click(within(panelB).getByRole('button', { name: '恢復' }));
-    fireEvent.keyDown(panelB, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(panelB);
 
     fireEvent.click(viewButton('陳大文'));
     const reopened = await screen.findByRole('dialog');
@@ -1435,8 +1423,7 @@ async function suspendFromPanel() {
 }
 
 async function closePanel() {
-  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await closeWithEscape(await screen.findByRole('dialog'));
 }
 
 function fakeBusy(locked = false): AdminBusy & { release: ReturnType<typeof vi.fn> } {
@@ -1975,8 +1962,7 @@ describe('MemberManagement 推薦樹次分頁', () => {
     const trigger = await screen.findByRole('button', { name: '查看樹上會員的推薦與查帳資訊' });
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog');
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(dialog);
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });

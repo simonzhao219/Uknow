@@ -2,7 +2,8 @@
 """部署 Edge Function 前，確認目標環境已套用 repo 內每一支 migration（W5-62）。
 
 存在理由（第 5 波 #514 審查 P2-2）：Database migration 由 Supabase 原生 GitHub 整合套用，
-Edge Function 由 deploy-supabase.yml 部署，兩者各走各的。新 Edge 若先於它依賴的 migration
+Edge Function 由 deploy-supabase.yml 部署，兩者各走各的
+（前提：check-workflows.py 規則 15——supabase/config.toml 不宣告 functions）。新 Edge 若先於它依賴的 migration
 上線（例：S6 的六參數 `prepare_payment_order`），建單會全部 500。第 5、6 波晉升時靠人工在核准
 前查 `supabase_migrations.schema_migrations`（晉升清單 4a）；這支把它變成部署 job 內的閘門。
 
