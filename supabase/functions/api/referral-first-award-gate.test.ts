@@ -245,6 +245,81 @@ Deno.test('process_successful_payment：推薦鏈在付款前就定 → 三代�
   }
 });
 
+/** 兩種 PayUni 回應：有 PayTime（付款時點取它）、無時點欄位（付款時點退回建單時點）。 */
+const PAY_VARIANTS = [
+  { label: '有 PayTime', resp: () => ({ Status: 'SUCCESS', PayTime: payTimeMinutesAgo(1) }) },
+  { label: '無時點欄位', resp: () => ({ Status: 'SUCCESS' }) },
+];
+
+Deno.test('process_successful_payment：首購無推薦人、當場綁預設推薦人 → 本人豁免、三代照發', async () => {
+  const client = adminClient();
+  const original = await snapshotDefaultCode(client);
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [top, d] = await paidChain(client, sql, ids, ['S9B2 上游', 'S9B2 預設推薦人']);
+    await setDefaultCode(client, await getActiveReferralCode(client, d));
+    for (const v of PAY_VARIANTS) {
+      const x = await createTestUser(client, { name: `S9B2 首購 ${v.label}` });
+      ids.push(x.id);
+      const trade = tradeNo20();
+      const paid = await payForUser(client, x.id, { tradeNo: trade, payuniResponse: v.resp() });
+      assertEquals(paid.error, null, `${v.label}：付款`);
+      const sub = await subscriptionOf(sql, trade);
+      assertEquals(await rewardsOf(sql, x.id, sub), [[1, d], [2, top]], `${v.label}：三代照發`);
+      assertEquals((await gatedAlerts(sql, x.id)).length, 0, `${v.label}：無被擋告警`);
+    }
+  } finally {
+    await sql.end();
+    await setDefaultCode(client, original);
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('process_successful_payment：續費者新約換到新推薦人 → 本人豁免、三代歸新推薦人', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [oldRef] = await paidChain(client, sql, ids, ['S9B3 原推薦人']);
+    const [top, newRef] = await paidChain(client, sql, ids, ['S9B3 新上游', 'S9B3 新推薦人']);
+    const newCode = await getActiveReferralCode(client, newRef);
+    for (const v of PAY_VARIANTS) {
+      const m = await createTestUser(client, {
+        name: `S9B3 會員 ${v.label}`,
+        referredByCode: await getActiveReferralCode(client, oldRef),
+      });
+      ids.push(m.id);
+      await backdateReferrer(sql, m.id);
+      assertEquals((await payForUser(client, m.id)).error, null, `${v.label}：前置首購`);
+      const past = new Date(Date.now() - 10 * 86400_000).toISOString();
+      await sql`update public.subscriptions set end_date = ${past}::timestamptz,
+                grace_period_end = ${past}::timestamptz where user_id = ${m.id}::uuid`;
+
+      const trade = tradeNo20();
+      const [p] = await sql`
+        select public.prepare_payment_order(
+          p_user_id => ${m.id}::uuid, p_trade_no => ${trade}, p_renewal_mode => 'fresh',
+          p_referrer_user_id => ${newRef}::uuid, p_referrer_code => ${newCode},
+          p_referrer_source => 'code') as r`;
+      assertEquals(p.r.outcome, 'ok', `${v.label}：建新約單`);
+      await sql`select public.process_successful_payment(${m.id}::uuid, ${trade}, ${trade},
+                ${sql.json(v.resp())})`;
+
+      const sub = await subscriptionOf(sql, trade);
+      assertEquals(
+        await rewardsOf(sql, m.id, sub),
+        [[1, newRef], [2, top]],
+        `${v.label}：歸新推薦人`,
+      );
+      assertEquals((await gatedAlerts(sql, m.id)).length, 0, `${v.label}：無被擋告警`);
+    }
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
 // ------------------------------------------------------------
 // 驗收 C：W9-16——repair 經 3a-bis 補綁預設推薦人後才判閘門
 // ------------------------------------------------------------
@@ -387,7 +462,8 @@ Deno.test('apply_referral_side_effects：閘門本身擲錯 → 視同被擋、�
     // 故障注入只在這個交易內：DDL 隨交易回滾，其他測試看不到。
     await sql.begin(async (tx) => {
       await tx`
-        create or replace function public.referral_event_gate(uuid, timestamptz, uuid[])
+        create or replace function public.referral_event_gate(
+          p_user uuid, p_at timestamptz, p_recipients uuid[])
         returns text language plpgsql as $$
         begin raise exception 'S9G 閘門故障注入'; end $$`;
       await tx`
