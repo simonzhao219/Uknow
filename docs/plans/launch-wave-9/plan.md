@@ -41,6 +41,7 @@
 | W9-21 | S9 規劃 r1 開放問題（P0 0／P1 13／P2 7） | Q1 被擋＝**整筆三代不發＋error 告警**（前綴沿用【獎金未發・請開 Claude 判定】）（被推翻：只記後台不推 LINE）；Q2 任務+1／推薦王＝~~一併擋~~ → **更正：照常計數、只擋錢**（業主 12/06 15:16 UTC 於 S9 session 互動選項擇定，推翻主 session 轉達的「一併擋」；pair_history 位移問題因此不存在）；Q4 缺碼＝**維持一起擋＋寫 error 告警**（被推翻：拆開）；U4 防線不做、會員端少獎金列客服口徑（被推翻：本次做防線；會員端加提示）（業主 2026-12-06） |
 | W9-22 | S10（#563 vitest 3.2.7→5.1.2）的覆蓋率口徑變動與殘留 audit | 主 session 定：**棘輪以 vitest 5 實測值重校**（v8 量測口徑變動、非覆蓋下降）；**dompurify high（posthog-js 帶入、runtime）另開 `fix/dompurify-audit` 小 PR、趕本次晉升**；cross-spawn（coverage 工具鏈、Windows 限定、dev only）不處理 |
 | W9-23 | S9 r3 兩點 | **1A：接受**付款人本人付款後改線時推薦王 credit 依現況計，README 寫撤銷法（被推翻：1B 本人改線時連 3d 一起擋）；**2A：告警前綴沿用【獎金未發・請開 Claude 判定】**（被推翻：2B 另立前綴）（業主 2026-12-06） |
+| W9-24 | #564 獨立審查（P0 0／P1 2／P2 3／nit 2） | 主 session 定：**P1-1 本 PR 修**（AuthDay 有、AuthTime 缺時閘門時點錨到當日 00:00 會擋正常首購；正式站 0／46、develop 0／12）；**P1-2 降級已知限制**（mismatch 擋其第 1、2 代所有付款；正式站有推薦碼且 mismatch＝0）；P2-1（缺碼段先判斷再鎖）、P2-2（max null → coalesce -infinity）本 PR 修；**P2-3 列第 10 波候選**（claim_referral_king_reward 未過 mismatch 閘門） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -89,7 +90,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | #562 ✅ 61879fc | 收工 |
 | S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | #564 | 施工完成（head 3c81e9b4），獨立審查中 |
 | S10 | `session_01MQovbB1CLuLd7rZvTXJXs5` | Sonnet | `chore/vitest-vite-major`；`fix/dompurify-audit` | #563（CI 綠、draft，晉升後合）；#565 ✅ 3a6e0d8 | W9-22 |
-| S9 審 | `session_01MQovbCa82cpC9q9URb6V7M` | Opus | — | 審 #564 | 審查中 |
+| S9 審 | `session_01MQovbCa82cpC9q9URb6V7M` | Opus | — | 審 #564 | 交件（P0 0／P1 2／P2 3）；修後複核 |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
