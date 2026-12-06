@@ -1,6 +1,9 @@
 // PostgREST 的 max_rows（hosted 預設 1000）會把超出的列靜默截掉——回 200、少資料。
-// 需要「全部列」的查詢一律走 selectAllPages：分頁迴圈 + count: 'exact' 對帳，
-// 對不上就擲出，絕不靜默少算（規格書 §7.2／§7.3「不得靠截斷」）。
+// 需要「全部列」的查詢一律走 selectAllPages：分頁迴圈 + count: 'exact' 對帳
+// （規格書 §7.2／§7.3「不得靠截斷」）。
+// 保證範圍（實話）：擋得住 max_rows 截斷；帶 keyOf 時，分頁期間「插入」造成的重複列
+// 只回傳一次。擋不住分頁期間的「刪除」——刪除會讓後續列前移、漏掉一列，且
+// 重新取得的 count 同步變小，對帳看不出。要真正一致需 keyset 分頁或單一 RPC 回 JSON。
 
 export const PAGE_SIZE = 1000;
 
@@ -12,25 +15,39 @@ type PageResult<T> = {
 
 // fetchPage 必須帶 `{ count: 'exact' }` 與「全序」排序（含唯一欄位），
 // 否則分頁之間會重複或漏列。
+// keyOf：回傳列的唯一鍵（與排序的唯一欄位同一個）；給了就以它去重。
+// 鍵為 null/undefined 的列不去重（無法判斷，寧可保留）。
+// offset 以「原始取回列數」計，不是去重後的列數——否則去重會讓下一頁起點錯位。
 export async function selectAllPages<T>(
   fetchPage: (from: number, to: number) => PromiseLike<PageResult<T>>,
   label: string,
+  keyOf?: (row: T) => unknown,
 ): Promise<T[]> {
   const out: T[] = [];
+  const seen = new Set<unknown>();
+  let fetched = 0;
   for (;;) {
-    const { data, count, error } = await fetchPage(out.length, out.length + PAGE_SIZE - 1);
+    const { data, count, error } = await fetchPage(fetched, fetched + PAGE_SIZE - 1);
     if (error) throw new Error(`${label} 查詢失敗: ${error.message}`);
     const rows = data ?? [];
-    out.push(...rows);
+    fetched += rows.length;
+    for (const row of rows) {
+      const key = keyOf ? keyOf(row) : undefined;
+      if (key !== undefined && key !== null) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      out.push(row);
+    }
     if (count === null || count === undefined) {
       // 呼叫端契約要求帶 { count: 'exact' }：沒有 count 就無法對帳，寧可擲出也不猜
       throw new Error(
         `${label} 缺少 count，無法確認是否被 max_rows 截斷（查詢要帶 count: 'exact'）`,
       );
     }
-    if (out.length >= count) return out;
+    if (fetched >= count) return out;
     if (rows.length === 0) {
-      throw new Error(`${label} 分頁中斷：預期 ${count} 列、只取得 ${out.length} 列`);
+      throw new Error(`${label} 分頁中斷：預期 ${count} 列、只取得 ${fetched} 列`);
     }
   }
 }
@@ -53,11 +70,15 @@ export async function selectInChunks(
   for (let i = 0; i < ids.length; i += IN_CHUNK) {
     const chunk = ids.slice(i, i + IN_CHUNK);
     out.push(
-      ...await selectAllPages<any>((from, to) => {
-        let q = client.from(table).select(columns, { count: 'exact' }).in(col, chunk);
-        for (const o of order) q = q.order(o, { ascending: true });
-        return q.range(from, to);
-      }, table),
+      ...await selectAllPages<any>(
+        (from, to) => {
+          let q = client.from(table).select(columns, { count: 'exact' }).in(col, chunk);
+          for (const o of order) q = q.order(o, { ascending: true });
+          return q.range(from, to);
+        },
+        table,
+        (r: any) => r?.[order[order.length - 1]],
+      ),
     );
   }
   return out;
