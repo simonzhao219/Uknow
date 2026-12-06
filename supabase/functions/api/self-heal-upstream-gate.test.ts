@@ -726,3 +726,17 @@ Deno.test('referral_heal_gate_ok：成環（R1 的推薦人是付款人）→ �
   });
   assertEquals(got, true);
 });
+
+Deno.test('referral_event_gate／referral_heal_gate_ok：anon、authenticated 都沒有執行權', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const rows = await sql`
+      select r.role, f.sig, has_function_privilege(r.role, f.sig, 'EXECUTE') as can
+      from (values ('anon'), ('authenticated')) r(role),
+           (values ('public.referral_event_gate(uuid, timestamptz, uuid[])'),
+                   ('public.referral_heal_gate_ok(uuid, timestamptz)')) f(sig)`;
+    assertEquals(rows.filter((r) => r.can).map((r) => `${r.role} ${r.sig}`), []);
+  } finally {
+    await sql.end();
+  }
+});

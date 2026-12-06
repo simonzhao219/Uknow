@@ -152,7 +152,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```sql
    select id, created_at, message, context from public.system_alerts
     where source in ('pay_referral_generations', 'apply_referral_side_effects', 'claim_referral_king_reward')
-      and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面三節）
+      and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面〈補寫推薦連結〉〈補計任務進度〉〈補綁預設推薦人〉〈補建推薦碼〉）
       and resolved_at is null
     order by created_at desc;
    ```
@@ -203,7 +203,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **何時看到**：LINE「【推薦連結未寫入・請開 Claude 補寫】單號 …：之後二代三代獎金會漏發。」（`source=apply_referral_side_effects`、
 `context.step=referral_edge`）。這位會員付款時推薦人已在，但 `referral_edges` 沒寫成；之後**以這位會員為第 1 代推薦人**的付款，
-第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 只看第 1 代缺漏）；而且推薦邊缺列時，以這位會員為第 1、2 代的付款在自癒與後台都判「無法判定」、整筆不補，補寫連結後才恢復。
+第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 沿推薦邊找第 2、3 代缺漏，這位會員的邊缺列就找不到）；而且推薦邊缺列時，以這位會員為第 1、2 代的付款在自癒與後台都判「無法判定」、整筆不補，補寫連結後才恢復。
 
 **context**：`user_id`（會員）、`referrer_id`（付款當下的推薦人）、`subscription_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
@@ -346,6 +346,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```
 
 2. 確認仍缺：`select id, code, status from public.referral_codes where user_id = '<user_id>';` 已有 active 碼就跳到第 4 步。
+   仍缺時，回報業主要一併說明：這通常是自癒閘門擋下的情形（後台推薦樹該會員的付款多半判「無法判定」），三代獎金也不會自動補，
+   要另依〈補發漏發獎金〉第 2 步處理。
 3. 回報業主，同意後補建：
 
    ```sql

@@ -3,7 +3,7 @@
 <!-- plans-keep: 第 9 波 S4（W9-10）施工鷹架；退場條件＝PR 合併前由 /tdd-implement 收尾刪除 -->
 
 分支：`feature/self-heal-upstream-gate`
-規劃書：`./plan.md`（r2）｜審查：`./review.md`（P0 須全數處置才可開工）
+規劃書：`./plan.md`（r3）｜審查：`./review.md`（P0 須全數處置才可開工）
 
 ## 階段狀態
 
@@ -12,12 +12,17 @@
 | 0 | 帶入 #556 特性測試（改名 self-heal-upstream-gate.test.ts） | ✅ 綠 | — | 713f9f83 |
 | 1 | 共用規則函式 referral_event_gate 抽出、後台改呼叫 | ✅ 綠（CI d895c56c：本階段 3 案綠、全套僅階段 2 的 5 案紅） | 805965a8（CI api-tests 斷言紅：矩陣 11 案、上游晚換線案） | 81287679 |
 | 2 | repair_orphaned_payments 套用 | ✅ 綠（CI 2be6313c：本階段 6 案綠、全套僅階段 3 的 2 案紅） | d895c56c（CI api-tests 斷言紅 5 案；0c 案即綠＝現況特徵） | 2583cef9 |
-| 3 | repair_orphaned_claim_rewards 套用 | 🟢 綠燈待 CI | 2be6313c（CI api-tests 斷言紅 2 案） | （本 commit） |
-| 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ✅（spec-drift、naming 綠；grep「自癒不看」「比 §8.3 的自癒」0 處） | — | （本 commit） |
+| 3 | repair_orphaned_claim_rewards 套用 | ✅ 綠（CI eb6c9efd api-tests 全綠，含 admin-referral-tree-db） | 2be6313c（CI api-tests 斷言紅 2 案） | b6f3f9c9 |
+| 4 | 文件同步（規格書 §8.3／§13.2、supabase/README） | ✅（spec-drift、naming 綠；grep「自癒不看」「比 §8.3 的自癒」0 處） | — | eb6c9efd |
 
 ## 目前位置與下一步
 
-業主 12/06 16:51 親打 /tdd-implement 並裁通過。階段 0～2 綠（CI 證）；階段 3 綠燈已提交待 CI；下一步階段 4 文件同步，之後收尾（check:full、/review-implementation、清規劃檔）。
+業主 12/06 16:51 親打 /tdd-implement 並裁通過。階段 0～4 完成，check:full 綠，/review-implementation 完成（P0 0）；收尾：修審查小項、清規劃檔、更新 PR。
+
+## 偏離規劃（實作審查後補記）
+
+- 階段 1 的「anon、authenticated 呼叫 42501（rpc）」改以 `has_function_privilege` 直接斷言（DB 測試），另由既有 `security-definer-grants.test.ts` 的白名單比對反向守住；不走 rpc 是因 service_role／anon client 的授權行為與目錄查詢等價，後者不依賴 PostgREST。
+- README 函式表把兩支新函式合成一列（plan 寫各一列）：兩者是規則＋薄包裝，同列敘述更不易讀錯。
 
 ## Blockers（逃生口紀錄）
 
