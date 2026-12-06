@@ -38,6 +38,7 @@
 | W9-18 | S6 前端瘦身後續（#560：LegalDialog lazy，entry raw 1014.3→897.3、gzip 316.4→279.3；總 JS raw 只 1984.0→1983.6） | **調低 entry 上限鎖住成果**（被推翻：不調）；**motion 改 LazyMotion 現在做、另開 PR**（預估總量省約 120 kB）（被推翻：留第 10 波）；realtime-js 不動（業主 2026-12-06） |
 | W9-19 | #559 獨立審查（P0 0／P1 0／P2 1／nit 4） | 主 session 定：**P2-1 本 PR 修**（逾時測試在 subscriptions insert 時睡，「單仍 pending」不驗回滾——改在改 completed 後睡或另斷言無 subscriptions 列）；nit-1 檔頭補鎖競爭說明、nit-2「三種」措辭、nit-4 rebase；nit-3 接受。測試強化不再複審 |
 | W9-20 | 晉升前空檔再開第三批 | **S8 首頁分頁去重（Sonnet，有完成才上）、S9 推薦獎勵剩餘缺口規劃（Opus，三段式只到規劃審查，W9-15 P2-2＋W9-16＋U4＋缺碼通知）、S10 vitest／vite 大版本升級（Sonnet，#467，晉升後才合）**（被推翻：不動等晉升）（業主 2026-12-06） |
+| W9-21 | S9 規劃 r1 開放問題（P0 0／P1 13／P2 7） | Q1 被擋＝**整筆三代不發＋error 告警**（前綴沿用【獎金未發・請開 Claude 判定】）（被推翻：只記後台不推 LINE）；Q2 任務+1／推薦王＝**一併擋、人工判定時一起補**，r2 解 pair_history 位移（被推翻：照常計數）；Q4 缺碼＝**維持一起擋＋寫 error 告警**（被推翻：拆開）；U4 防線不做、會員端少獎金列客服口徑（被推翻：本次做防線；會員端加提示）（業主 2026-12-06） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -83,8 +84,8 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S5 審 | `session_01MQovbEz3WXKKAPkS294QUZ` | Opus | — | 審 #559 | 收工（P0 0／P1 0／P2 1／nit 4） |
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 ✅ 7a30135 | 收工 |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
-| S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | — | 施工中（W9-20） |
-| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | — | 規劃中（W9-20） |
+| S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | #562 | 主 session 審過，等 CI |
+| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | — | 規劃 r1 審完（42cdb32／50c53cc），依 W9-21 修 r2 |
 | S10 | `session_01MQovbB1CLuLd7rZvTXJXs5` | Sonnet | `chore/vitest-vite-major` | — | 施工中，晉升後才合（W9-20） |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
