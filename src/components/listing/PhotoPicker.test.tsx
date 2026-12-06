@@ -3,7 +3,8 @@
 // 照片選取列表與取景對話框的行為契約：各狀態該有的按鈕、入口邊界、焦點後備、
 // 單一常駐 live region、取景確認／取消／Esc／返回鍵，以及裁切工具載入失敗＝重新載入且不可送出。
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pressEscapeUntil } from '../../test-utils/radixEscape';
 import type { PhotoSlot, UseListingPhotosResult } from '../../hooks/useListingPhotos';
 
 // 單純的 Cropper 替身：掛上時回報原圖尺寸與一個裁切結果，其餘互動由本檔以按鈕驗證。
@@ -71,14 +72,6 @@ function makePhotos(
 }
 
 afterEach(cleanup);
-
-// 取景對話框是 lazy chunk：第一次動態 import 要轉譯 Radix Dialog 等整串模組，全套並行時
-// 這段冷啟動會吃掉 findBy／waitFor 的 1 秒預算（單跑 217ms、負載下數倍），讓恰好排在
-// 前面的對話框測試逾時。先在 hook 預載進模組快取：測試內的 lazy 載入就只剩一次微任務，
-// 等待條件仍是「對話框真的出現」，不靠拉長 timeout。
-beforeAll(async () => {
-  await import('./PhotoCropDialog');
-}, 60_000);
 
 describe('PhotoPicker 入口與空態', () => {
   it('沒有照片：顯示空態提示，入口接受多張圖片並把選取的檔交給 addFiles', () => {
@@ -275,12 +268,8 @@ describe('PhotoPicker 取景對話框', () => {
     const dialog = await screen.findByRole('dialog', { name: /第 1 張/ });
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(photos.cancelCrop).toHaveBeenCalledWith('a');
-    // Radix DismissableLayer 的 Esc 處理在對話框掛載後分兩步就緒：effect 把 layer 登記進 context，
-    // 再由 dispatchUpdate 觸發一次重繪才讓 handler 的 isHighestLayer 判斷成立。findByRole 在 DOM
-    // 插入時就會解析，負載下可能落在這兩步之間，Esc 會被靜默吞掉；DOM 上沒有可觀察的就緒訊號，
-    // 所以在送 Esc 前用 act 排空待處理的 effect 與重繪。
-    await act(async () => {});
-    fireEvent.keyDown(dialog, { key: 'Escape' });
+    // Esc 可能落在 Radix 層就緒前被吞掉：重送到 cancelCrop 第二次被呼叫為止（見 radixEscape.ts）
+    await pressEscapeUntil(dialog, () => vi.mocked(photos.cancelCrop).mock.calls.length >= 2);
     expect(photos.cancelCrop).toHaveBeenCalledTimes(2);
   });
 
