@@ -31,6 +31,7 @@
 | W9-11 | #556 Q1／Q2 何時跑 | **3A：業主在場、主 session 立刻代跑**（被推翻：3B 晚點）（業主 2026-12-06） |
 | W9-12 | S4 規劃的告警文案矛盾、#556 去向 | 主 session 定：告警文案不改，只在規格書補「先走手冊第 2 步判定」；#557 進實作後關閉 #556（屬 W9-10 授權內） |
 | W9-13 | S4 規劃開放問題（#557） | **全照建議**：Q1 整筆三代都不補、交人工（被推翻：分代擋）；**單一實作**——共用函式，後台 `admin_referral_evaluate_event` 改呼叫、簽章不變（被推翻：兩份實作＋等價測試）；Q3 缺碼修復一起擋、手冊補寫（被推翻：拆開）；Q2 U4 防線不做、列第 10 波候選（被推翻：本次做）（業主 2026-12-06） |
+| W9-14 | S4 規劃 r3 剩餘題（#557） | **規劃人審通過、開工**；Q8 推薦人與推薦邊不一致＝照擋（正式站 4 筆皆未付款、無推薦對象＝首付才建邊的正常狀態；develop 0）；Q9 同一付款人後續單＝照擋（與後台一致，W8-13 延伸）；缺碼 warning 補通知＝列第 10 波候選（業主 2026-12-06 16:51，於 S4 session 互動選項並親打 `/tdd-implement`） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -70,7 +71,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 ✅ 8d4a9fb | 收工 |
-| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557（draft，規劃＋審查） | 規劃審完停下，待業主裁 |
+| S4 | `session_01MQovbBVu1AKiuVtnZjJyPM` | Opus | `feature/self-heal-upstream-gate`（調查 PR #556 暫不合） | #557（draft） | 實作中（業主 16:51 親打 /tdd-implement） |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 ✅ 5e5a287 | 收工 |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 ✅ 9cc2af1 | 收工（develop 實證 v933→v934→v935） |
@@ -95,6 +96,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 16:06 | W9-9 完成：triage session 以 `id=… and resolved_at is null` 標掉 `4faaa056`（1 列，08:05:45 UTC），正式站未處理 system_alerts＝**0** | — |
 | 12/06 16:13 | S4 規劃＋四視角審查交 **#557**（7015f306 規劃、570f5220 審查、794d055b 結案開放問題 4）：新 SQL 函式 `referral_heal_gate_ok` 與後台 `admin_referral_evaluate_event` 閘門同義，兩支 repair 改呼叫；只多擋不多放；1 支 migration、不動 Edge／前端、無回填。審查 P0 0／P1 6／P2 10（R1／R2 改用 `referral_award_chain` 防成環失豁免、revoke 含 public、規格書 §8.3／§13.2 與 column comment 漏列、claim 路徑本人豁免明文、缺碼修復被擋的手冊）。主 session 定 **W9-12**：告警文案不改、只在規格書補「先走手冊第 2 步判定」；#557 進實作後關閉 #556（屬 W9-10 授權內） | 業主裁 Q1 粒度／Q2 U4 防線／Q3 缺碼修復／單一實作 → 轉 S4 修 plan |
 | 12/06 16:35 | 業主裁 **W9-13**（全照建議），轉 S4 修 plan（含審查 P1） | S4 修 plan 後回報 → 業主在 S4 session 親打 `/tdd-implement self-heal-upstream-gate` |
+| 12/06 16:52 | S4 規劃 r2／r3 重審（P0 0、P1 1 已補、P2 13 併入）：單一實作 `referral_event_gate`（後台改呼叫、簽章／ACL 不變）＋自癒 `referral_heal_gate_ok`（`referral_award_chain` 取收獎人）。主 session 代跑 Q8 SQL：正式站 edge_missing 4（皆未付款、無推薦對象、無 reward）、develop 0。業主裁 **W9-14** 並親打 `/tdd-implement` | S4 施工階段 0～4 → 合併前派獨立審查（W9-6） |
 
 ## A. 上游與現況
 
