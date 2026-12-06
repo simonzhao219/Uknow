@@ -12,7 +12,8 @@
 --    v_gate_ok／v_reason 計算改呼叫 1。簽章、回傳、ACL 不變（create or replace 保留 ACL）。
 -- 4. profiles.referred_by_written_at 的 column comment 更新（自癒也看）。
 -- 5. repair_orphaned_payments、6. repair_orphaned_claim_rewards：候選查詢閘門改呼叫 2（見各段）。
--- 新函式只由 security definer 函式內部呼叫（以 owner 執行），不 grant 任何角色。
+-- 新函式只由 security definer 函式內部呼叫（以 owner 執行）；不授權 anon／authenticated，
+-- service_role 依 default privileges（20260717000001）持有 EXECUTE。
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -167,7 +168,8 @@ comment on column public.profiles.referred_by_written_at is
 
 -- ------------------------------------------------------------
 -- 5. repair_orphaned_payments（基準＝20261125000001，之後無重定義）
---    唯一差異＝候選查詢頂層的 #167 閘門改呼叫 referral_heal_gate_ok（整筆三代都不補，W9-13）。
+--    差異：(1) 候選查詢頂層的 #167 閘門改呼叫 referral_heal_gate_ok（整筆三代都不補，W9-13）；
+--    (2) W9-15：候選依付款時點、訂閱 id 排序，迴圈內取付款人鎖後重判閘門（同一次呼叫內補綁後的後續單照擋）。
 --    缺推薦碼分支 (a) 一併被擋（W9-13 接受；手冊〈補建推薦碼〉）。
 -- ------------------------------------------------------------
 create or replace function public.repair_orphaned_payments(p_user_id uuid default null)
@@ -239,7 +241,15 @@ begin
           )
         )
       )
+    -- W9-15：處理順序確定（付款時點、訂閱 id），前一筆的補綁才會一致地影響後一筆的重判。
+    order by po.completed_at, s.id
   loop
+    -- W9-15：取付款人鎖後重判閘門。同一次呼叫內前一筆經 3a-bis 補綁推薦人後，候選查詢的判定已過時；
+    -- 重判只會多擋（W9-14 Q9：後續單照擋，與後台一致），並收窄上游換線的 TOCTOU 窗口。
+    perform 1 from public.profiles where id = v_candidate.user_id for update;
+    if not public.referral_heal_gate_ok(v_candidate.user_id, v_candidate.paid_at) then
+      continue;
+    end if;
     v_candidate_count := v_candidate_count + 1;
     begin
       perform public.apply_referral_side_effects(
@@ -266,7 +276,8 @@ revoke execute on function public.repair_orphaned_payments(uuid) from anon, auth
 
 -- ------------------------------------------------------------
 -- 6. repair_orphaned_claim_rewards（基準＝20261125000001，之後無重定義）
---    唯一差異＝候選查詢的 #167 閘門改呼叫 referral_heal_gate_ok（事件時點＝claimed_at）。
+--    差異：(1) 候選查詢的 #167 閘門改呼叫 referral_heal_gate_ok（事件時點＝claimed_at）；
+--    (2) W9-15：候選多取 claimed_at，鎖後重判閘門。
 -- ------------------------------------------------------------
 create or replace function public.repair_orphaned_claim_rewards(p_user_id uuid default null)
 returns jsonb
@@ -290,7 +301,7 @@ begin
   v_reward_amount := coalesce(v_reward_amount, 100);
 
   for v_candidate in
-    select rkr.id as claim_id, rkr.user_id as claimer_id
+    select rkr.id as claim_id, rkr.user_id as claimer_id, rkr.claimed_at
     from public.referral_king_rewards rkr
     join public.profiles pr on pr.id = rkr.user_id
     where rkr.status = 'claimed'
@@ -317,6 +328,10 @@ begin
         and rt.generation = 1
         and rt.source_claim_id = v_candidate.claim_id
     ) then
+      continue;
+    end if;
+    -- W9-15：取鎖後重判閘門（同 repair_orphaned_payments；只會多擋）。
+    if not public.referral_heal_gate_ok(v_candidate.claimer_id, v_candidate.claimed_at) then
       continue;
     end if;
     v_candidate_count := v_candidate_count + 1;
