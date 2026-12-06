@@ -9,7 +9,7 @@
 --
 -- 1. log_referral_reward_gated（新）：被擋告警（W6-24 前 60 字；同事件未處理不重寫；該事件已有獎金列不寫）。
 -- 2. apply_referral_side_effects：基準＝20261125000001（之後無重定義）。唯一差異＝3b 之後新增 3b-bis 閘門，
---    3c 移入 `if v_gate_reason is null` 分支；declare 多 v_recipients、v_gate_reason。其餘逐字不動。
+--    3c 移入 `if v_gate_reason is null` 分支；declare 多 v_recipients、v_gate_reason、v_trade_no。其餘逐字不動。
 -- 3. repair_orphaned_payments：基準＝20261207000001（之後無重定義）。唯一差異＝迴圈後新增缺推薦碼 error 告警段
 --    （Q4：W9-13 Q3 維持一起擋，偵測後推 LINE）；declare 多 v_trade_no。候選查詢、鎖後重判、迴圈本體不動。
 -- 規則本體 referral_event_gate（20261207000001）不動。新函式只由 security definer 函式內部呼叫；
@@ -77,7 +77,9 @@ begin
   -- 手冊〈補發漏發獎金〉的查詢（message like '【獎金未發%'）照樣撈得到。
   perform public.log_system_alert('apply_referral_side_effects', 'error',
     '【獎金未發・請開 Claude 判定】單號 ' || coalesce(v_trade_no, '（查無單號）') || ' 三代獎金未發：'
-      || v_why || '，現況推薦關係已不是付款當下的樣子，系統不自動補發。'
+      || v_why
+      || case when p_reason = 'changed_after' then '，現況推薦關係已不是付款當下的樣子' else '' end
+      || '，系統不自動補發。'
       || '下一步：開一個 Claude Code session，請它依 supabase/README〈補發漏發獎金〉第 2 步判定是否補發'
       || '（後台推薦樹此筆為「無法判定」）。',
     jsonb_build_object(
@@ -117,6 +119,7 @@ declare
   v_king_threshold int;    -- 推薦王月門檻，取自 reward_config
   v_recipients     uuid[]; -- 第 9 波 S9：閘門判定當下的第 1～3 代收獎人（referral_award_chain）
   v_gate_reason    text;   -- 第 9 波 S9：null＝可依現況發；否則為不發的原因
+  v_trade_no       text;   -- 第 9 波 S9：被擋告警降級版的單號
 begin
   -- 可變常數單一真相：讀 reward_config；讀不到就 fallback 回現值。
   select referral_reward_amount, referral_king_monthly_threshold
@@ -228,13 +231,23 @@ begin
     begin  -- 告警壞掉不得回滾已完成的周邊寫入
       perform public.log_referral_reward_gated(p_user_id, p_subscription_id, v_gate_reason, v_recipients);
     exception when others then
-      -- 這是「錢沒發」的唯一通知：完整版寫不進去就再試一次最精簡的（不查去重、不查單號）。
+      -- 這是「錢沒發」的唯一通知：完整版寫不進去就再試一次最精簡的（不查去重；單號查不到就寫查無）。
       begin
+        v_trade_no := null;
+        begin
+          select po.transaction_id into v_trade_no
+          from public.subscriptions s
+          join public.payment_orders po on po.id = s.source_payment_order_id
+          where s.id = p_subscription_id;
+        exception when others then
+          v_trade_no := null;
+        end;
         perform public.log_system_alert('apply_referral_side_effects', 'error',
-          '【獎金未發・請開 Claude 判定】三代獎金未發（告警詳情寫入失敗）：付款後推薦關係有變動或閘門出錯，'
-            || '請依 supabase/README〈補發漏發獎金〉第 2 步判定。',
+          '【獎金未發・請開 Claude 判定】單號 ' || coalesce(v_trade_no, '（查無單號）')
+            || ' 三代獎金未發（告警詳情寫入失敗）。請依 supabase/README〈補發漏發獎金〉第 2 步判定。',
           jsonb_build_object('kind', 'reward_gated', 'referee', p_user_id,
-            'subscription_id', p_subscription_id, 'reason', v_gate_reason, 'degraded', true));
+            'subscription_id', p_subscription_id, 'trade_no', v_trade_no,
+            'reason', v_gate_reason, 'degraded', true));
       exception when others then
         raise warning 'apply_referral_side_effects：被擋告警寫入失敗（referee=%): %', p_user_id, sqlerrm;
       end;
@@ -405,6 +418,9 @@ begin
   -- （W9-13 Q3 維持一起擋）或 3a 自己失敗。原本只有付款當下那則不推 LINE 的 warning；這裡推 error。
   -- 整段包例外：告警壞掉不影響已完成的補發。
   begin
+    -- 沒有候選時迴圈不取鎖；同一人兩個並行 repair（雙分頁）都會過去重而各推一則——先取付款人鎖序列化
+    -- （同一人其他路徑皆以這把鎖序列化，不引入新鎖序）。
+    perform 1 from public.profiles where id = p_user_id for update;
     if exists (select 1 from public.payment_orders po
                where po.user_id = p_user_id and po.status = 'completed')
        and not exists (select 1 from public.referral_codes rc
@@ -415,8 +431,9 @@ begin
                        where sa.source = 'repair_orphaned_payments'
                          and sa.context->>'kind' = 'referral_code_missing'
                          and sa.context->>'referee' = p_user_id::text
-                         and sa.created_at >= (select max(po.completed_at) from public.payment_orders po
-                                               where po.user_id = p_user_id and po.status = 'completed')) then
+                         -- 以開通時點（訂閱建立）比：completed_at 是付款時點、晚到開通時會早於舊告警。
+                         and sa.created_at >= (select max(s.created_at) from public.subscriptions s
+                                               where s.user_id = p_user_id)) then
       select po.transaction_id into v_trade_no
       from public.payment_orders po
       where po.user_id = p_user_id and po.status = 'completed'

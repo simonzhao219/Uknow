@@ -349,11 +349,11 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 **何時看到**：兩種來源。(1) 付款時建推薦碼失敗的 warning（`source=apply_referral_side_effects`、`context.step=referral_code`，**不推 LINE**）。
 平常 `repair_orphaned_payments` 會在會員載入個人頁時補建；但付款人或第 1、2 代的推薦人在該筆付款後變動過時，自癒閘門會整筆擋下，
 連推薦碼也不補（第 9 波 S4，W9-13）。(2) 因此 repair 跑完仍缺碼時寫 **error**（推 LINE）「【推薦碼未建立・請開 Claude 補建】單號 …」
-（`source=repair_orphaned_payments`、`context.kind=referral_code_missing`、`referee`、`trade_no`，第 9 波 S9）。同會員寫過一次、且其後沒有新的
-已完成付款就不再寫——**不論是否已標處理**，所以標處理前先把碼補好或確認業主裁定不補；同一次 repair 若補發本身失敗，會與
+（`source=repair_orphaned_payments`、`context.kind=referral_code_missing`、`referee`、`trade_no`，第 9 波 S9）。同會員寫過一次、且其後沒有新開通的
+訂閱就不再寫——**不論是否已標處理**，所以標處理前先把碼補好或確認業主裁定不補；同一次 repair 若補發本身失敗，會與
 `repair_orphaned_payments` 的失敗告警並存。
 
-**context**：`user_id`、`subscription_id`、`step`。
+**context**：warning 為 `user_id`、`subscription_id`、`step`；error 為 `kind=referral_code_missing`、`referee`（會員）、`trade_no`（最新一筆已完成單）。
 
 1. 找告警：
 
