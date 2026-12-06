@@ -1,1 +1,0 @@
-{"branch": "HEAD", "ended": "2026-12-06T07:18:25+00:00", "fired": {}, "passed": {"bash-guard": 31, "check-output-filter": 31, "feature-plan-guard": 2, "model-effort-advisor": 2, "tdd-test-guard": 2}, "session": "558a9c098072", "started": "2026-12-06T07:14:22+00:00"}
