@@ -57,6 +57,21 @@ async function backdateReferrer(sql: Sql, id: string) {
     where id = ${id}::uuid`;
 }
 
+/**
+ * 把推薦人時點釘在「台北今天 00:00」與現在的中點（W9-25）：晚於 AuthDay 錨點 00:00（舊碼必擋）、早於隨後的建單（修正後必放），
+ * 測試結果不依賴 CI 執行的台北時段。上限 now()-2 分：同檔「有 PayTime」回應的付款時點是 1 分鐘前，推薦人須更早；
+ * 代價是台北 00:00～00:04 之間執行時 AuthDay 案失牙（仍綠，不會誤紅）。
+ */
+async function pinReferrerAfterTaipeiMidnight(sql: Sql, ids: string[]) {
+  await sql`
+    with m as (select (date_trunc('day', now() at time zone 'Asia/Taipei') at time zone 'Asia/Taipei') as t0)
+    update public.profiles
+    set referred_by_changed_at = least(m.t0 + (now() - m.t0) / 2, now() - interval '2 minutes'),
+        referred_by_written_at = least(m.t0 + (now() - m.t0) / 2, now() - interval '2 minutes')
+    from m
+    where id = any(${ids}::uuid[])`;
+}
+
 /** 由上而下建一條已付款的推薦鏈（index 0 為最上游），推薦人時點校到付款之前。 */
 async function paidChain(client: Client, sql: Sql, ids: string[], names: string[]) {
   const out: string[] = [];
@@ -267,6 +282,7 @@ Deno.test('process_successful_payment：首購無推薦人、當場綁預設推�
   const sql = postgres(DB_URL, { max: 1 });
   try {
     const [top, d] = await paidChain(client, sql, ids, ['S9B2 上游', 'S9B2 預設推薦人']);
+    await pinReferrerAfterTaipeiMidnight(sql, [top, d]);
     await setDefaultCode(client, await getActiveReferralCode(client, d));
     for (const v of PAY_VARIANTS) {
       const x = await createTestUser(client, { name: `S9B2 首購 ${v.label}` });
@@ -292,6 +308,7 @@ Deno.test('process_successful_payment：續費者新約換到新推薦人 → �
   try {
     const [oldRef] = await paidChain(client, sql, ids, ['S9B3 原推薦人']);
     const [top, newRef] = await paidChain(client, sql, ids, ['S9B3 新上游', 'S9B3 新推薦人']);
+    await pinReferrerAfterTaipeiMidnight(sql, [top, newRef]);
     const newCode = await getActiveReferralCode(client, newRef);
     for (const v of PAY_VARIANTS) {
       const m = await createTestUser(client, {
@@ -299,7 +316,7 @@ Deno.test('process_successful_payment：續費者新約換到新推薦人 → �
         referredByCode: await getActiveReferralCode(client, oldRef),
       });
       ids.push(m.id);
-      await backdateReferrer(sql, m.id);
+      await pinReferrerAfterTaipeiMidnight(sql, [m.id]);
       assertEquals((await payForUser(client, m.id)).error, null, `${v.label}：前置首購`);
       const past = new Date(Date.now() - 10 * 86400_000).toISOString();
       await sql`update public.subscriptions set end_date = ${past}::timestamptz,
@@ -335,6 +352,7 @@ Deno.test('process_successful_payment：只有 AuthDay 沒有 AuthTime、當天�
   const sql = postgres(DB_URL, { max: 1 });
   try {
     const [g2, g1] = await paidChain(client, sql, ids, ['S9I 第二代', 'S9I 第一代']);
+    await pinReferrerAfterTaipeiMidnight(sql, [g2, g1]);
     // 剛註冊（推薦人寫入＝現在），不校時點：正式站「當天註冊、當天付款」的形狀。
     const x = await createTestUser(client, {
       name: 'S9I 付款人',
