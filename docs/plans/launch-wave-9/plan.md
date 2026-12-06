@@ -103,6 +103,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 18:00 | S4 施工完成 **#557**（head cc4daaa2，CI 全綠、api-tests 704 passed）：migration `20261207000001`（`referral_event_gate` 規則唯一一份、`referral_heal_gate_ok` 以 chain 取收獎人；後台改呼叫、簽章／ACL 不變；兩支 repair 只換閘門行）。紅綠：1 805965a8→81287679、2 d895c56c→2583cef9、3 2be6313c→b6f3f9c9（皆 CI 斷言紅；本機拉不到 supabase 映像）。實作四視角 P0 0／P1 1 已處置。#556 已關。主 session 代跑 `completed 且 completed_at is null`：兩站皆 0。依賴 #548 written_at（已在 develop、同批晉升）。派獨立審查（W9-6） | 等審查；有完成才上（W9-1），趕得上就併本次晉升 |
 | 12/06 18:06 | #557 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455572483)）：後台判定與 `20261201000001` 逐行等價；兩支 repair 只換閘門行、只多擋；chain 與 `pay_referral_generations` 同口徑；紅燈皆斷言紅；spec-drift OK。主 session 定 **W9-15**，轉 S4 | S4 修 P2-1＋nit-1 → 原審查員複核 → 合併 |
 | 12/06 18:30 | S4 W9-15 修正（紅 4adc6bd5 → 綠 97846dc4，api-tests 705 passed）；原審查員複核（[留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455897063)）：鎖順序未變、無新死鎖環、重判只多擋、order by 確定、紅燈為斷言紅、nit-1 屬實；主 session 定 **W9-16** → 合併 **94a675e**。**本波四支工項全部合併**（S1、S2 後端、S3、S4） | develop 部署確認 `20261207000001` 套用；12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
+| 12/06 19:13 | develop deploy-supabase run 47639727003（94a675e）成功：check-remote-migrations「已套用全部 107 支」（含 `20261206000001`、`20261207000001`）；Edge v939 → secrets set v940 → 部署後 v941 | 12/07 06:00 UTC 第 8 波現場記錄後開晉升 PR |
 
 ## A. 上游與現況
 
