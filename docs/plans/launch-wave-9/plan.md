@@ -43,6 +43,7 @@
 | W9-23 | S9 r3 兩點 | **1A：接受**付款人本人付款後改線時推薦王 credit 依現況計，README 寫撤銷法（被推翻：1B 本人改線時連 3d 一起擋）；**2A：告警前綴沿用【獎金未發・請開 Claude 判定】**（被推翻：2B 另立前綴）（業主 2026-12-06） |
 | W9-24 | #564 獨立審查（P0 0／P1 2／P2 3／nit 2） | 主 session 定：**P1-1 本 PR 修**（AuthDay 有、AuthTime 缺時閘門時點錨到當日 00:00 會擋正常首購；正式站 0／46、develop 0／12）；**P1-2 降級已知限制**（mismatch 擋其第 1、2 代所有付款；正式站有推薦碼且 mismatch＝0）；P2-1（缺碼段先判斷再鎖）、P2-2（max null → coalesce -infinity）本 PR 修；**P2-3 列第 10 波候選**（claim_referral_king_reward 未過 mismatch 閘門） |
 | W9-25 | #564 複核（無新 P0／P1／P2；nit 2）與合併時點 | 主 session 定：nit (a) 測試不依賴執行時段——本 PR 修（只改 fixture）；nit (b) PayTime＋AuthDay 無 AuthTime 改用 PayTime 列第 10 波；**#564 晉升後才合**（核心付款函式重定義，不帶進本次晉升，與 #563 同） |
+| W9-26 | 晉升前空檔是否再開工作 | **先不開，等晉升完**（被推翻：開任務續約缺口規劃；開小型維護）（業主 2026-12-07）。主 session 預寫晉升 PR 內文（`promotion-pr-draft.md`）與第 10 波交接（`launch-wave-10/plan.md`） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
