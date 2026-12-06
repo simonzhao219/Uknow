@@ -25,6 +25,7 @@
 |---|---|---|
 | W9-5 | S4 何時開 | S1 合併後開（兩支都碰 `complete_paid_pending_order`／自癒周邊，並行會互相 rebase migration 基準；沿 W8-6）。S4 先做調查（讀碼＋DB 測試證 U4 是否真會發生），結果回報後再定修法與是否走三段式 |
 | W9-7 | 對帳 `catch(e)` 寫的 `reconcile-pending-payments` warning（無 reason）單開通後不收斂、殘留未處理列（S1 同類掃描） | **列第 10 波候選**：warning、不推 LINE，誤報成本低；不擴 S1 範圍 |
+| W9-8 | #555 審查 nit 4：`complete_paid_pending_order` 的 `when others` 不接 57014（statement_timeout）——既有問題 | **列第 10 波候選**；本 PR 修 P2-1（殘餘窗口措辭：notify 已回 SUCCESS 不重送、對帳／heal 只掃 pending，只能人工）、P2-2（PR 內文空白）、nit 1～3 |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -64,7 +65,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCBch9J8tRxgrn6zo7` | Opus | `fix/self-heal-open-alert-resolve` | #555 | 等獨立審查＋CI |
-| S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 審查中 |
+| S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
 | S2 後端 | `session_01MQovbBA1RKNa6etAVmB11U` | Sonnet | `fix/paging-and-withdrawal-search` | #553 | 主 session 審過（nit 1），等 CI |
 | S3 | `session_01MQovbCTxwmp5dGHRP9CQHh` | Sonnet | `test/radix-esc-and-deploy-smoke` | #554 | 主 session 審過，等 CI |
 
@@ -77,6 +78,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/06 14:31 | S2 後端交 **#553**（d7d1af7）：selectAllPages keyOf 去重、提領搜尋改 `profiles!inner`、拿掉 150／422。主 session 審：selectInChunks 現有呼叫末位排序鍵皆唯一、withdrawals→profiles 單一外鍵；nit＝把「末位排序鍵須唯一」寫進契約。偏離：無獨立紅燈 commit（pre-commit deno 型別檢查擋），本機還原證紅。前端 422 死測試列後續 | 等 CI api-tests（DB 端 `!inner` 行為）→ 合併 |
 | 12/06 14:35 | S3 交 **#554**（ec8fd53）：`src/test-utils/radixEscape.ts`（重送 Esc 至生效）套 PhotoPicker、MemberManagement 15 處、WithdrawalManagement 2 處，刪 S6 預載與舊根因註解；deploy-supabase 記三個 edgeVersion 進 summary（不硬擋）；journey sandbox 失敗且報告含 403 時印 runner IP／UTC。主 session 審：`PAYMENT_MODE` 為 workflow 層 env、條件成立；helper 送前先查 isDone 不會多送。殘餘（記錄、不擋）：helper 也會放過「Esc 需按兩次」的退化；403 grep 未對真實報告驗、edgeVersion summary 待 develop 部署驗 | 等 CI → 合併；合併後 develop 部署看 summary 三個版本 |
 | 12/06 14:37 | S1 交 **#555**：紅 8197dc4 → 綠 f87ca2e；migration `20261206000001`（基準 `20261130000004`，唯一差異＝handler 寫 open_failed 後同區塊子交易 `perform resolve_order_open_alerts`）。advisory lock 造 R8 交錯，基準紅、修後綠（notify 以直接 update 代表）；殘餘毫秒窗口寫進檔頭。同類掃描：SQL 僅此一處；Edge 已有 W8-10。主 session 定 **W9-7**。派獨立審查員（W9-6） | 等審查＋CI；S1 合併後開 S4 調查（W9-5） |
+| 12/06 14:41 | #555 獨立審查完成（[留言](https://github.com/simonzhao219/Uknow/pull/555#issuecomment-7453142512)）：與基準逐行 diff 只差 handler 8 行；本機 PG16 以真實 `for update` 等鎖路徑重現，基準紅、修後綠；變異測試（拿掉子交易）被第 3 支測試擋下。Deno 測試未在審查容器跑（交 CI）。主 session 定 **W9-8**，轉 S1 修 | S1 修完＋CI 綠 → 合併 → 開 S4 調查 |
 
 ## A. 上游與現況
 
