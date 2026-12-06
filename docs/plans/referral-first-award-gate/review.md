@@ -95,5 +95,5 @@
 ## 處置（人審後填寫）
 
 - [x] 人審完成，裁決：■ 通過（plan r3）——業主 2026-12-06 15:38 UTC 於本 session 再次親打 `/tdd-implement referral-first-award-gate`。
-  r2「仍需人工裁決」兩項（推薦王 credit 依現況計＋README 撤銷法、被擋告警沿用【獎金未發】家族）依 r3 採行；主 session 若另有裁示，於實作審查前調整。
+  r2「仍需人工裁決」兩項（推薦王 credit 依現況計＋README 撤銷法、被擋告警沿用【獎金未發】家族）依 r3 採行；主 session 轉述業主 **W9-23**（16:03 UTC，照建議）：1A 接受推薦王 credit 依現況計＋README 撤銷法、2A 沿用【獎金未發・請開 Claude 判定】——與 r3 一致。
 - r1 之後：業主 15:16 UTC 定案 Q1～Q5 與會員端口徑（見 plan §8），並選「先重審 plan r2 再施工」。P1 #1～#13 處置見 plan §8；r2 審查結果見下節。

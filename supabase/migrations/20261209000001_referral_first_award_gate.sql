@@ -10,6 +10,8 @@
 -- 1. log_referral_reward_gated（新）：被擋告警（W6-24 前 60 字；同事件未處理不重寫；該事件已有獎金列不寫）。
 -- 2. apply_referral_side_effects：基準＝20261125000001（之後無重定義）。唯一差異＝3b 之後新增 3b-bis 閘門，
 --    3c 移入 `if v_gate_reason is null` 分支；declare 多 v_recipients、v_gate_reason。其餘逐字不動。
+-- 3. repair_orphaned_payments：基準＝20261207000001（之後無重定義）。唯一差異＝迴圈後新增缺推薦碼 error 告警段
+--    （Q4：W9-13 Q3 維持一起擋，偵測後推 LINE）；declare 多 v_trade_no。候選查詢、鎖後重判、迴圈本體不動。
 -- 規則本體 referral_event_gate（20261207000001）不動。新函式只由 security definer 函式內部呼叫；
 -- 不授權 anon／authenticated，service_role 依 default privileges（20260717000001）持有 EXECUTE。
 -- ============================================================
@@ -303,3 +305,140 @@ $$;
 
 revoke execute on function public.apply_referral_side_effects(uuid, uuid, timestamptz)
   from anon, authenticated, public;
+
+-- ------------------------------------------------------------
+-- 3. repair_orphaned_payments（基準＝20261207000001）
+-- ------------------------------------------------------------
+create or replace function public.repair_orphaned_payments(p_user_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_candidate       record;
+  v_repaired_ids    uuid[] := '{}';
+  v_failed          jsonb  := '[]'::jsonb;
+  v_candidate_count int    := 0;
+  v_trade_no        text;   -- 第 9 波 S9：缺推薦碼告警的單號
+begin
+  -- 第 7 波 S4（W7-9 Q1＝A）：全量路徑（null）一個交易跨多位會員，子交易列鎖留到整批結束，
+  -- 與線上付款互鎖（同 20261115000001 檔頭的環）。生產只由 Edge 逐人呼叫，關掉全量。
+  if p_user_id is null then
+    raise exception using errcode = 'U6R02',
+      message = 'repair_orphaned_payments：必須逐人呼叫（帶 p_user_id），全量路徑已關閉';
+  end if;
+  for v_candidate in
+    select distinct po.user_id, s.id as subscription_id, po.completed_at as paid_at
+    from public.payment_orders po
+    join public.subscriptions s on s.source_payment_order_id = po.id
+    join public.profiles pr on pr.id = po.user_id
+    where po.status = 'completed'
+      and (p_user_id is null or po.user_id = p_user_id)
+      -- #167 閘門（第 9 波 S4，W9-13）：與後台查帳同一規則（referral_event_gate）。付款人、
+      -- 第 1、2 代任一人的推薦人在付款後才變動或實際寫入、第 1、2 代推薦人與推薦邊不一致
+      -- → 整筆不補、交人工；付款人本人 changed_at＝付款時點（這筆付款寫的換線）照補。
+      and public.referral_heal_gate_ok(po.user_id, po.completed_at)
+      and (
+        -- (a) 已付款完成卻沒有 active 推薦碼——每個付款成功的人都該有一個
+        not exists (
+          select 1 from public.referral_codes rc
+          where rc.user_id = po.user_id and rc.status = 'active'
+        )
+        or (
+          -- 有記錄推薦來源，但推薦鏈上該領獎勵的某一代還沒領到
+          -- （用這一次付款事件的 subscription_id 當冪等鍵，跟
+          -- apply_referral_side_effects 的判斷條件一致）
+          pr.referred_by_user_id is not null
+          and (
+            not exists (
+              select 1 from public.reward_transactions rt
+              where rt.referee_user_id = po.user_id and rt.generation = 1 and rt.subscription_id = s.id
+            )
+            or exists (
+              select 1
+              from public.referral_edges e1
+              join public.referral_edges e2 on e2.referee_user_id = e1.referrer_user_id
+              where e1.referee_user_id = po.user_id
+                and not exists (
+                  select 1 from public.reward_transactions rt
+                  where rt.referee_user_id = po.user_id and rt.generation = 2 and rt.subscription_id = s.id
+                )
+            )
+            or exists (
+              select 1
+              from public.referral_edges e1
+              join public.referral_edges e2 on e2.referee_user_id = e1.referrer_user_id
+              join public.referral_edges e3 on e3.referee_user_id = e2.referrer_user_id
+              where e1.referee_user_id = po.user_id
+                and not exists (
+                  select 1 from public.reward_transactions rt
+                  where rt.referee_user_id = po.user_id and rt.generation = 3 and rt.subscription_id = s.id
+                )
+            )
+          )
+        )
+      )
+    -- W9-15：處理順序確定（付款時點、訂閱 id），前一筆的補綁才會一致地影響後一筆的重判。
+    order by po.completed_at, s.id
+  loop
+    -- W9-15：取付款人鎖後重判閘門。同一次呼叫內前一筆經 3a-bis 補綁推薦人後，候選查詢的判定已過時；
+    -- 重判只會多擋（W9-14 Q9：後續單照擋，與後台一致），並收窄上游換線的 TOCTOU 窗口。
+    perform 1 from public.profiles where id = v_candidate.user_id for update;
+    if not public.referral_heal_gate_ok(v_candidate.user_id, v_candidate.paid_at) then
+      continue;
+    end if;
+    v_candidate_count := v_candidate_count + 1;
+    begin
+      perform public.apply_referral_side_effects(
+        v_candidate.user_id, v_candidate.subscription_id, v_candidate.paid_at);
+      v_repaired_ids := array_append(v_repaired_ids, v_candidate.user_id);
+    exception when others then
+      v_failed := v_failed || jsonb_build_object('user_id', v_candidate.user_id, 'error', sqlerrm);
+      perform public.log_system_alert('repair_orphaned_payments', 'error', sqlerrm,
+        jsonb_build_object('user_id', v_candidate.user_id, 'subscription_id', v_candidate.subscription_id));
+      raise warning 'repair_orphaned_payments：修復 user_id=% 失敗: %', v_candidate.user_id, sqlerrm;
+    end;
+  end loop;
+
+  -- 第 9 波 S9（Q4）：跑完（不論有無候選）仍「有已完成付款卻沒有 active 推薦碼」＝補建被閘門整筆擋下
+  -- （W9-13 Q3 維持一起擋）或 3a 自己失敗。原本只有付款當下那則不推 LINE 的 warning；這裡推 error。
+  -- 整段包例外：告警壞掉不影響已完成的補發。
+  begin
+    if exists (select 1 from public.payment_orders po
+               where po.user_id = p_user_id and po.status = 'completed')
+       and not exists (select 1 from public.referral_codes rc
+                       where rc.user_id = p_user_id and rc.status = 'active')
+       -- 去重：同會員寫過（不論是否已標處理）且其後沒有新的已完成付款就不再寫——業主裁「不補」標處理後，
+       -- 會員每次載入個人頁都會跑 repair，不能每次重推 LINE。
+       and not exists (select 1 from public.system_alerts sa
+                       where sa.source = 'repair_orphaned_payments'
+                         and sa.context->>'kind' = 'referral_code_missing'
+                         and sa.context->>'referee' = p_user_id::text
+                         and sa.created_at >= (select max(po.completed_at) from public.payment_orders po
+                                               where po.user_id = p_user_id and po.status = 'completed')) then
+      select po.transaction_id into v_trade_no
+      from public.payment_orders po
+      where po.user_id = p_user_id and po.status = 'completed'
+      order by po.completed_at desc nulls last, po.id
+      limit 1;
+      perform public.log_system_alert('repair_orphaned_payments', 'error',
+        '【推薦碼未建立・請開 Claude 補建】單號 ' || coalesce(v_trade_no, '（查無單號）')
+          || ' 會員已付款但沒有推薦碼，自動補建未完成（多半是付款後推薦關係有變動、自癒整筆擋下，也可能是建碼本身失敗）。'
+          || '下一步：開一個 Claude Code session，請它依 supabase/README〈補建推薦碼〉處理。',
+        jsonb_build_object('kind', 'referral_code_missing', 'referee', p_user_id, 'trade_no', v_trade_no));
+    end if;
+  exception when others then
+    raise warning 'repair_orphaned_payments：缺推薦碼告警寫入失敗（user_id=%）: %', p_user_id, sqlerrm;
+  end;
+
+  return jsonb_build_object(
+    'candidates_found',  v_candidate_count,
+    'repaired_count',    coalesce(array_length(v_repaired_ids, 1), 0),
+    'repaired_user_ids', to_jsonb(v_repaired_ids),
+    'failed',            v_failed
+  );
+end;
+$$;
+
+revoke execute on function public.repair_orphaned_payments(uuid) from anon, authenticated, public;
