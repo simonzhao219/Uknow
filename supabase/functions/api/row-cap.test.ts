@@ -1,9 +1,9 @@
 // ============================================================
 // PostgREST max_rows（本機與 hosted 預設皆 1000）截斷防線：真 DB、超過 1000 列。
 // 假 client 的單元測試（paging.unit.test.ts）證明分頁演算法；這裡證明兩條真實
-// 路徑接上了它——推薦網絡一代 1001 位不得少算、後台提領姓名搜尋命中過多要明確回 422。
+// 路徑接上了它——推薦網絡一代 1001 位不得少算、後台提領姓名搜尋命中很多會員仍回 200。
 // ============================================================
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals } from 'jsr:@std/assert@1';
 import {
   adminClient,
   createTestUser,
