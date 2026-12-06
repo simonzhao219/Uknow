@@ -71,7 +71,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
-| `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，之後開通成功自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
+| `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，寫完當場再收斂一次——同單已被 notify 開通就標掉（第 9 波 S1），之後開通成功也自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
 | `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單非 completed 回 0（只給 service_role；見〈告警 severity〉） |
 | ~~`referral_tree`~~ | 已於 20261110000002 移除(無呼叫者,且曾以真名暴露三代下線;三代樹由 Edge Function 組出並遮罩) |
 | `validate_referral_code` | 註冊頁推薦碼驗證（排除停權推薦人；只給 service_role，經 `GET /referrals/validate/:code`） |
@@ -334,7 +334,9 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **context**：`order_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
-1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就只標處理。
+1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就跑
+   `select public.resolve_order_open_alerts('<order_id>');`（同單三種開通失敗告警一起標掉，回傳標掉的列數；單不是 `completed` 時回 0、
+   不動任何列），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
 2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪。連續幾輪失敗看
    `GET /internal/scheduler-health` 的 reconcile `healFailedStreak`。
 3. 修好原因後（動資料或程式都先回報業主；重跑會開通訂閱並發獎，也要先回報）可立即重跑一次：`select public.complete_paid_pending_order('<order_id>');`
