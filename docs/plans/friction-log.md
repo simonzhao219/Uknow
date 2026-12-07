@@ -3592,7 +3592,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   scheduled-job-runs net schema）固定紅、與 diff 無關，疑 CLI 預設權限與 CI 不同；以 CI api-tests 為準。
 - **把關鍵防線做突變驗證**（可複用做法）：P0 級的「呼叫端雙保險」先拿掉再跑對應測試，確認會轉紅，再還原——比只看測試綠更能證明測試守得住。
 
-## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`docs/plans/launch-wave-7/review.md`）
+## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`git show 4808ac0:docs/plans/launch-wave-7/review.md`）
 
 - **部署途徑的假設寫進四處文件，卻沒人對照平台文件查證**（漏網，流程）：CLAUDE.md「核准前不會動到線上」、〈慣例〉人工 4a、規則 14
   「Migration 由整合、Edge 由 workflow，兩者各走各的」、`supabase/README.md` 部署段，都假設 Supabase GitHub 整合只套 migration。
@@ -3610,7 +3610,9 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 - **排程 journey f70 第 3b～10 章 8 條紅，成因是 PayUni sandbox 商店刷卡額度用罄**（run 46199704664，develop `b7e5e85`）：失敗當下 sandbox
   頁面文字為「商店信用卡收款額度已達上限，無法進行信用卡交易」，送出後彈框「填寫有誤，請重新確認」；欄位值正確，非選擇器或 harness 問題。第 10 章
-  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。
+  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。~~`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。~~
+  **更正（第 8 波 R8）**：journey-full 是 `payment_mode: sandbox`（`ci.yml`），#537 在 11/26 以 sandbox 綠——額度是 11/26～11/28 間用罄的；
+  第 8 波 #550 的 journey-full 就被 sandbox 狀態（UPP02085、403）擋了兩次（launch-wave-8 plan §8 12/01 02:16）。
   處置：#539 留言判讀後關閉，未開修復 PR。
 - **同因重複**：2026-09-12 起排程每週紅（見 2026-10 月「地區封鎖」段）、本次為又一次，已達「同因 ≥2 次」。排程每週白開一個付費
   Supabase preview branch。待業主裁決：(a) 排程改 webhook 模式、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置測試商店額度。
@@ -3680,3 +3682,21 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   可複用原則：**兩條路徑要判同一件事時，共用的是規則函式，不是「兩份實作加等價測試」**。
 
 處置：本 PR（`feature/self-heal-upstream-gate`）收；雲端 DB 測試的映像依賴整併進〈慣例〉時一併註記。
+
+## 2026-12-06｜漏網（流程、環境）｜第 8 波審查（`docs/plans/launch-wave-8/review.md`）
+
+- **雲端 worker 重啟會關掉 Supabase MCP 的核准視窗**（環境）：S2 要的告警形狀唯讀 SQL 兩次卡在核准視窗，worker 重啟後視窗消失、請求等於沒送；
+  最後靠業主在場時主 session 代跑（launch-wave-8 plan §8 11/30 14:50、15:45）。教訓：需要核准的 MCP 查詢**排在業主在場的時段一次送完**，
+  沒人按就改用文字列出查詢、等業主回覆，不要反覆重送。
+- **PayUni sandbox 換商店的連鎖**（環境）：舊商店額度用罄 → 業主建新商店、換 GitHub 與 develop Edge 的 `PAYUNI_TEST_*` → 新商店未開電子發票
+  （UPP02085）擋 journey → 開好後又遇 sandbox 對 runner 偶發 403 → 晉升 #550 從開 PR 到合併 5 天；develop 正控仍查舊商店的樣本，
+  `control_failed` 要等新商店有 completed 單才會收斂。教訓：**換外部測試帳號是一次多環節變更**——開通項（電子發票等）、所有存憑證的地方、
+  依賴舊帳號資料的排程（正控樣本）要列成清單一起核。sandbox 狀態直接擋晉升閘門（journey-full 是 sandbox 模式，見本檔 2026-11-30 #539 節的更正）。
+- **標「未驗證」的根因被當成已修**（流程）：S6 #545 PR 內文寫明 PhotoPicker 冷啟動根因「本機沒能重現、屬推論」，審過合併；隔天同一案再紅，T2 才找到
+  Radix layer 登記空窗。教訓：**PR 自述未驗證的根因，審查要當成「未修、只加了緩解」**，在 plan §8 列追蹤，不要關掉該 flake 的候選。
+- **同類掃描只掃被點名處**（漏網，流程）：W8-10 P2-1 點名 Edge 端的「notify 先收斂」競態，修補只做在 Edge，SQL 自癒端同型窗口沒掃（R8 P2-1）；
+  T2 修 PhotoPicker 的 Esc 空窗時只 grep 同檔，MemberManagement 兩案同型（R8 P2-5）。**可複用原則**：修一個競態／時序 bug 時，掃描範圍是
+  「同一個機制」（同一種鎖釋放順序、同一個元件庫行為），不是「同一個檔案」或「審查點名的那一端」。
+- **雲端本機 DB 測試做法**：S5 已記（2026-11-30 節），待整併進〈慣例〉（R8 §6.2）。
+
+處置：本 PR（`docs/wave8-review`）記；P2-1、P2-5 列第 9 波候選。
