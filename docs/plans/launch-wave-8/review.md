@@ -103,8 +103,25 @@ S2、S4、S6＋T2＋文件掃描各派一個子 agent，結論由本 session 讀
 
 ## 3. 上線後現場
 
-**待補**：依 W8-23，主 session 於 12/07 06:00 UTC 量（Edge 狀態／延遲、postgres ERROR、`system_alerts`、訂單、排程準時度、R7 P2-2 觀察項、正控），
-寫進 plan §8 並通知本 session 後補本節。上線當下已知：正式站 Edge v250（05:08:25 UTC），煙霧測試 sha＝dccba38、PayUni production 憑證齊、預設推薦人 ok。
+主 session 12/07 量（正式站；上線＝12/06 05:08 UTC 部署 v250）：
+
+| 項目 | 窗口 | 結果 |
+|---|---|---|
+| Edge | 12/06 05:09～12/07 05:09 UTC | 只見 v250；59 筆請求：200×45（平均 1,479 ms、最長 4,229 ms）、204×10、304×4；**零 4xx／5xx** |
+| postgres ERROR／FATAL／PANIC | 12/06 06:00～12/07 06:00 UTC | 0 |
+| `system_alerts` | 上線後 | 新增 0、未處理 0（基線：第 9 波 W9-9 於 12/06 08:05 UTC 標掉 `4faaa056`） |
+| 訂單／訂閱 | 上線後 | 新增 0、pending 0；會員 62 |
+| 排程 | 上線後 | reconcile 30 輪全 succeeded（最長 1.1 s）；purge-photos 1 輪 succeeded |
+| 正控 | 12/04～12/06 | 12/04 21:07、12/05 20:07、12/06 20:07 UTC 全 success |
+| R7 P2-2 觀察項 | 11/26 起 | `status='failed' and payuni_response->>'Status' like 'FAILED_%'`＝0 → **結案**（無誤報） |
+
+### 3.1 判讀
+
+- **沒有回歸跡象**：Edge 零錯誤、DB 零 ERROR、告警零新增、排程全綠；正控在 v250 下照常每日 success（W7-2 正控把關未被 S2 改壞的現場證據）。
+- **S1 全鏈實證**（plan §8 12/06 13:10），本節不重複；24 小時內只見 v250、沒有 workflow 外的版本。
+- **S2 的開通告警收斂在正式站零樣本**：上線後無付款、無開通失敗，三種告警與 `control_failed` 都沒有可標的對象——維持 §2「未驗：待真實觸發」。
+- 平均延遲 1.5 s 偏高但樣本只有 59 筆、以冷啟動為主（低流量），與第 7 波同量級；不列發現，第 9 波上線後同口徑再量一次比較。
+- 正式站第一筆真付款發票：業主 12/06 回報已持續開立（§2）。
 
 ## 4. 流程
 
@@ -128,7 +145,7 @@ S2、S4、S6＋T2＋文件掃描各派一個子 agent，結論由本 session 讀
 
 | # | 事 | 給誰 | 建議 |
 |---|---|---|---|
-| 1 | 12/07 06:00 UTC 上線後現場，含 R7 P2-2 觀察項（`status='failed' and payuni_response->>'Status' like 'FAILED_%'` 單數、`payuni-failure-burst` 告警數） | 主 session | 量完寫 plan §8、send_message 通知 R8 補 §3 |
+| 1 | 12/07 06:00 UTC 上線後現場，含 R7 P2-2 觀察項 | 主 session | ✅ 12/07 已量、§3 已補；R7 P2-2 結案 |
 | 2 | plan §0／§A 的上游改指 `git show 4808ac0:docs/plans/launch-wave-7/<檔>`（本 PR 已刪該目錄）；§B S3 列「journey-full 走 webhook 不受影響」加註更正（P2-6） | 主 session | ✅ 12/06 已改（`claude/uknow-wave-8-lead` ef21e59，含 dispatch-prompts） |
 | 3 | `deploy-smoke.yml:149` 的「晉升閘門走 webhook 模式不碰 PayUni」註解（P2-6）＋`deploy-supabase.yml:143`／`check-remote-migrations.py:5` 補「前提：規則 15」（nit） | 主 session | `deploy-smoke.yml` ✅ 12/06 已改（ef21e59）；「前提：規則 15」兩處 ✅ #554 已改（develop 9cc2af1） |
 | 6 | P2-1 修或觀察 | 業主裁決 | ✅ **W8-24（業主 2026-12-06）：A 第 9 波修**——SQL handler 寫 `open_failed` 後再呼叫 `resolve_order_open_alerts`＋DB 測試，Opus 小工項；其餘 P2 列第 9 波候選 |
@@ -182,11 +199,11 @@ P2-7（煙霧測試記部署前／secrets set 後／部署後 `edgeVersion`，�
 **第 8 波裁決留下的**：W8-16＋W8-19 U4（S5 自癒閘門改看 `referred_by_written_at`；批次 heal 同交易內 `set_config` 付款時點沿用到下一位）——動錢路徑；**已於 develop 收（#557，94a675e，第 9 波 S4）**；
 develop 正控 `control_failed` 待真實觸發（§2）。
 
-**第 7 波／R7 帶過來未收的**：R7 P2-2 觀察項（12/07 現場量）；`repair_orphaned_*` 三支的死條件；Edge 空 userId guard 單元測試；
+**第 7 波／R7 帶過來未收的**：（R7 P2-2 觀察項 12/07 結案，見 §3）；`repair_orphaned_*` 三支的死條件；Edge 空 userId guard 單元測試；
 S5（第 7 波 W7-1）其餘——R6 P2-5（`fresh_events` 未換線標示）、P2-6（規模效能＋頂層 unplaceable）、P2-10＋W6-21（後台 portal 遮罩）、W6-16（完整換線事件表）；
 journey f70 缺章（W5-60）。
 
 **稽核與長期**：稽核其餘 P1（ref P1-5／6／7／8、auth P1-3／5、ops P1-2）；vitest／vite 大版本（#467）；後台刪帳號工具（W5-12）；
 unknown 單手動開通入口（W5-44③）；S4 焦點還原搬進 useBrowseNav（W6-22）；#525「載入更多」aria-live 與 `LedgerState`／`PagedState` 合併。
 
-**前端預算**：總 JS raw 在 S5 後為 1984.0／1984（餘約 10 B），第 9 波任何動前端的工項幾乎必然要 W7-12 逐支授權——規劃期先排。
+**前端預算**：S5 後總 JS raw 曾到 1984.0／1984（餘約 10 B）；第 9 波 #560（LegalDialog lazy 載入 react-markdown，entry −117 kB raw）、#561（LazyMotion，總 raw −45.7 kB）已騰出空間並下調棘輪（W9-18），餘裕以 `scripts/check-bundle-budget.mjs` 現值為準。
