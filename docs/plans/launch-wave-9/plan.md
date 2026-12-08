@@ -143,6 +143,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/08 12:05 | #568 CI 全綠（journey-full success、ci-ok success）；合併前正式站 Edge＝v250 → 以 merge commit 合併 **9569f5f**。**4a 通過**：正式站 schema_migrations 已有 `20261201000001`／`20261206000001`／`20261207000001`／`20261208000001`。合併後 Edge 仍 v250（核准前未換版）。deploy run 47981587141 等 `production` 核准（顯示 head＝develop tip 461d73a，屬預期） | 業主核准 → `/health` sha＋edgeVersion → 合 #563、#564 → 上線後現場 → R9 |
 | 12/08 23:50 | **業主核准 production → 第 9 波上線**：deploy run 47981587141 成功——migration 108 支、Edge v250（核准前不變）→ secrets set v251 → 部署後 **v252**，`/health` sha＝**9569f5f**（第 1 次探測即對上）。develop 解凍；通知 S9（#564）、S10（#563）rebase | 合 #563、#564；上線後 24～48 小時現場（W4-26）→ 開 R9 |
 | 12/08 23:55 | #564（S9 推薦獎勵首次發獎閘門，migration `20261209000001`）CI 綠 → 合併 **11925da**（下一次晉升上線）。#563 請 S10 rebase 後合 | develop 部署確認 109 支；上線後現場 12/09 16:07 UTC |
+| 12/09 00:08 | #563（S10 vitest 3.2.7→5.1.2，W9-22）rebase 到含 11925da 的 develop、ci-ok 綠、clean → 合併 **be8cf81**（下一次晉升上線）。S10 收工 | develop 部署確認 109 支；上線後現場 |
 
 ## A. 上游與現況
 
