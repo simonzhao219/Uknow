@@ -170,6 +170,12 @@ Deno.test('repair_orphaned_payments：付款人晚寫入且未豁免 → 缺的�
       referredByCode: await getActiveReferralCode(client, oldRef.id),
     });
     ids.push(x.id);
+    // 第 9 波 S9：首次發獎也過閘門——付款人的註冊（寫推薦人）要早於回溯的付款時點，
+    // 與正式站「註冊先於付款」同形狀，否則首次發獎就被擋、前置不成立。
+    await sql`update public.profiles
+              set referred_by_changed_at = now() - interval '2 hours',
+                  referred_by_written_at = now() - interval '2 hours'
+              where id = ${x.id}::uuid`;
 
     // T2＝30 分鐘前完成的付款；當時推薦人是原推薦人。造「當初第 1 代發獎失敗」。
     const paid = await payForUser(client, x.id, {
@@ -366,6 +372,15 @@ Deno.test('repair_orphaned_payments：缺推薦碼＋上游事後換線 → 推�
       select count(*)::int as n from public.referral_codes
       where user_id = ${x}::uuid and status = 'active'`;
     assertEquals(r.n, 0, '閘門擋在候選查詢頂層，缺碼分支一起擋；改走手冊〈補建推薦碼〉');
+    const [a] = await sql`
+      select count(*)::int as n from public.system_alerts
+      where source = 'repair_orphaned_payments' and context->>'kind' = 'referral_code_missing'
+        and context->>'referee' = ${x} and severity = 'error'`;
+    assertEquals(
+      a.n,
+      1,
+      '第 9 波 S9（Q4）：跑完仍缺碼 → error 告警推 LINE，不再只靠付款當下的 warning',
+    );
   } finally {
     await sql.end();
     await deleteTestUsers(client, ids);

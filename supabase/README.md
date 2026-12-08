@@ -60,15 +60,16 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | 函數 | 用途 |
 |---|---|
 | `process_successful_payment` | 付款成功的總入口（訂閱效期、推薦連動） |
-| `apply_referral_side_effects` | 推薦碼 / 推薦邊 / 三代獎勵 / 任務計數 |
+| `apply_referral_side_effects` | 推薦碼 / 推薦邊 / 三代獎勵 / 任務計數。發三代前先過 `referral_event_gate`（第 9 波 S9：首次發獎與自癒同一閘門；放在補綁預設推薦人、寫推薦邊之後）：被擋只不發三代、寫【獎金未發・請開 Claude 判定】（`log_referral_reward_gated`），推薦碼、推薦人、推薦邊、任務計數／推薦王照做；閘門自己出錯也視同被擋（`reason=gate_error`） |
 | `pay_referral_generations` | **三代發獎的單一真相**（付款與任務續約共用） |
 | `reconcile_king_credits` | 推薦王 credit 對帳補發（自癒） |
 | `claim_referral_king_reward` | 領取免費續約 credit（延展效期 + 連動發獎） |
 | `register_profile` | Step 2 資料寫入：與付款完成共用 profiles 列鎖，註冊完成後拒寫（只給 service_role） |
 | `request_withdrawal` / `confirm_withdrawal_collection` | 提領申請與查收 |
 | `admin_update_withdrawal_status` | 管理端審核（含退件退款） |
-| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02`。前兩支的候選閘門＝`referral_heal_gate_ok`，與後台查帳同一規則（第 9 波 S4）：付款人或第 1、2 代的推薦人在事件後才變動／實際寫入、或第 1、2 代推薦人與推薦邊不一致 → 整筆不補（含缺推薦碼的修復） |
+| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02`。前兩支的候選閘門＝`referral_heal_gate_ok`，與後台查帳同一規則（第 9 波 S4）：付款人或第 1、2 代的推薦人在事件後才變動／實際寫入、或第 1、2 代推薦人與推薦邊不一致 → 整筆不補（含缺推薦碼的修復）。`repair_orphaned_payments` 跑完若該會員仍「有已完成付款卻無推薦碼」，寫 error【推薦碼未建立・請開 Claude 補建】（`kind=referral_code_missing`；同會員寫過、且其後沒有新付款就不再寫，**不論是否已標處理**——見〈補建推薦碼〉，第 9 波 S9） |
 | `referral_event_gate` / `referral_heal_gate_ok` | 事件能否依現況推薦鏈判定的唯一規則（回 null 或 `changed_after`／`referrer_mismatch`），後台 `admin_referral_evaluate_event` 與兩支自癒共用；後者以 `referral_award_chain` 取收獎人。供內部呼叫；不授權 anon／authenticated（service_role 依 default privileges 持有）。兩支自癒在候選查詢與迴圈內取鎖後各判一次，同一次呼叫內前一筆補綁推薦人後，後續單照擋 |
+| `log_referral_reward_gated` | 首次發獎被閘門擋下的 error 告警（第 9 波 S9）：`source=apply_referral_side_effects`、`kind=reward_gated`、`reason`（`changed_after`／`referrer_mismatch`／`gate_error`）、`recipients`；同事件（`referee`＋`subscription_id`）未處理就不重寫，該事件已有任一代獎金列就不寫；寫入失敗退回精簡版（`degraded=true`）。處理見〈補發漏發獎金〉 |
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
@@ -98,7 +99,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。
 - **error**：錢或會籍需要人確認的——已付款但收斂失敗、找不到訂單、金額不符、查詢層失敗下將標 expired、PayUni 查詢正控失敗、notify／return
-  驗章失敗、SQL 側 `repair_*` 失敗、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗，以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
+  驗章失敗、SQL 側 `repair_*` 失敗、首次發獎被閘門擋下（【獎金未發・請開 Claude 判定】）、自癒後仍缺推薦碼（【推薦碼未建立・請開 Claude 補建】）、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗，以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
   （`payuni-merchant`：`DEF01006`、`UPP02085`、或非 SUCCESS 且無 `ResCode`，碼表在 `payuni-rejection.ts` 檔頭）與
   一小時內 ≥3 位不同使用者連續失敗（`payuni-failure-burst`）。
   排程類：對帳查詢**擲錯**全滅（`checked ≥ 2`，502）或過半（`checked ≥ 3`）——`query_all_failed`／`query_majority_failed`，
@@ -146,6 +147,18 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 ## 補發漏發獎金
 
 收到「【獎金未發】」告警時，開一個 Claude Code session 照本段處理（W6-23；以 service_role 在 SQL Editor 執行，目前沒有後台工具）。
+兩種：【獎金未發・請開 Claude **補發**】＝系統發放失敗（錯誤、互鎖）；【獎金未發・請開 Claude **判定**】＝首次發獎被閘門擋下
+（`context.kind=reward_gated`，第 9 波 S9）——付款後推薦關係有變動（`reason=changed_after`）、推薦人資料兩處不一致（`referrer_mismatch`）
+或閘門判定出錯（`gate_error`），三代一筆都沒發、自癒也不會補，**一律走第 2 步交業主裁**。`gate_error` 在後台沒有對應標籤（查帳依現況重判，
+可能顯示「缺漏」），以告警為準，不要因後台寫「缺漏」就直接補。該事件若當初已發過部分代數（例如只補了第 1 代），之後被擋時其餘各代
+**不另告警**，以後台推薦樹為準。
+
+**已知限制（W9-24）**：某位有推薦碼的會員 R 的「會員資料推薦人」與推薦邊不一致時（`reason=referrer_mismatch`），R 推薦的會員（R 為第 1 代）
+與其推薦的會員（R 為第 2 代）**每一筆付款（含續約）都會被擋、逐筆推一則**，直到把 R 修成一致——依〈補寫推薦連結〉以會員資料為準補寫
+推薦邊（或依業主裁示改會員資料），修好後各筆依第 2 步判定補發。預設推薦人帳號若處於此狀態，每筆首購補綁都會被擋，優先處理。
+
+**會員詢問（客服口徑，W9-21）**：被擋的事件推薦人看不到這筆獎金（任務進度照常會動）。裁決前回「這筆獎金審核中」；
+原因涉及其他會員的推薦關係變動，**僅供內部、不對會員說**。業主裁補並補完後回「審核完成，獎金已入帳」；裁不補回「審核完成，這筆付款不符合發放條件」。
 
 1. 找告警（`context` 有 `referee`、`generation`、`beneficiary`、`amount`、`subscription_id`／`claim_id`、`trade_no`、
    `sqlstate`、`sqlerrm`；訊息裡的任務續約只寫 `claim_id` 前 8 碼，完整值看 context）：
@@ -249,6 +262,12 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **context**：`user_id`（會員）、`referrer_id`（推薦人）、`subscription_id`、`trade_no`。
 
+**首次發獎被閘門擋下的事件（第 9 波 S9，業主 Q2「只擋錢」）**：三代不發，但新推薦人數 +1 與推薦王對帳**照做**，記給**現況**第 1 代。
+付款人本人在付款後被別的路徑改了推薦人時，這筆會記給現況推薦人而不是付款當下那位。業主裁「記錯人」時的撤銷：刪該配對
+（`delete from public.referral_pair_history where referrer_user_id = '<現況推薦人>' and referee_user_id = '<user_id>'`）、
+把 `task_progress` 該月桶移除這位會員並 `total_referrals - 1`、作廢因此多發且**尚未領取**的推薦王 credit（已領取者另報業主）；
+再依第 2 步以付款當下那位推薦人手動補。每一步先回報業主、同意才執行。
+
 1. 查是否已補計：
 
    ```sql
@@ -332,17 +351,22 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 ## 補建推薦碼
 
-**何時看到**：這類告警**不推 LINE、不會主動通知**，靠下面的查詢或會員反映「沒有推薦碼」發現。來源是付款時建推薦碼失敗的 warning
-（`source=apply_referral_side_effects`、`context.step=referral_code`）。平常 `repair_orphaned_payments` 會在會員載入個人頁時補建；
-但付款人或第 1、2 代的推薦人在該筆付款後變動過時，自癒閘門會整筆擋下，連推薦碼也不補（第 9 波 S4，W9-13）。
+**何時看到**：兩種來源。(1) 付款時建推薦碼失敗的 warning（`source=apply_referral_side_effects`、`context.step=referral_code`，**不推 LINE**）。
+平常 `repair_orphaned_payments` 會在會員載入個人頁時補建；但付款人或第 1、2 代的推薦人在該筆付款後變動過時，自癒閘門會整筆擋下，
+連推薦碼也不補（第 9 波 S4，W9-13）。(2) 因此 repair 跑完仍缺碼時寫 **error**（推 LINE）「【推薦碼未建立・請開 Claude 補建】單號 …」
+（`source=repair_orphaned_payments`、`context.kind=referral_code_missing`、`referee`、`trade_no`，第 9 波 S9）。同會員寫過一次、且其後沒有新開通的
+訂閱就不再寫——**不論是否已標處理**，所以標處理前先把碼補好或確認業主裁定不補；同一次 repair 若補發本身失敗，會與
+`repair_orphaned_payments` 的失敗告警並存。
 
-**context**：`user_id`、`subscription_id`、`step`。
+**context**：warning 為 `user_id`、`subscription_id`、`step`；error 為 `kind=referral_code_missing`、`referee`（會員）、`trade_no`（最新一筆已完成單）。
 
 1. 找告警：
 
    ```sql
    select id, created_at, context from public.system_alerts
-    where source = 'apply_referral_side_effects' and context->>'step' = 'referral_code' and resolved_at is null
+    where ((source = 'apply_referral_side_effects' and context->>'step' = 'referral_code')
+        or (source = 'repair_orphaned_payments' and context->>'kind' = 'referral_code_missing'))
+      and resolved_at is null
     order by created_at desc;
    ```
 
@@ -475,6 +499,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261124000001_payuni_query_controls` | PayUni 查詢正控紀錄表（W6-36、W7-2）；純新增，新舊 Edge／DB 任意組合都不 500 |
 | `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
 | `20261208000001_alert_gaps_reconcile_timeout` | `resolve_order_open_alerts` 多認對帳單筆例外 warning（`kind=reconcile_exception`）；`complete_paid_pending_order` 的 handler 多接 `query_canceled`（57014）寫 `open_failed` |
+| `20261209000001_referral_first_award_gate` | 首次發獎閘門（另：PayUni 只回 AuthDay 時事件時點取 greatest(當日 00:00, 建單)）：`apply_referral_side_effects` 發三代前過 `referral_event_gate`（放在補綁預設推薦人、寫推薦邊之後），被擋只不發三代並寫 `log_referral_reward_gated`；`repair_orphaned_payments` 跑完仍缺推薦碼寫 `referral_code_missing` error |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
