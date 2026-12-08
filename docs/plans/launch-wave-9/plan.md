@@ -141,6 +141,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/08 11:17 | 主 session 正式站重跑 W8-17（業主核准）：(a) late 0／付款交易內寫入 1（同 12/03 那筆）、(c) 0；正式站 migrations ≥20261201 無（4a 預期）。develop deploy run 47810225451 attempt 1 因 CLI 下載 HTTP 403 失敗（#567，暫時性）→ 重跑一次成功：108 支、Edge v953→v954→v955；#567 關 | 開晉升 |
 | 12/08 11:25 | **開晉升 PR #568**（develop→main，已訂閱）：#548＋#553、#554、#555、#557、#558、#559、#560、#561、#562、#565（＋文件 #551、#566）。**develop 凍結**；#563、#564 晉升後合 | journey-full 綠 → merge commit → 4a → 業主核准 production → /health sha＋edgeVersion |
 | 12/08 12:05 | #568 CI 全綠（journey-full success、ci-ok success）；合併前正式站 Edge＝v250 → 以 merge commit 合併 **9569f5f**。**4a 通過**：正式站 schema_migrations 已有 `20261201000001`／`20261206000001`／`20261207000001`／`20261208000001`。合併後 Edge 仍 v250（核准前未換版）。deploy run 47981587141 等 `production` 核准（顯示 head＝develop tip 461d73a，屬預期） | 業主核准 → `/health` sha＋edgeVersion → 合 #563、#564 → 上線後現場 → R9 |
+| 12/08 23:50 | **業主核准 production → 第 9 波上線**：deploy run 47981587141 成功——migration 108 支、Edge v250（核准前不變）→ secrets set v251 → 部署後 **v252**，`/health` sha＝**9569f5f**（第 1 次探測即對上）。develop 解凍；通知 S9（#564）、S10（#563）rebase | 合 #563、#564；上線後 24～48 小時現場（W4-26）→ 開 R9 |
 
 ## A. 上游與現況
 
