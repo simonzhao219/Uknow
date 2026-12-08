@@ -137,6 +137,9 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/07 00:37 | S9 完成 **#564**（head 3c81e9b4，CI 全綠 719 passed）：migration `20261209000001`——`apply_referral_side_effects` 於 3b 後、3c 前過 `referral_event_gate`（事件時點＝付款時點），被擋只跳三代、寫【獎金未發・請開 Claude 判定】，閘門擲錯 fail-closed；`repair_orphaned_payments` 缺碼寫【推薦碼未建立・請開 Claude 補建】。紅綠：A 紅 b04afabf／4befde1d → 綠 12ed7135；B 紅 f03ae089 → 綠 7078827e；B2／B3 綠。偏離：heal-lock-split fixture 校正（業主於 S9 核准）。派獨立審查（W9-6）。派工範本 `-f body=@` 改 `-F`（S9 指出） | 審查結果；不趕本次晉升 |
 | 12/07 02:09 | S9 W9-24 修正（紅 27cbe2bc → 綠 9d588651，api-tests 721 passed）：P1-1 於 migration 加第 4 段重定義 `process_successful_payment`（基準 `20261117000001`，AuthDay 有、AuthTime 空時 `v_paid_at := greatest(當日 00:00, 建單時點)`；效期錨點不變）；P2-1 double-checked 鎖；P2-2 coalesce；README 寫 mismatch 已知限制。請原審查員複核（動核心付款函式） | 複核結果；不趕本次晉升 |
 | 12/07 02:24 | S9 W9-25 nit (a) 完成：#564 head 4ff8f232 CI 綠，只改測試 fixture（推薦人時點固定為 least(台北今日 00:00 與現在中點, now()−2 分)，不再依賴執行時段）；維持 ready，晉升後合 | 晉升後通知 S9（#564）、S10（#563）rebase 合併 |
+| 12/07 19:22 | 第 8 波主 session 回報上線後現場（12/06 05:09～12/07 06:00 UTC）：Edge 零 4xx／5xx、postgres ERROR 0、新增／未處理告警 0、排程 30 輪全成功、正控 success——無擋晉升異常；#551（R8）、#566（第 8 波收尾）合進 develop（461d73a），第 8 波結案 | — |
+| 12/08 11:17 | 主 session 正式站重跑 W8-17（業主核准）：(a) late 0／付款交易內寫入 1（同 12/03 那筆）、(c) 0；正式站 migrations ≥20261201 無（4a 預期）。develop deploy run 47810225451 attempt 1 因 CLI 下載 HTTP 403 失敗（#567，暫時性）→ 重跑一次成功：108 支、Edge v953→v954→v955；#567 關 | 開晉升 |
+| 12/08 11:25 | **開晉升 PR #568**（develop→main，已訂閱）：#548＋#553、#554、#555、#557、#558、#559、#560、#561、#562、#565（＋文件 #551、#566）。**develop 凍結**；#563、#564 晉升後合 | journey-full 綠 → merge commit → 4a → 業主核准 production → /health sha＋edgeVersion |
 
 ## A. 上游與現況
 
