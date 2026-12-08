@@ -15,12 +15,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminWithdrawalRecord, AdminWithdrawalsResponse } from '@contract';
-import { apiErrorFromBody } from '../../utils/apiClient';
 import { stubMediaQuery, stubMediaQueryWithControl } from '../../test-utils/stubMediaQuery';
 import { nextStamp } from '../../hooks/useLatestRequest';
 import { type AdminCache, type AdminSlot, createAdminCache } from './adminCache';
 import type { AdminBusy } from './adminBusy';
 import { WithdrawalManagement, type WithdrawalQuery } from './WithdrawalManagement';
+import { closeWithEscape } from '../../test-utils/radixEscape';
 
 afterEach(cleanup);
 
@@ -128,16 +128,6 @@ describe('WithdrawalManagement', () => {
     // 而那正是 W1 要的形狀，不是重複渲染的瑕疵。
     await screen.findAllByText('王小明');
     expect(load).toHaveBeenCalledTimes(2);
-  });
-
-  it('搜尋命中過多（422）時錯誤態顯示後端訊息而非通用錯誤', async () => {
-    const tooMany = apiErrorFromBody(
-      { error: { message: '符合的會員過多，請輸入更完整的姓名' } },
-      422,
-    );
-    renderConsole({ loadWithdrawals: vi.fn().mockRejectedValue(tooMany) });
-
-    expect(await screen.findByText('符合的會員過多，請輸入更完整的姓名')).toBeTruthy();
   });
 
   it('沒有任何申請時顯示空態而非空白表格', async () => {
@@ -1438,8 +1428,7 @@ describe('WithdrawalManagement 手機版的確認閘門', () => {
     const more = await screen.findByRole('button', { name: /的更多操作/ });
     fireEvent.keyDown(more, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: '查看歷史' }));
-    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('dialog'));
     await waitFor(() => expect(document.activeElement).toBe(more));
   });
 
@@ -1890,8 +1879,7 @@ describe('WithdrawalManagement 焦點後備', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
 
     fireEvent.click(trigger);
-    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await closeWithEscape(await screen.findByRole('alertdialog'));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 

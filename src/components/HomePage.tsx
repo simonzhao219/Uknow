@@ -319,7 +319,11 @@ export function HomePage() {
       const supabase = createClient();
       const listings = await fetchListingsPaged<any>(
         () =>
-          supabase.from('public_listings').select('*').order('created_at', { ascending: false }),
+          supabase
+            .from('public_listings')
+            .select('*', { count: 'exact' })
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false }),
         (from, to) =>
           supabase
             .from('public_listings')

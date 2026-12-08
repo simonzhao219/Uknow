@@ -67,12 +67,13 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `register_profile` | Step 2 資料寫入：與付款完成共用 profiles 列鎖，註冊完成後拒寫（只給 service_role） |
 | `request_withdrawal` / `confirm_withdrawal_collection` | 提領申請與查收 |
 | `admin_update_withdrawal_status` | 管理端審核（含退件退款） |
-| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02` |
+| `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02`。前兩支的候選閘門＝`referral_heal_gate_ok`，與後台查帳同一規則（第 9 波 S4）：付款人或第 1、2 代的推薦人在事件後才變動／實際寫入、或第 1、2 代推薦人與推薦邊不一致 → 整筆不補（含缺推薦碼的修復） |
+| `referral_event_gate` / `referral_heal_gate_ok` | 事件能否依現況推薦鏈判定的唯一規則（回 null 或 `changed_after`／`referrer_mismatch`），後台 `admin_referral_evaluate_event` 與兩支自癒共用；後者以 `referral_award_chain` 取收獎人。供內部呼叫；不授權 anon／authenticated（service_role 依 default privileges 持有）。兩支自癒在候選查詢與迴圈內取鎖後各判一次，同一次呼叫內前一筆補綁推薦人後，後續單照擋 |
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
-| `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，之後開通成功自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
-| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單非 completed 回 0（只給 service_role；見〈告警 severity〉） |
+| `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗（含 `statement_timeout`／取消的 57014，第 9 波 S5）寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，寫完當場再收斂一次——同單已被 notify 開通就標掉（第 9 波 S1），之後開通成功也自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
+| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）與對帳單筆例外 warning（`kind=reconcile_exception`，第 9 波 S5）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單非 completed 回 0（只給 service_role；見〈告警 severity〉） |
 | ~~`referral_tree`~~ | 已於 20261110000002 移除(無呼叫者,且曾以真名暴露三代下線;三代樹由 Edge Function 組出並遮罩) |
 | `validate_referral_code` | 註冊頁推薦碼驗證（排除停權推薦人；只給 service_role，經 `GET /referrals/validate/:code`） |
 | `find_auth_user_by_email` | 以 email 精確查 auth.users 的帳號狀態（只給 service_role；由 `/auth/check-email` 與 Email 邀請的 `/referrals/invites`、`/auth/invite/accept` 呼叫） |
@@ -133,8 +134,9 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 - **開通失敗告警自動收斂**（`resolve_order_open_alerts`）：同一張單「付了錢、沒開通」最多在三處各寫一則 error——
   notify／對帳查詢的 RPC 擲錯（`resolveOrderFromPayUni`「付款處理失敗，需人工介入」，`kind=process_failed`）、對帳收斂失敗
   （`reconcile-pending-payments`／`resolve_failed`）、heal 開通擲錯（`complete_paid_pending_orders`／`open_failed`）。之後不論由哪條路徑開通
-  （heal、notify 重送、對帳查詢），訂單一變 `completed` 三則一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
-  `unknown_trade_status` 不在此列，仍要人工標。
+  （heal、notify 重送、對帳查詢），訂單一變 `completed` 這些同單開通相關告警一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
+  `unknown_trade_status` 不在此列，仍要人工標。對帳單筆例外的 warning（`reconcile-pending-payments`／`kind=reconcile_exception`）
+  同樣在同單開通後自動標處理（第 9 波 S5）；整批失敗告警與 reconcile_unknown_at／expired 寫入失敗不在此列。
 - **持卡人級拒絕**（帶 `ResCode` 的 `CREDIT*`）單筆不告警：使用者自己看得到、可以重試。
 - **warning**：對帳的單筆例外（標 expired 失敗、單筆查詢例外）——下一輪排程會自行重試，沒有持久後果。
   pg_cron 觸發的照片清理有物件刪不掉（`not_removed`）也是 warning。
@@ -151,13 +153,15 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```sql
    select id, created_at, message, context from public.system_alerts
     where source in ('pay_referral_generations', 'apply_referral_side_effects', 'claim_referral_king_reward')
-      and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面三節）
+      and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面〈補寫推薦連結〉〈補計任務進度〉〈補綁預設推薦人〉〈補建推薦碼〉）
       and resolved_at is null
     order by created_at desc;
    ```
 
 2. 先在後台推薦樹打開這位付款人（`referee`），看該筆付款三代的判定：**「無法判定」**（付款後推薦人或推薦連結變過、
-   或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
+   含晚到開通（推薦人在付款後才實際寫入）、或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
+   自癒對「無法判定」的事件同樣不補（同一閘門），所以這類告警不會自行消失：業主裁「不補」就直接跳到第 4 步標處理，並在回報裡註記原因；
+   裁「照現況補」才走第 3 步。
    不是無法判定，才以 `referral_award_chain` 回的收獎人為準（`beneficiary` 只是第 1 代；第 2、3 代不要自己沿
    `referral_edges` 找——chain 與發獎函式同一套讀法與成環停發條件）：
 
@@ -192,7 +196,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 4. 標成已處理：`update public.system_alerts set resolved_at = now() where id = <告警 id>;`
 
-以下四節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
+以下五節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
 與查到的現況回報業主，同意後才執行**；只查詢、標處理不必等。告警去重只留第一次的 `sqlerrm`，要看當下錯誤就請會員重新載入
 個人頁（觸發自癒）後看資料庫 log 的 warning。
 
@@ -200,7 +204,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **何時看到**：LINE「【推薦連結未寫入・請開 Claude 補寫】單號 …：之後二代三代獎金會漏發。」（`source=apply_referral_side_effects`、
 `context.step=referral_edge`）。這位會員付款時推薦人已在，但 `referral_edges` 沒寫成；之後**以這位會員為第 1 代推薦人**的付款，
-第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 只看第 1 代缺漏）。
+第 2、3 代都會查不到人而靜默不發。這不會自癒（`repair_orphaned_payments` 沿推薦邊找第 2、3 代缺漏，這位會員的邊缺列就找不到）；而且推薦邊缺列時，以這位會員為第 1、2 代的付款在自癒與後台都判「無法判定」、整筆不補，補寫連結後才恢復。
 
 **context**：`user_id`（會員）、`referrer_id`（付款當下的推薦人）、`subscription_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
@@ -309,7 +313,9 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
    ```sql
    begin;
-   select set_config('uknow.referred_by_changed_at', '<付款 completed_at>', true);
+   -- 時點用子查詢取，不要手貼：Dashboard 顯示的精度可能少於微秒，貼錯會讓本人那筆在推薦樹查帳變「無法判定」
+   select set_config('uknow.referred_by_changed_at',
+     (select completed_at::text from public.payment_orders where transaction_id = '<trade_no>'), true);
    update public.profiles
       set referred_by_user_id = (select referrer_user_id from public.validate_referral_code('<預設碼>')),
           referred_by_code = '<預設碼>', referred_by_is_default = true
@@ -320,7 +326,37 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
    ```
 
    再請會員重新載入個人頁（`repair_orphaned_payments` 會補推薦連結、三代獎金與任務進度），或依〈補發漏發獎金〉手動補。
-4. **確認**：`referred_by_user_id` 有值、該筆付款三代依 `referral_award_chain` 已發；標告警處理。
+   以付款時點補綁時，本人這筆仍照補；但若第 1、2 代在這筆付款之後才換過推薦人，自癒同樣不補（見〈補發漏發獎金〉第 2 步）。
+4. **確認**：`referred_by_user_id` 有值、該筆付款三代依 `referral_award_chain` 已發（後台推薦樹這筆付款照常判定，
+   不是「無法判定」——`referred_by_written_at` 記補綁當下，但推薦人變動時點等於這筆付款時點，閘門視為本人這筆寫的）；標告警處理。
+
+## 補建推薦碼
+
+**何時看到**：這類告警**不推 LINE、不會主動通知**，靠下面的查詢或會員反映「沒有推薦碼」發現。來源是付款時建推薦碼失敗的 warning
+（`source=apply_referral_side_effects`、`context.step=referral_code`）。平常 `repair_orphaned_payments` 會在會員載入個人頁時補建；
+但付款人或第 1、2 代的推薦人在該筆付款後變動過時，自癒閘門會整筆擋下，連推薦碼也不補（第 9 波 S4，W9-13）。
+
+**context**：`user_id`、`subscription_id`、`step`。
+
+1. 找告警：
+
+   ```sql
+   select id, created_at, context from public.system_alerts
+    where source = 'apply_referral_side_effects' and context->>'step' = 'referral_code' and resolved_at is null
+    order by created_at desc;
+   ```
+
+2. 確認仍缺：`select id, code, status from public.referral_codes where user_id = '<user_id>';` 已有 active 碼就跳到第 4 步。
+   仍缺時，回報業主要一併說明：這通常是自癒閘門擋下的情形（後台推薦樹該會員的付款多半判「無法判定」），三代獎金也不會自動補，
+   要另依〈補發漏發獎金〉第 2 步處理。
+3. 回報業主，同意後補建：
+
+   ```sql
+   insert into public.referral_codes (user_id, code, status, subscription_id)
+   values ('<user_id>', public.generate_referral_code(), 'active', '<subscription_id>');
+   ```
+
+4. **確認**：該會員有一筆 active 推薦碼、會員端推薦頁看得到；標告警處理。
 
 ## 已付款未開通
 
@@ -331,8 +367,10 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **context**：`order_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
-1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就只標處理。
-2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪。連續幾輪失敗看
+1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就跑
+   `select public.resolve_order_open_alerts('<order_id>');`（同單開通相關告警一起標掉，回傳標掉的列數；單不是 `completed` 時回 0、
+   不動任何列），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
+2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪；`57014` 是逾時或被取消（開通已整段回滾），偶發等下一輪，反覆出現就查開通途中等的鎖或慢查詢。連續幾輪失敗看
    `GET /internal/scheduler-health` 的 reconcile `healFailedStreak`。
 3. 修好原因後（動資料或程式都先回報業主；重跑會開通訂閱並發獎，也要先回報）可立即重跑一次：`select public.complete_paid_pending_order('<order_id>');`
    回 `completed` 即成功；`amount_mismatch` 改走金額不符的人工裁決。
@@ -436,6 +474,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261115000001_batch_heal_lock_split` | 自癒改逐筆一個交易（拆掉批次 heal 與線上付款的 profiles 互鎖）；三代獎金失敗改 error 告警；帳本 summary 記 heal 計數與 `unknownByReason`；`invoke_internal_endpoint` 加 `p_trigger` |
 | `20261124000001_payuni_query_controls` | PayUni 查詢正控紀錄表（W6-36、W7-2）；純新增，新舊 Edge／DB 任意組合都不 500 |
 | `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
+| `20261208000001_alert_gaps_reconcile_timeout` | `resolve_order_open_alerts` 多認對帳單筆例外 warning（`kind=reconcile_exception`）；`complete_paid_pending_order` 的 handler 多接 `query_canceled`（57014）寫 `open_failed` |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。

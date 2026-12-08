@@ -1,0 +1,1 @@
+{"branch": "refactor/frontend-bundle-slim", "ended": "2026-12-06T13:20:06+00:00", "fired": {}, "passed": {"bash-guard": 25, "check-output-filter": 25, "deletion-residue-check": 12, "model-effort-advisor": 13}, "session": "436824f0787f", "started": "2026-12-06T12:53:11+00:00"}

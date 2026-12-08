@@ -1,0 +1,5 @@
+{"branch": "claude/uknow-wave-8-lead", "ended": "2026-12-06T06:22:23+00:00", "fired": {}, "passed": {"bash-guard": 9, "check-output-filter": 9, "deletion-residue-check": 7, "model-effort-advisor": 7}, "session": "e4f02ec3cacb", "started": "2026-12-06T06:04:43+00:00"}
+{"branch": "claude/uknow-wave-8-lead", "ended": "2026-12-06T06:52:40+00:00", "fired": {}, "passed": {"deletion-residue-check": 2, "model-effort-advisor": 2}, "session": "ea0b74f64889", "started": "2026-12-06T06:50:29+00:00"}
+{"branch": "claude/uknow-wave-8-lead", "ended": "2026-12-07T06:00:37+00:00", "fired": {}, "passed": {"model-effort-advisor": 1}, "session": "480737347865", "started": "2026-12-07T06:00:37+00:00"}
+{"branch": "claude/uknow-wave-8-lead", "ended": "2026-12-07T07:30:51+00:00", "fired": {}, "passed": {"model-effort-advisor": 1}, "session": "04c19c13e570", "started": "2026-12-07T07:30:51+00:00"}
+{"branch": "claude/uknow-wave-8-lead", "ended": "2026-12-07T11:22:37+00:00", "fired": {}, "passed": {"bash-guard": 1, "check-output-filter": 1}, "session": "7f8a899fe131", "started": "2026-12-07T11:22:37+00:00"}

@@ -3592,7 +3592,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   scheduled-job-runs net schema）固定紅、與 diff 無關，疑 CLI 預設權限與 CI 不同；以 CI api-tests 為準。
 - **把關鍵防線做突變驗證**（可複用做法）：P0 級的「呼叫端雙保險」先拿掉再跑對應測試，確認會轉紅，再還原——比只看測試綠更能證明測試守得住。
 
-## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`docs/plans/launch-wave-7/review.md`）
+## 2026-11-29｜漏網（流程、環境）｜第 7 波審查（`git show 4808ac0:docs/plans/launch-wave-7/review.md`）
 
 - **部署途徑的假設寫進四處文件，卻沒人對照平台文件查證**（漏網，流程）：CLAUDE.md「核准前不會動到線上」、〈慣例〉人工 4a、規則 14
   「Migration 由整合、Edge 由 workflow，兩者各走各的」、`supabase/README.md` 部署段，都假設 Supabase GitHub 整合只套 migration。
@@ -3610,7 +3610,9 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 - **排程 journey f70 第 3b～10 章 8 條紅，成因是 PayUni sandbox 商店刷卡額度用罄**（run 46199704664，develop `b7e5e85`）：失敗當下 sandbox
   頁面文字為「商店信用卡收款額度已達上限，無法進行信用卡交易」，送出後彈框「填寫有誤，請重新確認」；欄位值正確，非選擇器或 harness 問題。第 10 章
-  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。
+  等不到「獎勵-子代續約」是上游付款失敗的連帶結果。~~`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。~~
+  **更正（第 8 波 R8）**：journey-full 是 `payment_mode: sandbox`（`ci.yml`），#537 在 11/26 以 sandbox 綠——額度是 11/26～11/28 間用罄的；
+  第 8 波 #550 的 journey-full 就被 sandbox 狀態（UPP02085、403）擋了兩次（launch-wave-8 plan §8 12/01 02:16）。
   處置：#539 留言判讀後關閉，未開修復 PR。
 - **同因重複**：2026-09-12 起排程每週紅（見 2026-10 月「地區封鎖」段）、本次為又一次，已達「同因 ≥2 次」。排程每週白開一個付費
   Supabase preview branch。待業主裁決：(a) 排程改 webhook 模式、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置測試商店額度。
@@ -3635,3 +3637,66 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   **可複用原則**：把關設定檔語意時用該格式的解析器（標準庫有就用），不要用 regex 猜語法；表格案例要列出格式允許的等價寫法。
 
 處置：本 PR（`fix/edge-deploy-gate`）收；develop 驗證交主 session（PR 內文的驗證步驟）。
+
+## 2026-11-30｜環境、測試陷阱｜推薦樹換線實際寫入時點（第 8 波 S5；R6 P2-4）
+
+- **雲端容器其實跑得動 `deno task test:db`**：〈慣例〉寫「留給 CI」，但本 session 實測可行——`dockerd &` 手動起 daemon；
+  `supabase start -x studio,logflare,vector,supavisor,imgproxy,edge-runtime,realtime,mailpit,kong,postgrest`（kong、postgrest 的映像
+  被 proxy 擋：ECR「Data limit exceeded」、ghcr blob 403）；另 `docker run --network supabase_network_<ref> postgrest/postgrest:v14.1`
+  （Docker Hub 拉得到）；再用一支 node 反向代理把 `127.0.0.1:54321` 的 `/auth/v1`、`/rest/v1` 轉給 gotrue／postgrest 容器 IP。
+  結果：推薦、付款相關套件全可跑；Storage 與邀請信類 47 案仍敗（未代理 /storage/v1、未起 mailpit），與改動無關。
+  一階段一次本機紅綠，比每階段 push 等 CI 快一個數量級。→ 整併時評估寫進〈慣例〉雲端 session 須知（附上述步驟）。
+- **postgres.js 會把 `timestamptz` 參數截成毫秒**：`${row.at}::timestamptz` 這類寫法，server 描述參數型別後 driver 以 JS Date
+  序列化，微秒丟失；回寫到 DB 再跟 `completed_at`（微秒）比等號必然不等。S5 有 3 案因此紅、誤以為實作錯（逃生口 2，業主授權改造情境）。
+  **可複用原則**：DB 測試要「等於某欄的時點」時，一律在 SQL 內以子查詢／join 取那一欄，不要經 JS 繞一圈。
+  同一陷阱也在人工 SOP：`supabase/README.md`〈補綁預設推薦人〉第 3 步已改為子查詢取 `completed_at`，不手貼。
+- **殘留（第 9 波候選，動錢路徑，W8-16）**：§8.3 自癒閘門只看 `referred_by_changed_at`，晚到換線後下游付款若當初發獎失敗，
+  自癒會依現況補給新推薦人；查帳閘門已改看 `referred_by_written_at`，自癒未改。
+- **bundle**：總 JS raw 本工項後為 1984.0／1984（實際餘裕約 10 B），下一個動前端的工項幾乎必然要 W7-12 授權。
+
+處置：本 PR（`feature/referral-rewire-written-at`）收；雲端 DB 測試作法待整併。
+
+## 2026-12-06｜環境、測試陷阱｜自癒寫告警後再收斂（第 9 波 S1；R8 P2-1）
+
+- **2026-11-30 的雲端 `test:db` 作法要補一步**：本機 supabase 的 service_role 金鑰現為 ES256（`test-helpers.ts` 內建的也是），
+  手動起的 PostgREST 只給 `PGRST_JWT_SECRET=<HS256 字串>` 會回「No suitable key or wrong key type」。改把 auth 容器的
+  `GOTRUE_JWT_KEYS`（拿掉私鑰 `d`）＋HS256 oct key 組成 JWKS 傳給 `PGRST_JWT_SECRET`。其餘同 11-30 節（dockerd、`supabase start -x …`、
+  node 反向代理 `/auth/v1`、`/rest/v1`）。
+- **postgres.js 的查詢是 lazy**：`const p = sql\`…\`` 不 await／不 `.execute()` 就不會送出。造並發交錯（先送 A、等 A 卡鎖、再動 B）
+  時一定要 `.execute()`，否則「等 A 卡鎖」永遠等不到，看起來像造序寫錯。
+- **可複用造序法**：要證「handler 寫告警的那一刻，別的交易已提交」時，在 `system_alerts` 掛 before insert 觸發器讓該則等一把
+  advisory lock（測試端先握），從 `pg_stat_activity` 等到 `wait_event='advisory'` 再動另一條連線、放鎖——不靠 `pg_sleep`，可重現。
+
+處置：本 PR（`fix/self-heal-open-alert-resolve`）收；11-30 節的作法整併進〈慣例〉時一併帶上 JWKS 這步。
+
+## 2026-12-06｜環境、流程｜自癒閘門看上游（第 9 波 S4；W9-10、W9-13）
+
+- **雲端本機 supabase 這次起不來**：11-30／12-06 節的作法前提是映像拉得到。本 session 在 ghcr blob 收到 403（proxy 不允許
+  pkg-containers.githubusercontent.com），Docker Hub 收到 429，postgres 與 gotrue 都拉不下來。改用「紅燈 commit 先推、到 CI api-tests
+  看斷言紅，再推綠燈」逐階段驗證：一輪約 6 分鐘，比本機慢，但證據等級相同（紅燈＝斷言紅，log 可查）。
+  **可複用**：把下一階段的紅燈和本階段的綠燈疊在同一次 push，一個 CI run 同時證明「上一階段綠、這一階段紅」，可省一半輪數。
+- **特性測試翻轉成規格測試的路徑可行**：調查 PR（#556）只釘現況，修法 PR cherry-pick 後改名、把斷言翻成新規則，就是紅燈。
+  紅燈證據直接說明「這是被翻轉的那個行為」，比重寫清楚。
+- **規則收斂成單一函式**（`referral_event_gate`）：後台與自癒共用，後台簽章不變，靠既有後台 DB 測試全綠守住「判定不變」。
+  審查時抓到的成環語意差異（自己重讀鏈 vs 用 `referral_award_chain`）只有在單一實作下才會自動消失。
+  可複用原則：**兩條路徑要判同一件事時，共用的是規則函式，不是「兩份實作加等價測試」**。
+
+處置：本 PR（`feature/self-heal-upstream-gate`）收；雲端 DB 測試的映像依賴整併進〈慣例〉時一併註記。
+
+## 2026-12-06｜漏網（流程、環境）｜第 8 波審查（`docs/plans/launch-wave-8/review.md`）
+
+- **雲端 worker 重啟會關掉 Supabase MCP 的核准視窗**（環境）：S2 要的告警形狀唯讀 SQL 兩次卡在核准視窗，worker 重啟後視窗消失、請求等於沒送；
+  最後靠業主在場時主 session 代跑（launch-wave-8 plan §8 11/30 14:50、15:45）。教訓：需要核准的 MCP 查詢**排在業主在場的時段一次送完**，
+  沒人按就改用文字列出查詢、等業主回覆，不要反覆重送。
+- **PayUni sandbox 換商店的連鎖**（環境）：舊商店額度用罄 → 業主建新商店、換 GitHub 與 develop Edge 的 `PAYUNI_TEST_*` → 新商店未開電子發票
+  （UPP02085）擋 journey → 開好後又遇 sandbox 對 runner 偶發 403 → 晉升 #550 從開 PR 到合併 5 天；develop 正控仍查舊商店的樣本，
+  `control_failed` 要等新商店有 completed 單才會收斂。教訓：**換外部測試帳號是一次多環節變更**——開通項（電子發票等）、所有存憑證的地方、
+  依賴舊帳號資料的排程（正控樣本）要列成清單一起核。sandbox 狀態直接擋晉升閘門（journey-full 是 sandbox 模式，見本檔 2026-11-30 #539 節的更正）。
+- **標「未驗證」的根因被當成已修**（流程）：S6 #545 PR 內文寫明 PhotoPicker 冷啟動根因「本機沒能重現、屬推論」，審過合併；隔天同一案再紅，T2 才找到
+  Radix layer 登記空窗。教訓：**PR 自述未驗證的根因，審查要當成「未修、只加了緩解」**，在 plan §8 列追蹤，不要關掉該 flake 的候選。
+- **同類掃描只掃被點名處**（漏網，流程）：W8-10 P2-1 點名 Edge 端的「notify 先收斂」競態，修補只做在 Edge，SQL 自癒端同型窗口沒掃（R8 P2-1）；
+  T2 修 PhotoPicker 的 Esc 空窗時只 grep 同檔，MemberManagement 兩案同型（R8 P2-5）。**可複用原則**：修一個競態／時序 bug 時，掃描範圍是
+  「同一個機制」（同一種鎖釋放順序、同一個元件庫行為），不是「同一個檔案」或「審查點名的那一端」。
+- **雲端本機 DB 測試做法**：S5 已記（2026-11-30 節），待整併進〈慣例〉（R8 §6.2）。
+
+處置：本 PR（`docs/wave8-review`）記；P2-1、P2-5 列第 9 波候選。

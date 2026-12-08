@@ -1380,8 +1380,6 @@ app.get('/admin/features', (c) => {
 // 所有 /admin/** 路由統一守門：requireAuth + profiles.is_admin。
 // ============================================================
 
-const WITHDRAWAL_SEARCH_CAP = 150;
-
 // GET /admin/withdrawals?status=
 // 提領單列表（含申請人資料與身分證照片簽名網址）
 app.get('/admin/withdrawals', async (c) => {
@@ -1398,30 +1396,14 @@ app.get('/admin/withdrawals', async (c) => {
 
   const client = sb();
 
-  // 搜尋比對的是會員姓名，而姓名在 profiles——先解析出 user_id 集合再篩提領單。
-  // 空集合要當成「查無此人」而不是「不篩」，否則搜尋不到的字串會回傳全部。
-  let searchUserIds: string[] | null = null;
-  if (search) {
-    // 命中上限 WITHDRAWAL_SEARCH_CAP：再多的 id 塞不進 .in() 的 URL，也不該靜默截斷——
-    // 多撈 1 筆偵測超量，超過就明確回 422 請使用者縮小條件。
-    const { data: hits, error: hitsErr } = await client.from('profiles')
-      .select('id')
-      .ilike('name', `%${search}%`)
-      .order('id', { ascending: true })
-      .limit(WITHDRAWAL_SEARCH_CAP + 1);
-    if (hitsErr) {
-      console.error('[admin/withdrawals] 會員搜尋失敗:', hitsErr);
-      return c.json({ error: { message: '查詢提領單失敗' } }, 500);
-    }
-    if ((hits ?? []).length > WITHDRAWAL_SEARCH_CAP) {
-      return c.json({ error: { message: '符合的會員過多，請輸入更完整的姓名' } }, 422);
-    }
-    searchUserIds = (hits ?? []).map((p: any) => p.id);
-  }
-
+  // 姓名搜尋：withdrawals 內連 profiles 的 name 做 ilike——篩選與分頁都在 DB 端，
+  // 不需先撈 ID 清單，也就沒有命中上限。user_id → profiles(id) 為單一關聯，
+  // !inner 讓不符的提領單整列剔除（而非只把 profiles 設 null）。
+  // 搜尋時才內連：沒搜尋就維持 select('*')，行為與回傳形狀不變。
   let query = client.from('withdrawals')
-    .select('*', { count: 'exact' })
+    .select(search ? '*, profiles!inner(name)' : '*', { count: 'exact' })
     .order('requested_at', { ascending: false })
+    .order('id', { ascending: false })
     .range(offset, offset + limit - 1);
   if (statusFilter && statusFilter !== 'all') query = query.eq('status', statusFilter);
   if (from) query = query.gte('requested_at', from);
@@ -1431,7 +1413,7 @@ app.get('/admin/withdrawals', async (c) => {
     end.setUTCDate(end.getUTCDate() + 1);
     query = query.lt('requested_at', end.toISOString());
   }
-  if (searchUserIds !== null) query = query.in('user_id', searchUserIds);
+  if (search) query = query.ilike('profiles.name', `%${search}%`);
 
   const { data: rows, count, error: listErr } = await query;
   // 金流後台必須能區分「查詢失敗」與「真的沒有提領單」——DB 故障
@@ -2497,7 +2479,7 @@ export async function resolveSystemAlerts(source: string, dedupe: Record<string,
 }
 
 /**
- * 同單已 completed → 標掉三種開通失敗告警（第 8 波 S2；R7 P2-1、W7-18）。判斷與比對全在
+ * 同單已 completed → 標掉同單開通相關告警（第 8 波 S2；R7 P2-1、W7-18；第 9 波 S5 擴及對帳例外）。判斷與比對全在
  * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
  */
 // deno-lint-ignore no-explicit-any
@@ -3110,10 +3092,15 @@ export async function reconcilePendingOrders(
       // 洗掉、擠掉真告警。這裡也不會造成靜默後果——例外直接 continue，訂單
       // 留在 pending 下輪再查，不會被標 expired。
       summary.queryErrors++;
+      // W9-7：帶 kind，同單之後開通時 resolve_order_open_alerts 才認得、能自動標掉
+      // （整批失敗與其他按單號的寫入失敗告警沒有這個 kind，不會被誤標）。
       await logSystemAlert('reconcile-pending-payments', {
+        kind: 'reconcile_exception',
         tradeNo: order.transaction_id,
         error: String(e),
       });
+      // 同 W8-10：擲錯到寫入之間同單若已被 notify 開通並收斂過，這則看不到——寫完補收斂一次。
+      await resolveOrderOpenAlertsBestEffort(order.id, client);
     }
   }
 
@@ -4286,13 +4273,17 @@ export function maskNameByGen(raw: string | null | undefined, gen: number): stri
 // attention 只需要一代的狀態，卻同樣載整張三代樹——日後若 profiling 顯示
 // attention／children 端點太重，從這裡細分（attention 只撈一代是第一刀）。
 async function loadNetwork(client: any, viewerId: string) {
-  const gen1Edges = await selectAllPages<any>((from, to) =>
-    client
-      .from('referral_edges')
-      .select('referee_user_id, referred_at', { count: 'exact' })
-      .eq('referrer_user_id', viewerId)
-      .order('referee_user_id', { ascending: true })
-      .range(from, to), 'referral_edges');
+  const gen1Edges = await selectAllPages<any>(
+    (from, to) =>
+      client
+        .from('referral_edges')
+        .select('referee_user_id, referred_at', { count: 'exact' })
+        .eq('referrer_user_id', viewerId)
+        .order('referee_user_id', { ascending: true })
+        .range(from, to),
+    'referral_edges',
+    (e: any) => e.referee_user_id,
+  );
   const gen1Ids = gen1Edges.map((e: any) => e.referee_user_id);
 
   const gen2Edges = gen1Ids.length

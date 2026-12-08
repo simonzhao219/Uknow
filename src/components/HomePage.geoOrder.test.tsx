@@ -16,7 +16,18 @@ vi.mock('../hooks/useCustomCategories', () => ({
   useCustomCategories: () => ({ customCategories: [], loading: false }),
 }));
 vi.mock('../utils/supabase/client', () => ({
-  createClient: () => ({ from: () => ({ select: () => ({ order }) }) }),
+  createClient: () => ({
+    from: () => ({
+      // 首請求 .order('created_at').order('id')：回傳的 promise 帶一個回傳自己的 order
+      select: () => ({
+        order: () => {
+          const p = order() as Promise<unknown> & { order?: () => unknown };
+          p.order = () => p;
+          return p;
+        },
+      }),
+    }),
+  }),
 }));
 
 const base: PublicListingRow = {
