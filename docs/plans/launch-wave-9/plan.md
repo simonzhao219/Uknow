@@ -90,7 +90,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S6 | `session_01MQovbAu9TMffB1qs98wCu4` | Sonnet | `refactor/frontend-bundle-slim`；`refactor/motion-lazy` | #560 ✅ 849ceba；#561 ✅ 7a30135 | 收工 |
 | S7 | `session_01MQovbBw3qLLcBykv3iVoF3` | Sonnet | `test/remove-dead-422-cases` | #558 ✅ e5450f9 | 收工 |
 | S8 | `session_01MQovbEQwvkvB3ReTQCg4JD` | Sonnet | `fix/home-listings-paging` | #562 ✅ 61879fc | 收工 |
-| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | #564 | 審查＋複核通過；修 nit (a) 後**晉升後才合**（W9-25） |
+| S9 | `session_01MQovbBaqRKPGNH9ivQciQm` | Opus | `feature/referral-first-award-gate` | #564 ✅ 11925da | 收工（晉升後合，W9-25） |
 | S10 | `session_01MQovbB1CLuLd7rZvTXJXs5` | Sonnet | `chore/vitest-vite-major`；`fix/dompurify-audit` | #563（CI 綠、draft，晉升後合）；#565 ✅ 3a6e0d8 | W9-22 |
 | S9 審 | `session_01MQovbCa82cpC9q9URb6V7M` | Opus | — | 審 #564 | 收工（複核可合併） |
 | S1 審 | `session_01MQovbEPMwRDKuFMDFUnFLC` | Opus | — | 審 #555 | 收工（P0 0／P1 0／P2 2／nit 4） |
@@ -142,6 +142,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/08 11:25 | **開晉升 PR #568**（develop→main，已訂閱）：#548＋#553、#554、#555、#557、#558、#559、#560、#561、#562、#565（＋文件 #551、#566）。**develop 凍結**；#563、#564 晉升後合 | journey-full 綠 → merge commit → 4a → 業主核准 production → /health sha＋edgeVersion |
 | 12/08 12:05 | #568 CI 全綠（journey-full success、ci-ok success）；合併前正式站 Edge＝v250 → 以 merge commit 合併 **9569f5f**。**4a 通過**：正式站 schema_migrations 已有 `20261201000001`／`20261206000001`／`20261207000001`／`20261208000001`。合併後 Edge 仍 v250（核准前未換版）。deploy run 47981587141 等 `production` 核准（顯示 head＝develop tip 461d73a，屬預期） | 業主核准 → `/health` sha＋edgeVersion → 合 #563、#564 → 上線後現場 → R9 |
 | 12/08 23:50 | **業主核准 production → 第 9 波上線**：deploy run 47981587141 成功——migration 108 支、Edge v250（核准前不變）→ secrets set v251 → 部署後 **v252**，`/health` sha＝**9569f5f**（第 1 次探測即對上）。develop 解凍；通知 S9（#564）、S10（#563）rebase | 合 #563、#564；上線後 24～48 小時現場（W4-26）→ 開 R9 |
+| 12/08 23:55 | #564（S9 推薦獎勵首次發獎閘門，migration `20261209000001`）CI 綠 → 合併 **11925da**（下一次晉升上線）。#563 請 S10 rebase 後合 | develop 部署確認 109 支；上線後現場 12/09 16:07 UTC |
 
 ## A. 上游與現況
 
