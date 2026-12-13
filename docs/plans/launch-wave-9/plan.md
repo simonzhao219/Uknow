@@ -151,9 +151,9 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 
 **要讀的上游檔**
 
-- `docs/plans/launch-wave-8/plan.md`：§0 裁決 W8-1～24（仍有效）、§8 進度（S1 部署閘門全鏈實證、兩次晉升 journey-full 紅的現場與判讀）。
-- `docs/plans/launch-wave-8/review.md`（R8，#551；P0 0／P1 0／P2 7）：§1.3 P2 表、§2 未驗項、§5 待辦、**§6.3 第 9 波候選（完整清單，以它為準）**、§6.2 升級表（`launch-wave-8/` 退場依據，由本波 R9 執行）。
-  ⚠️ 交接時 #551 仍是 draft（§3 上線後現場待第 8 波主 session 12/07 06:00 UTC 補）；未合併前用 `git show origin/docs/wave8-review:docs/plans/launch-wave-8/review.md` 讀。
+- `git show be8cf81:docs/plans/launch-wave-8/plan.md`（R9 已退場該目錄）：§0 裁決 W8-1～24（仍有效）、§8 進度（S1 部署閘門全鏈實證、兩次晉升 journey-full 紅的現場與判讀）。
+- `git show be8cf81:docs/plans/launch-wave-8/review.md`（R8，#551；P0 0／P1 0／P2 7）：§1.3 P2 表、§2 未驗項、§5 待辦、**§6.3 第 9 波候選（完整清單，以它為準）**、§6.2 升級表（`launch-wave-8/` 退場依據，由本波 R9 執行）。
+  （R8 §6.3 未收的候選已由 R9 搬進 `launch-wave-9/review.md` §6.3。）
 - `docs/plans/friction-log.md` 第 8 波相關節。
 - 第 7 波原文：`git show 4808ac0:docs/plans/launch-wave-7/{plan,review}.md`。
 
