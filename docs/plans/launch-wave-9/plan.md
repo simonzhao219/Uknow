@@ -145,7 +145,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/08 23:55 | #564（S9 推薦獎勵首次發獎閘門，migration `20261209000001`）CI 綠 → 合併 **11925da**（下一次晉升上線）。#563 請 S10 rebase 後合 | develop 部署確認 109 支；上線後現場 12/09 16:07 UTC |
 | 12/09 00:08 | #563（S10 vitest 3.2.7→5.1.2，W9-22）rebase 到含 11925da 的 develop、ci-ok 綠、clean → 合併 **be8cf81**（下一次晉升上線）。S10 收工 | develop 部署確認 109 支；上線後現場 |
 | 12/09 00:19 | develop 部署：11925da run 48101681811（109 支、Edge v955→v956→v957）、be8cf81 run 48103972115（109 支、v957→v958→部署後），兩次 `/health` sha 比對皆成功、Deploy Smoke 綠 | 上線後現場（等業主在線核准 MCP）→ R9 |
-| 12/13 20:00 | **上線後現場（W4-26）**，正式站，上線 12/08 15:49 UTC 起（業主核准 MCP）：Edge 近 24 小時只見 **v252**，124 筆＝200×74（avg 1104 ms／max 2475）、204×23、302×1、304×26，**零 4xx／5xx**；postgres ERROR／FATAL／PANIC 0；system_alerts 上線後新增 0、未處理 0；**付款單新增 6：已付款 5、各建 1 筆訂閱、推薦獎金依推薦鏈發 3／2／3／3／3 筆（缺的 1 代為 no_referrer）**，失敗 1（12/11 12:31，1 分鐘後同人重付成功）；pending 0；會員 62→67；排程 reconcile／prune-rate-limits 各 114 輪、purge／prune-runs／purge-invites 各 5 輪全 succeeded（最長 0.1 s）；GitHub 排程 Deploy Smoke（含正控）7、Reconcile 8、Purge 5、Queue Audit 7、Journey Scheduled 1 全 success。**推薦樹「無法判定」**（`referral_event_gate`，以 completed_at 為事件時點估算）：已付款 51 筆中 3 筆，皆 10/28～11/03 舊單 changed_after、已發獎、非本波引入；上線後 5 筆全可判定。正式站 migration 至 `20261208000001`（#564 的 `20261209000001` 待下次晉升，P1-2 (b) 屆時再跑）。**無異常** | 開 R9 |
+| 12/13 17:50 | **上線後現場（W4-26）**，正式站，上線 12/08 15:49 UTC 起（業主核准 MCP）：Edge 近 24 小時只見 **v252**，124 筆＝200×74（avg 1104 ms／max 2475）、204×23、302×1、304×26，**零 4xx／5xx**；postgres ERROR／FATAL／PANIC 0；system_alerts 上線後新增 0、未處理 0；**付款單新增 6：已付款 5、各建 1 筆訂閱、推薦獎金依推薦鏈發 3／2／3／3／3 筆（缺的 1 代為 no_referrer）**，失敗 1（12/11 12:31，1 分鐘後同人重付成功）；pending 0；會員 62→67；排程 reconcile／prune-rate-limits 各 114 輪、purge／prune-runs／purge-invites 各 5 輪全 succeeded（最長 0.1 s）；GitHub 排程 Deploy Smoke（含正控）7、Reconcile 8、Purge 5、Queue Audit 7、Journey Scheduled 1 全 success。**推薦樹「無法判定」**（`referral_event_gate`，以 completed_at 為事件時點估算）：已付款 51 筆中 3 筆，皆 10/28～11/03 舊單 changed_after、已發獎、非本波引入；上線後 5 筆全可判定。正式站 migration 至 `20261208000001`（#564 的 `20261209000001` 待下次晉升，P1-2 (b) 屆時再跑）。**無異常**。17:57 開 **R9**（`session_01MQovbCf1xVjfq9RV7Vj7gb`，Opus，`docs/wave9-review`） | R9 交件 → 業主裁 → 合 R9 PR、#552，清鷹架 |
 
 ## A. 上游與現況
 
@@ -180,7 +180,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | S3 | **測試與部署小修**：Radix Esc 的共用 test helper＋`MemberManagement.test.tsx` 兩案（P2-5）、S6 舊註解；deploy 煙霧測試改比 `edgeVersion` 前後（P2-7／W8-9 P2-6）；PayUni 403 時印出 runner 對外 IP 與時間（供向 PayUni 查證） | R8 P2-5、P2-7、第 8 波 §8 | Sonnet | 改 workflow 跑 check-workflows |
 | S4 | **自癒閘門看 `referred_by_written_at`＋批次 heal 同交易內 `set_config` 付款時點沿用**（動錢路徑） | W8-16、R8 §6.3（W8-19 U4） | Opus，三段式 | 先查 U4 是否真會發生（讀碼＋DB 測試），再定修法 |
 | — | **晉升**：S5（#548，已在 develop）必上；本波其他工項有完成才上 | W8-11、W8-17 | — | 晉升前 W8-17 資料題；PayUni sandbox 403 時照 W8-21 的先例（等數小時、經業主授權再重跑） |
-| R9 | 第 9 波審查；兼做 `launch-wave-8/` 退場（依 R8 §6.2）；審 S5 | — | Opus，審查 session | |
+| R9 | 第 9 波審查；兼做 `launch-wave-8/` 退場（依 R8 §6.2）；審 S5 | `session_01MQovbCf1xVjfq9RV7Vj7gb` | Opus，審查 session | |
 
 其他候選以 **R8 §6.3** 為準（第 7 波／R7 未收、稽核其餘 P1、vitest／vite 大版本 #467、後台刪帳號 W5-12、unknown 單手動開通 W5-44③ 等）。
 
