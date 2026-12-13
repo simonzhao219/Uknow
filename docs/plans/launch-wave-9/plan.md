@@ -145,6 +145,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/08 23:55 | #564（S9 推薦獎勵首次發獎閘門，migration `20261209000001`）CI 綠 → 合併 **11925da**（下一次晉升上線）。#563 請 S10 rebase 後合 | develop 部署確認 109 支；上線後現場 12/09 16:07 UTC |
 | 12/09 00:08 | #563（S10 vitest 3.2.7→5.1.2，W9-22）rebase 到含 11925da 的 develop、ci-ok 綠、clean → 合併 **be8cf81**（下一次晉升上線）。S10 收工 | develop 部署確認 109 支；上線後現場 |
 | 12/09 00:19 | develop 部署：11925da run 48101681811（109 支、Edge v955→v956→v957）、be8cf81 run 48103972115（109 支、v957→v958→部署後），兩次 `/health` sha 比對皆成功、Deploy Smoke 綠 | 上線後現場（等業主在線核准 MCP）→ R9 |
+| 12/13 20:00 | **上線後現場（W4-26）**，正式站，上線 12/08 15:49 UTC 起（業主核准 MCP）：Edge 近 24 小時只見 **v252**，124 筆＝200×74（avg 1104 ms／max 2475）、204×23、302×1、304×26，**零 4xx／5xx**；postgres ERROR／FATAL／PANIC 0；system_alerts 上線後新增 0、未處理 0；**付款單新增 6：已付款 5、各建 1 筆訂閱、推薦獎金依推薦鏈發 3／2／3／3／3 筆（缺的 1 代為 no_referrer）**，失敗 1（12/11 12:31，1 分鐘後同人重付成功）；pending 0；會員 62→67；排程 reconcile／prune-rate-limits 各 114 輪、purge／prune-runs／purge-invites 各 5 輪全 succeeded（最長 0.1 s）；GitHub 排程 Deploy Smoke（含正控）7、Reconcile 8、Purge 5、Queue Audit 7、Journey Scheduled 1 全 success。**推薦樹「無法判定」**（`referral_event_gate`，以 completed_at 為事件時點估算）：已付款 51 筆中 3 筆，皆 10/28～11/03 舊單 changed_after、已發獎、非本波引入；上線後 5 筆全可判定。正式站 migration 至 `20261208000001`（#564 的 `20261209000001` 待下次晉升，P1-2 (b) 屆時再跑）。**無異常** | 開 R9 |
 
 ## A. 上游與現況
 
