@@ -44,6 +44,7 @@
 | W9-24 | #564 獨立審查（P0 0／P1 2／P2 3／nit 2） | 主 session 定：**P1-1 本 PR 修**（AuthDay 有、AuthTime 缺時閘門時點錨到當日 00:00 會擋正常首購；正式站 0／46、develop 0／12）；**P1-2 降級已知限制**（mismatch 擋其第 1、2 代所有付款；正式站有推薦碼且 mismatch＝0）；P2-1（缺碼段先判斷再鎖）、P2-2（max null → coalesce -infinity）本 PR 修；**P2-3 列第 10 波候選**（claim_referral_king_reward 未過 mismatch 閘門） |
 | W9-25 | #564 複核（無新 P0／P1／P2；nit 2）與合併時點 | 主 session 定：nit (a) 測試不依賴執行時段——本 PR 修（只改 fixture）；nit (b) PayTime＋AuthDay 無 AuthTime 改用 PayTime 列第 10 波；**#564 晉升後才合**（核心付款函式重定義，不帶進本次晉升，與 #563 同） |
 | W9-26 | 晉升前空檔是否再開工作 | **先不開，等晉升完**（被推翻：開任務續約缺口規劃；開小型維護）（業主 2026-12-07）。主 session 預寫晉升 PR 內文（`promotion-pr-draft.md`）與第 10 波交接（`launch-wave-10/plan.md`） |
+| W9-27 | 第 9 波結案後是否接著開第 10 波 | **現在開第 10 波**：主 session 代開第 10 波主 session（Opus），由它向業主確認範圍再派工；必帶 #564／#563 晉升（被推翻：先只晉升 #564、#563；先暫停）（業主 2026-12-13） |
 | W9-6 | 合併前獨立審查 | **S1 派獨立 Opus 審查員，開成雲端 session**（金流相鄰，交接 §D）；S2 後端、S3 主 session 親審；S4 若改碼一樣派 |
 
 ## 1. 時程
@@ -147,6 +148,7 @@ R8 §6.3 為準，扣掉本波收的（S1＝P2-1、S2 後端＝P2-2／P2-4、S3�
 | 12/09 00:19 | develop 部署：11925da run 48101681811（109 支、Edge v955→v956→v957）、be8cf81 run 48103972115（109 支、v957→v958→部署後），兩次 `/health` sha 比對皆成功、Deploy Smoke 綠 | 上線後現場（等業主在線核准 MCP）→ R9 |
 | 12/13 17:50 | **上線後現場（W4-26）**，正式站，上線 12/08 15:49 UTC 起（業主核准 MCP）：Edge 近 24 小時只見 **v252**，124 筆＝200×74（avg 1104 ms／max 2475）、204×23、302×1、304×26，**零 4xx／5xx**；postgres ERROR／FATAL／PANIC 0；system_alerts 上線後新增 0、未處理 0；**付款單新增 6：已付款 5、各建 1 筆訂閱、推薦獎金依推薦鏈發 3／2／3／3／3 筆（缺的 1 代為 no_referrer）**，失敗 1（12/11 12:31，1 分鐘後同人重付成功）；pending 0；會員 62→67；排程 reconcile／prune-rate-limits 各 114 輪、purge／prune-runs／purge-invites 各 5 輪全 succeeded（最長 0.1 s）；GitHub 排程 Deploy Smoke（含正控）7、Reconcile 8、Purge 5、Queue Audit 7、Journey Scheduled 1 全 success。**推薦樹「無法判定」**（`referral_event_gate`，以 completed_at 為事件時點估算）：已付款 51 筆中 3 筆，皆 10/28～11/03 舊單 changed_after、已發獎、非本波引入；上線後 5 筆全可判定。正式站 migration 至 `20261208000001`（#564 的 `20261209000001` 待下次晉升，P1-2 (b) 屆時再跑）。**無異常**。17:57 開 **R9**（`session_01MQovbCf1xVjfq9RV7Vj7gb`，Opus，`docs/wave9-review`） | R9 交件 → 業主裁 → 合 R9 PR、#552，清鷹架 |
 | 12/13 18:20 | **R9 交件 #569**：P0 0／P1 0／P2 1（W9-16 已知限制未彙整進 #557 內文／檔頭／README；main 上窗口仍開、正式站 0 筆，#564 晉升即關——主 session 定：不另修，第 10 波第一次晉升必帶 #564）、nit 5；**launch-wave-8/ 已退場**（`git show be8cf81:`）；需業主裁決 0。主 session 依 R9 §5 與 Copilot 審查改本檔 §A、dispatch-prompts 共用開頭（拿掉已刪分支的 fetch）、第 10 波交接 §0／§1；#569 ci-ok 綠 → 合併 **e60bca6** | 合 #552 → 第 9 波結案；launch-wave-9/ 由第 10 波審查 session 依 R9 §6.2 退場 |
+| 12/15 11:00 | 業主裁 **W9-27**（開第 10 波）。#552 本波紀錄 PR 轉 ready、ci-ok 綠 → 以 merge commit 合併；主 session 代開第 10 波主 session → **第 9 波結案** | 第 10 波主 session 接手 |
 
 ## A. 上游與現況
 
