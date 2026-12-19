@@ -12,6 +12,8 @@
 --    （新增 p_claim_id uuid default null）。差異＝依 p_claim_id 分支四處——告警 source、去重鍵（任務續約多帶
 --    kind 與 claim_id）、「已有獎金列」判斷、識別字（單號／任務續約 <claim_id 前 8 碼>）與原因句；
 --    下一步句與 W6-24 前 60 字結構共用。p_claim_id is null（付款口徑）時訊息、context、去重與基準逐字等價。
+--    任務續約分支另有兩處不同（#573 審查）：直接 insert system_alerts（log_system_alert 吞 INSERT 錯誤，呼叫端精簡版
+--    退路會失效）；結尾寫「目前不發放；推薦資料修好後自癒可能自動補發，告警仍須人工核銷」（業主 Q4），不寫「系統不自動補發」。
 --    apply_referral_side_effects 以 4 個位置參數呼叫，執行時解析到本版（plpgsql 本體不建相依），不必重定義。
 -- 2. claim_referral_king_reward：基準＝20261115000001（之後無重定義）。唯一差異＝包 pay_referral_generations
 --    的 begin/exception 之前新增閘門子交易，原發獎區塊移入 else；被擋時改寫告警、不發三代——gate_error 一律擋
@@ -101,28 +103,37 @@ begin
 
   -- W6-24：LINE 推播只取 message 前 60 字——行動＋識別字＋後果放最前面；沿用「獎金未發」家族，
   -- 手冊〈補發漏發獎金〉的查詢（message like '【獎金未發%'）照樣撈得到。
-  perform public.log_system_alert(v_source, 'error',
-    '【獎金未發・請開 Claude 判定】' || v_head || ' 三代獎金未發：'
-      || v_why
-      || '，系統不自動補發。'
-      || '下一步：開一個 Claude Code session，請它依 supabase/README〈補發漏發獎金〉第 2 步判定是否補發'
-      || '（後台推薦樹此筆為「無法判定」）。',
-    case when p_claim_id is null then
+  if p_claim_id is null then
+    perform public.log_system_alert(v_source, 'error',
+      '【獎金未發・請開 Claude 判定】' || v_head || ' 三代獎金未發：'
+        || v_why
+        || '，系統不自動補發。'
+        || '下一步：開一個 Claude Code session，請它依 supabase/README〈補發漏發獎金〉第 2 步判定是否補發'
+        || '（後台推薦樹此筆為「無法判定」）。',
       jsonb_build_object(
         'kind', 'reward_gated',
         'referee', p_referee,
         'subscription_id', p_subscription_id,
         'trade_no', v_trade_no,
         'reason', p_reason,
-        'recipients', to_jsonb(p_recipients))
-    else
+        'recipients', to_jsonb(p_recipients)));
+  else
+    -- 任務續約直接 insert（不經 log_system_alert：它吞 INSERT 錯誤，呼叫端的精簡版退路會失效；#573 審查）。
+    -- 措辭依業主 Q4：資料修好或暫時性 gate_error 消失後，自癒可能自動補發，告警仍須人工核銷。
+    insert into public.system_alerts (source, severity, message, context)
+    values (v_source, 'error',
+      '【獎金未發・請開 Claude 判定】' || v_head || ' 三代獎金未發：'
+        || v_why
+        || '，目前不發放；推薦資料修好後自癒可能自動補發，告警仍須人工核銷。'
+        || '下一步：開一個 Claude Code session，請它依 supabase/README〈補發漏發獎金〉第 2 步判定是否補發'
+        || '（後台推薦樹此筆為「無法判定」）。',
       jsonb_build_object(
         'kind', 'reward_gated',
         'referee', p_referee,
         'claim_id', p_claim_id,
         'reason', p_reason,
-        'recipients', to_jsonb(p_recipients))
-    end);
+        'recipients', to_jsonb(p_recipients)));
+  end if;
 end;
 $$;
 
@@ -236,7 +247,9 @@ begin
     exception when others then
       -- 這是「錢沒發」的唯一通知：完整版寫不進去就再試一次最精簡的（不查去重）。
       begin
-        perform public.log_system_alert('claim_referral_king_reward', 'error',
+        -- 直接 insert：寫不進去才會落到下面的 warning（log_system_alert 會吞錯）。
+        insert into public.system_alerts (source, severity, message, context)
+        values ('claim_referral_king_reward', 'error',
           '【獎金未發・請開 Claude 判定】任務續約 ' || left(p_reward_id::text, 8)
             || ' 三代獎金未發（告警詳情寫入失敗）。請依 supabase/README〈補發漏發獎金〉第 2 步判定。',
           jsonb_build_object('kind', 'reward_gated', 'referee', p_user_id, 'claim_id', p_reward_id,
