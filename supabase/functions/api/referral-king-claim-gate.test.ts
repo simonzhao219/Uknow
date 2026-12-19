@@ -391,7 +391,7 @@ Deno.test('log_referral_reward_gated：改為 5 參數簽章且不授權 anon／
   }
 });
 
-Deno.test('apply_referral_side_effects：付款被擋告警的全文與 context 鍵集合維持原樣', async () => {
+Deno.test('apply_referral_side_effects：付款被擋告警全文為 Q4 口徑、context 鍵集合維持原樣', async () => {
   const client = adminClient();
   const ids: string[] = [];
   const sql = postgres(DB_URL, { max: 1 });
@@ -412,7 +412,9 @@ Deno.test('apply_referral_side_effects：付款被擋告警的全文與 context 
     assert(a, '付款被擋應有告警');
     assertEquals(
       a.message,
-      `${GATED_PREFIX}單號 ${tradeNo} 三代獎金未發：推薦人資料兩處不一致，系統不自動補發。` +
+      // 第 10 波 S3（W10-10）：結尾與任務續約同口徑（業主 Q4），不再寫「系統不自動補發」。
+      `${GATED_PREFIX}單號 ${tradeNo} 三代獎金未發：推薦人資料兩處不一致，` +
+        '目前不發放；推薦資料修好後自癒可能自動補發，告警仍須人工核銷。' +
         '下一步：開一個 Claude Code session，請它依 supabase/README〈補發漏發獎金〉第 2 步判定是否補發' +
         '（後台推薦樹此筆為「無法判定」）。',
     );
