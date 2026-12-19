@@ -482,3 +482,70 @@ Deno.test('log_referral_reward_gated：任務續約同 claim 不重寫，且不�
     await deleteTestUsers(client, ids);
   }
 });
+
+// ------------------------------------------------------------
+// #573 Copilot 審查：log_system_alert 吞 INSERT 錯誤，精簡版退路形同虛設；任務續約措辭須反映 Q4 自癒
+// ------------------------------------------------------------
+
+Deno.test('claim_referral_king_reward：完整版被擋告警寫入失敗 → 退回精簡版告警，續約照完成', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [, r1, me] = await paidChain(client, ids, ['KGF 二代', 'KGF 一代', 'KGF 領取']);
+    await dropEdge(sql, r1);
+    const claimId = await grantCredit(sql, me);
+    const rollback = new Error('KGF rollback');
+    await sql.begin(async (tx) => {
+      // 只讓「完整版」寫入失敗（沒有 degraded 鍵者），精簡版放行。
+      await tx`
+        create function pg_temp.kgf_block_full() returns trigger language plpgsql as $$
+        begin
+          if new.source = 'claim_referral_king_reward' and new.context->>'kind' = 'reward_gated'
+             and new.context->>'degraded' is null then
+            raise exception 'KGF 完整版寫入故障注入';
+          end if;
+          return new;
+        end $$`;
+      await tx`create trigger kgf_block_full before insert on public.system_alerts
+               for each row execute function pg_temp.kgf_block_full()`;
+      const [r] =
+        await tx`select public.claim_referral_king_reward(${me}::uuid, ${claimId}::uuid) as out`;
+      assertEquals(r.out.success, true, '告警壞掉不回滾續約');
+      const rows = await tx`
+        select message, context->>'degraded' as degraded from public.system_alerts
+        where source = 'claim_referral_king_reward' and context->>'kind' = 'reward_gated'
+          and context->>'claim_id' = ${claimId}`;
+      assertEquals(rows.length, 1, '完整版寫不進去時必須有精簡版');
+      assertEquals(rows[0].degraded, 'true');
+      assert(
+        (rows[0].message as string).startsWith(`${GATED_PREFIX}任務續約 ${claimId.slice(0, 8)}`),
+      );
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('log_referral_reward_gated：任務續約告警寫明自癒可能補發、仍須人工核銷，不寫「系統不自動補發」', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [me] = await paidChain(client, ids, ['KGW 領取']);
+    const claimId = await grantCredit(sql, me);
+    await sql`select public.log_referral_reward_gated(${me}::uuid, null, 'referrer_mismatch',
+                array[null, null, null]::uuid[], ${claimId}::uuid)`;
+    const [a] = await claimGatedAlerts(sql, claimId);
+    const msg = a.message as string;
+    assert(!msg.includes('系統不自動補發'), msg);
+    assert(msg.includes('自動補發') && msg.includes('核銷'), msg);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
