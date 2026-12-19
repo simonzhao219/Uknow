@@ -62,6 +62,9 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
+| 晉升 | 主 session | — | develop→main | #571 | journey-full 跑中 |
+| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | — | 規劃中 |
+| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | — | 施工中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -69,6 +72,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|
 | 12/15 | 主 session 開局：讀交接、第 9 波 plan／R9、〈慣例〉；#564（11925da）、#563（be8cf81）已在 develop；main 9569f5f。向業主提 W10-1～3 | 等業主作答 |
 | 12/19 | 業主裁 **W10-1～3**；主 session 定 W10-4、5（#552 已合 d7a66f0）。本檔擴寫、落 `dispatch-prompts.md` | 開晉升 PR、S1、S2 |
+| 12/19 09:53 | 本波紀錄 **#570**（draft）；晉升 **#571** 開出（develop 凍結）；開 S1（Opus）、S2（Sonnet），tag `uknow-wave-10` | 等 #571 journey-full；等 S1 規劃審完、S2 回報 |
 
 ---
 
