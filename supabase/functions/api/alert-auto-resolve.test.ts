@@ -712,3 +712,29 @@ Deno.test('對帳例外告警：同單之後對帳判定 failed → 例外 warni
     await deleteTestUsers(client, ids);
   }
 });
+
+Deno.test('對帳例外告警：之後 notify 回失敗通知把同單轉 failed → 例外 warning 標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('N');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '例外 notify 失敗' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await reconcileThrowing(client, [t]);
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [true]);
+    await postNotify({ Status: 'FAIL', MerTradeNo: t, Message: '授權失敗' });
+    assertEquals(await orderStatus(sql, id), 'failed');
+    assertEquals(
+      (await alertsOf(sql, id, t)).filter((a) => a.reason === 'reconcile_exception')
+        .map((a) => a.open),
+      [false],
+    );
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
