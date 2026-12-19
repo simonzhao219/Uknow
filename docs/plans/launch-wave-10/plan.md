@@ -1,13 +1,78 @@
-# 第 10 波：交接（第 9 波主 session 寫，2026-12-07）
+# 第 10 波：#564／#563 晉升＋推薦王續約閘門＋R9 小修
 
 <!-- plans-keep: 跨 session 鷹架（第 10 波主／執行／審查 session 的共同事實來源）；退場條件＝第 10 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
 
-寫給**全新的第 10 波主 session**：開局只有 repo 和這份檔。三種 session 分工、凍結規則見 `docs/README.md`〈慣例〉；
-派工 prompt 共用開頭照抄 `docs/plans/launch-wave-9/dispatch-prompts.md`「共用開頭」（換波號、主 session id、分支；
-**開 PR 一律 `-F body=@檔`**，`-f` 會把路徑字面當內文；**fetch 只列存在的分支**，已刪的分支會讓整個 fetch 失敗）。開局後擴寫成完整 plan（格式比照第 9 波）。
-`launch-wave-9/` 由第 10 波審查 session 依 R9 §6.2 退場；退場後一律用退場前的 commit `git show <hash>:docs/plans/launch-wave-9/<檔>` 讀（hash 記在該審查 PR）。
+寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
+派工 prompt 在同目錄的 `dispatch-prompts.md`。主 session 是 `session_01MQovbDenLvXC7GWTVtbkY8`，分支 `claude/uknow-wave-10-lead`。
+行號一律現算。第 9 波主 session 寫的交接原文：`git show d7a66f07:docs/plans/launch-wave-10/plan.md`（下方 §A 起保留原文）。
+`launch-wave-9/` 由本波審查 session（R10）依 R9 §6.2 退場；退場後用退場前的 commit 讀（hash 記在該審查 PR）。
 
-## 0. 上游與現況
+## 0. 目標與裁決
+
+**目標**：立刻晉升 develop 上的 #564、#563（關掉 main 上的 W9-16 窗口）；晉升凍結期間先做 S1 規劃與 S2 施工，晉升後再合；有完成的帶進下一次晉升。
+
+**裁決（AskUserQuestion，業主 2026-12-15 提問、12-19 作答）**
+
+| # | 題 | 裁決 |
+|---|---|---|
+| W10-1 | 本波範圍 | **晉升（#564／#563 必帶）＋S1 推薦王續約領獎閘門（W9-24 P2-3，動錢，三段式）＋S2 R9 三項 nit**；S1、S2 有完成才上（被推翻：只晉升＋R9 小修；推薦獎勵全套；再加維護與前端） |
+| W10-2 | 晉升時點 | **立刻晉升**，只帶 develop 上已有的（#564、#563、#569、#552 文件）（被推翻：等本波必上做完一次晉升） |
+| W10-3 | 凍結期派工 | **凍結期先規劃**：S1 只做 /plan-feature→/review-plan（docs 不合進 develop）；S2 施工、PR 先開，晉升後才合（被推翻：晉升完才派） |
+
+**主 session 定**
+
+| # | 題 | 定案 |
+|---|---|---|
+| W10-4 | 模型與分工 | S1 Opus（動錢，三段式；/tdd-implement 業主在 S1 session 親打）＋合併前獨立 Opus 審查（雲端 session，W9-6 先例）；S2 Sonnet（/fix-bug）——若需重定義 `complete_paid_pending_order` 等核心付款函式，另派獨立 Opus 審查、晉升後才合（W9-25）；四個 plan-reviewer 照 frontmatter（Sonnet） |
+| W10-5 | 晉升 4a（12/19） | 正式站 `schema_migrations` ≥20261201 有 `…01000001`、`…06000001`、`…07000001`、`…08000001`，**缺 `20261209000001`**（#564，預期由整合在 merge 後套用）；正式站 Edge `api` v252。develop 部署實證：run 48101681811（11925da）「已套用全部 109 支」；最新 run 49452075158（d7a66f0）success |
+
+## 1. 時程
+
+| 時點 | 事 |
+|---|---|
+| 12/19 | 本檔擴寫、落 `dispatch-prompts.md`；開晉升 PR（develop 凍結）；開 S1（規劃）、S2 |
+| 晉升 PR journey-full 綠 | merge commit → 4a 核對 migration 已套用 → **業主核准 `production`** → `/health` sha／edgeVersion 對上 → develop 解凍 |
+| 晉升後 | 主 session 代跑 #564 P1-2 (b) 資料題（近 30 天付款照現況重判會被擋的筆數）；確認 W9-16 窗口關閉；觀察【獎金未發・請開 Claude 判定】、【推薦碼未建立・請開 Claude 補建】告警；合 S2 |
+| S1 規劃審完 | 業主人審 → 在 S1 session 親打 `/tdd-implement` → 獨立審查 → 合併 → 下一次晉升 |
+| 下一次晉升後 24～48 小時 | 上線後現場 → 開 R10（兼 launch-wave-9/ 退場） |
+
+## 2. 工作分解
+
+在途上限：程式碼工項同時最多 3 個；調查／規劃期不佔名額。派工 prompt 在 `dispatch-prompts.md`。
+
+| ID | 流程／分支 | 模型 | 撞檔 |
+|---|---|---|---|
+| 晉升 | 晉升 PR develop→main | 主 session | — |
+| S1 推薦王續約領獎閘門（W9-24 P2-3） | 三段式，`feature/referral-king-claim-gate` | Opus＋獨立審查 | `claim_referral_king_reward` 新 migration、`referral_event_gate`、規格書 §8.3／§9、Deno DB 測試 |
+| S2 R9 nit | `/fix-bug`，`fix/alert-sqlstate-and-reconcile-nits` | Sonnet | `classify_alert_sqlstate`（新 migration）、`reconcile_exception` 收斂（`20261208000001` 系列與 `index.ts` 對帳段，現算）、`supabase/functions/api/paging.ts` 註解、`supabase/README.md`〈已付款未開通〉第 2 步 |
+| R10 | 審查 session | Opus | 下一次晉升後開；兼 `launch-wave-9/` 退場（R9 §6.2） |
+
+S1、S2 都會新增 migration：後合的那支 rebase 後必跑 `python3 scripts/check-migration-versions.py`。
+
+## 4. 晉升清單（主 session）
+
+沿用第 9 波 §4：4a 人工核對（W6-38）；正式站 Edge 版本**不得**在核准前改變（`/health` edgeVersion 與 MCP `list_edge_functions` 核對，核准前 v252）。
+PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經業主授權再重跑一次）。本次另加：晉升後 #564 P1-2 (b) 資料題、W9-16 窗口關閉確認。
+
+## 5. 第 10 波其餘候選（本波不做，留第 11 波）
+
+§A-1 與 R9 §6.3 扣掉本波收的（W9-24 P2-3＝S1；R9 三項 nit＝S2；#564 晉升＝本波晉升）。
+
+## 7. 執行 session 名冊（主 session 維護）
+
+| ID | session | 模型 | 分支 | PR | 狀態 |
+|---|---|---|---|---|---|
+
+## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
+
+| 時間（台北） | 事件 | 下一步 |
+|---|---|---|
+| 12/15 | 主 session 開局：讀交接、第 9 波 plan／R9、〈慣例〉；#564（11925da）、#563（be8cf81）已在 develop；main 9569f5f。向業主提 W10-1～3 | 等業主作答 |
+| 12/19 | 業主裁 **W10-1～3**；主 session 定 W10-4、5（#552 已合 d7a66f0）。本檔擴寫、落 `dispatch-prompts.md` | 開晉升 PR、S1、S2 |
+
+---
+
+## A. 上游與現況（交接原文）
 
 - 第 9 波 plan：`docs/plans/launch-wave-9/plan.md`（§0 W9-1～26 仍有效，§8 進度含 12/13 上線後現場：無異常）。
 - **R9 審查**（#569，`docs/plans/launch-wave-9/review.md`）：P0 0／P1 0／P2 1。**§6.3 第 10 波候選補遺與本檔 §1 合併使用**（R8 §6.3 明細已搬到那裡，launch-wave-8/ 已退場：`git show be8cf81:docs/plans/launch-wave-8/<檔>`）；§6.2 是 launch-wave-9/ 退場依據。
@@ -18,7 +83,7 @@
 - 前端預算：總 JS raw 約 1938／1984（餘約 46 kB）、entry raw 852／gzip 267 棘輪（W9-18）。
 - develop `control_failed` 仍開（等新商店有已付款樣本，業主待辦）。
 
-## 1. 第 10 波候選（第 9 波累積）
+## A-1. 第 10 波候選（交接原文）（第 9 波累積）
 
 **推薦獎勵／金流（動錢，三段式或 /fix-bug＋獨立審查）**
 - W9-24 P2-3：`claim_referral_king_reward`（任務續約）首次發獎未過 `referrer_mismatch` 閘門。
@@ -35,7 +100,7 @@
 - R8 nit：`docs/plans/platform-growth-and-trust/dispatch-prompts.md:26` 過時、e2e 設計書優化表措辭、S2 告警標記人工／自動不可分等。
 - 前端：S4 焦點還原搬進 useBrowseNav（W6-22）、#525「載入更多」aria-live 與 `LedgerState`／`PagedState` 合併；realtime-js／phoenix 約 55 kB 無法 tree-shake（W9-18 未動）。
 
-## 2. 業主待辦（承接）
+## C. 業主待辦（承接）
 
 | # | 事 | 狀態 |
 |---|---|---|
@@ -43,7 +108,7 @@
 | 2 | PayUni sandbox 403：下次 journey 遇 403 時 summary 會印 runner IP／時間（#554），再寄 PayUni 查證 | 等真 403 |
 | 3 | 320px 推薦樹三分頁、摺疊機實測、PostHog 專案端、`tel-national` 真機 | 待回報 |
 
-## 3. 慣例補充（第 9 波學到的）
+## D. 慣例補充（第 9 波學到的）
 
 - 業主可能直接在執行 session 回答互動選項（W9-14、W9-21 Q2）：以業主在該 session 的親口選擇為準，主 session 更正裁決表並註明來源。
 - 晉升前空檔可開「有完成才上」的工項（W9-17、W9-20）；動核心付款函式的 PR 一律晉升後才合（W9-25）。
