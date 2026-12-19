@@ -473,6 +473,16 @@ Deno.test('repair_orphaned_*：帶 p_user_id 照常執行（無候選回 0）', 
   }
 });
 
+Deno.test('classify_alert_sqlstate：57014 → 逾時或被取消的行動句，不落到泛用句', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [r] = await sql`select public.classify_alert_sqlstate('57014') as label`;
+    assertEquals(r.label, '逾時或被取消（statement_timeout）');
+  } finally {
+    await sql.end();
+  }
+});
+
 Deno.test('classify_alert_sqlstate：40P01／40001／其他 → 互鎖／序列化衝突／系統錯誤', async () => {
   const sql = postgres(DB_URL, { max: 1 });
   try {
@@ -504,6 +514,24 @@ Deno.test('log_referral_reward_failure：sqlstate 40P01 → message 寫「資料
     const [c] = await sql`select public.classify_alert_sqlstate('40P01') as label`;
     assert(a.message.includes(`原因：${c.label}（40P01）`), a.message);
     assert(!a.message.includes('deadlock detected'), 'sqlerrm 只進 context');
+  } finally {
+    await sql`delete from public.system_alerts where context->>'referee' = ${referee}`;
+    await sql.end();
+  }
+});
+
+Deno.test('log_referral_reward_failure：sqlstate 57014 → 原因為中性事實、不承諾自動重試', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  const referee = crypto.randomUUID();
+  try {
+    await sql`
+      select public.log_referral_reward_failure('pay_referral_generations', ${referee}::uuid, 2,
+        null::uuid, 100, null::uuid, null::uuid, '57014', 'canceling statement')`;
+    const [a] = await sql`
+      select message from public.system_alerts
+      where source = 'pay_referral_generations' and context->>'referee' = ${referee}`;
+    assert(a.message.includes('原因：逾時或被取消（statement_timeout）（57014）'), a.message);
+    assert(!a.message.includes('自動重試'), '獎金補發要人工，不可寫自動重試');
   } finally {
     await sql`delete from public.system_alerts where context->>'referee' = ${referee}`;
     await sql.end();
