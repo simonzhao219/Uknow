@@ -28,6 +28,7 @@
 | W10-7 | S1 規劃 Q1～Q5（AskUserQuestion，業主 2026-12-19） | **Q1 過同一閘門**（事件時點＝本次領取）（被推翻：不修記已知限制）；**Q2 續約照完成、只擋錢**（被推翻：整筆領取失敗）；**Q4 維持自動補發、手冊寫核銷**（被推翻：被擋只准人工補）；**Q5 續約另用「確認中」**（被推翻：兩路一起改；沿用「審核中」）；Q3 待 plan §2.5 資料（為 0 免裁）。業主 12:35 另於 S1 session 親打 `/tdd-implement` 並人審通過 |
 | W10-8 | #573 獨立審查（P0 0／P1 0／P2 2／nit 3） | 主 session 定：P2-1 降級精簡版告警無測試（付款路徑同缺）列候選；**P2-2 自癒補發後收斂同 claim 的 reward_gated 告警——改變 Q4「人工核銷」字面，待業主裁**、本 PR 不做；nit §8.3 用詞本 PR 改（不複審），其餘接受 |
 | W10-9 | #573 複核（無新 P0／P1／P2；原 P2-1 關閉）＋新 P2-3 | 主 session 定：#573 可合併（晉升部署完成後）。**付款路徑告警收尾**併成一個候選工項（動 `apply_referral_side_effects`，晉升後才合）：W10-6(a) 退路改直接 insert、P2-3 付款告警「系統不自動補發」與 W10-6(b) 不符、nit gate_error 時「後台判無法判定」不一定成立；是否本波做待業主裁 |
+| W10-10 | 付款路徑告警收尾、W10-8 P2-2（AskUserQuestion，業主 2026-12-19） | **本波做**：S3（Opus，/fix-bug＋獨立審查）——付款路徑 `log_referral_reward_gated` 與精簡版退路改直接 insert（W10-6(a)）、告警句改成「推薦資料修好後自癒可能自動補發，告警仍須人工核銷」（P2-3）、gate_error 時「後台判無法判定」措辭（nit）；下一次晉升帶上（被推翻：留下一波）。**W10-8 P2-2 維持人工核銷**（被推翻：補發成功自動標掉） |
 | W10-5 | 晉升 4a（12/19） | 正式站 `schema_migrations` ≥20261201 有 `…01000001`、`…06000001`、`…07000001`、`…08000001`，**缺 `20261209000001`**（#564，預期由整合在 merge 後套用）；正式站 Edge `api` v252。develop 部署實證：run 48101681811（11925da）「已套用全部 109 支」；最新 run 49452075158（d7a66f0）success |
 
 ## 1. 時程
@@ -69,6 +70,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
+| S3 | （開立中） | Opus | `fix/payment-gated-alert-fallback` | — | 施工中 |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | ✅ afcc114 | 收工 |
 
@@ -135,3 +137,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 16:05 | 業主核准 `production`：deploy run 50431154380 success，Edge v252→v253（secrets）→**v254**，探測「線上函式已是 d839ad9」→ **晉升完成、develop 解凍**；W9-16 窗口隨 #564 上 main 關閉 | — |
 | 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
 | 12/19 16:58 | S1 rebase #573（e002c8f5，紅 0e8b4ace／綠 79548139；Copilot 組 3d72b909／a46a9326；migration 111 支依序）CI 綠 → 合併 **1a5c806**。本波 S1、S2 全數進 develop | 業主裁 W10-9；24～48 小時後上線後現場；下一次晉升帶 #572、#573 |
+| 12/19 17:05 | 業主裁 **W10-10**：付款告警收尾本波做、P2-2 維持人工核銷 → 開 S3 | 等 S3 PR → 獨立審查 → 合 → 下一次晉升 |

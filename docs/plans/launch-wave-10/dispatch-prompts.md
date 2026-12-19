@@ -55,3 +55,17 @@
 3. `supabase/functions/api/paging.ts` 程式註解用語（R9 nit 原文為準）。
 流程：`git checkout -B fix/alert-sqlstate-and-reconcile-nits origin/develop`；/fix-bug 在對話內規劃＋自審一輪，紅燈 commit 先行；摘要寫進 PR 內文。**若必須重定義 `complete_paid_pending_order`、`process_successful_payment` 等核心付款函式，先 send_message 告知主 session**（會另派獨立審查，且晉升後才合，W9-25）。晉升凍結期間 PR 先開不合。
 ```
+
+## S3. 付款路徑「獎金未發」告警收尾（Opus，`/fix-bug`，`fix/payment-gated-alert-fallback`）
+
+```text
+工項 S3（W10-10）。動核心付款函式（`apply_referral_side_effects`），合併前另派獨立審查，下一次晉升才上正式站。
+背景：#573（已合，migration 20261211000001）已把任務續約那條路的告警改成直接 insert `system_alerts`，並把告警句改成配合業主 Q4（W10-7）。付款路徑（#564，migration 20261209000001）還沒改，三個問題：
+1. W10-6(a)：`log_system_alert`（20260716000004）吞掉 INSERT 例外，所以 `log_referral_reward_gated` 付款分支寫不進去時，`apply_referral_side_effects` 3b-bis 的精簡版退路（degraded=true）不會觸發——錢沒發卻可能沒有任何告警。比照 #573 的作法改成直接 insert，例外交給外層子交易／退路。
+2. #573 複核 P2-3：付款告警仍寫「系統不自動補發」，與 W10-6(b)／業主 Q4 不符（推薦資料修好或 gate_error 消失後 repair_orphaned_payments 會依現況補發）；改成與任務續約同口徑「目前不發放；推薦資料修好後自癒可能自動補發，告警仍須人工核銷」，LINE 前 60 字仍需行動＋單號＋後果（W6-24）。
+3. nit：gate_error 時「後台推薦樹此筆為『無法判定』」不一定成立（可能顯示「缺漏」），措辭修正。
+業主 W10-10 另裁：自癒補發成功後**不**自動標掉 reward_gated 告警（維持人工核銷），本工項不做這件事。
+先讀：`git show 1a5c806` 的 #573 差異（同型改法的範本）、#573 PR 內文與審查／複核留言（`gh api repos/simonzhao219/uknow/issues/573/comments`）、#571 上 Copilot 兩則與主 session 回覆（`gh api repos/simonzhao219/uknow/pulls/571/comments`）、supabase/README〈補發漏發獎金〉、規格書 §8.3。
+要求：新 migration（重定義 `log_referral_reward_gated` 付款口徑與 `apply_referral_side_effects` 退路；基準寫在檔頭、逐行最小差異）；紅燈 commit 先行，測試要能證明「INSERT 擲錯時精簡版會落地」（注入點放在 INSERT 本身，審查員建議），並全文斷言新告警句；KGP 既有斷言同步。同類掃描：其他經 `log_system_alert` 且有退路設計的告警。README／規格書同步。
+流程：`git checkout -B fix/payment-gated-alert-fallback origin/develop`；/fix-bug 在對話內規劃＋自審，摘要寫進 PR 內文；完成 send_message 主 session（主 session 會派獨立審查）。
+```
