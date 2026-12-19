@@ -67,10 +67,10 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站已套用 `20261209000001`、Edge 仍 v252；deploy run 50431154380 等業主核准 `production` |
+| 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | 複核可合併；head 3fbec6fc CI 綠、ready；晉升部署完成後合 |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
-| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | 主 session 審 P2 1 已修（head e2434512，57014 改中性句、兩端測試釘住）；CI 綠、ready；晉升部署完成後合 |
+| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | ✅ afcc114 | 收工 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -132,3 +132,5 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 13:22 | S2 補 README timeout（8s，標推論；head f43b0219）。主 session 審 #572：收斂與註解 OK；**P2** `classify_alert_sqlstate` 57014 句共用於 `log_referral_reward_failure`，「下一輪自動重試」在人工補發路徑不成立 → 退 S2 改中性句、行動句留在會重試的呼叫端 | 等 S2；等業主核准 `production` |
 | 12/19 13:25 | #573 複核可合併（head 3fbec6fc api-tests 綠）→ 主 session 定 **W10-9** | 晉升部署核准後合 #573；問業主付款路徑告警收尾是否本波做 |
 | 12/19 13:36 | S2 修完 P2（e2434512）、S1 改 §8.3 用詞（3fbec6fc），兩支都 CI 綠、ready | 業主核准 `production` → develop 解凍 → 合 #572、#573 |
+| 12/19 16:05 | 業主核准 `production`：deploy run 50431154380 success，Edge v252→v253（secrets）→**v254**，探測「線上函式已是 d839ad9」→ **晉升完成、develop 解凍**；W9-16 窗口隨 #564 上 main 關閉 | — |
+| 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
