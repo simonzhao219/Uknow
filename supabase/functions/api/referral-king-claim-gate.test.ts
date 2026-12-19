@@ -425,3 +425,60 @@ Deno.test('apply_referral_side_effects：付款被擋告警的全文與 context 
     await deleteTestUsers(client, ids);
   }
 });
+
+// ------------------------------------------------------------
+// 實作審查補測（偏離 §2.4 的 fail-closed 分支、claim 口徑去重）
+// ------------------------------------------------------------
+
+Deno.test('claim_referral_king_reward：沒有推薦人但閘門擲錯 → 仍視同被擋並告警 gate_error', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [me] = await paidChain(client, ids, ['KGN 無推薦人']);
+    const claimId = await grantCredit(sql, me);
+    const rollback = new Error('KGN rollback');
+    await sql.begin(async (tx) => {
+      await tx`
+        create or replace function public.referral_award_chain(p_referee uuid)
+        returns table (generation int, recipient_id uuid, stop_reason text)
+        language plpgsql as $$
+        begin raise exception 'KGN 收獎人查詢故障注入'; end $$`;
+      const [r] =
+        await tx`select public.claim_referral_king_reward(${me}::uuid, ${claimId}::uuid) as out`;
+      assertEquals(r.out.success, true);
+      const [a] = await tx`
+        select context->>'reason' as reason from public.system_alerts
+        where source = 'claim_referral_king_reward' and context->>'kind' = 'reward_gated'
+          and context->>'claim_id' = ${claimId}`;
+      assertEquals(a?.reason, 'gate_error', '收獎人查不到時不得判成沒有第 1 代而放行');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('log_referral_reward_gated：任務續約同 claim 不重寫，且不被同 source 的發獎失敗告警吞掉', async () => {
+  const client = adminClient();
+  const ids: string[] = [];
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [me] = await paidChain(client, ids, ['KGD 領取']);
+    const claimId = await grantCredit(sql, me);
+    // 同 source、同 referee、同 claim 的發獎失敗告警（kind 不是 reward_gated）先在。
+    await sql`select public.log_system_alert('claim_referral_king_reward', 'error', 'KGD 失敗告警',
+                jsonb_build_object('referee', ${me}::uuid, 'claim_id', ${claimId}::uuid))`;
+    await sql`select public.log_referral_reward_gated(${me}::uuid, null, 'referrer_mismatch',
+                array[null, null, null]::uuid[], ${claimId}::uuid)`;
+    await sql`select public.log_referral_reward_gated(${me}::uuid, null, 'referrer_mismatch',
+                array[null, null, null]::uuid[], ${claimId}::uuid)`;
+    assertEquals((await claimGatedAlerts(sql, claimId)).length, 1);
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});

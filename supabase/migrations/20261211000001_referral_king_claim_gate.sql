@@ -14,8 +14,9 @@
 --    下一步句與 W6-24 前 60 字結構共用。p_claim_id is null（付款口徑）時訊息、context、去重與基準逐字等價。
 --    apply_referral_side_effects 以 4 個位置參數呼叫，執行時解析到本版（plpgsql 本體不建相依），不必重定義。
 -- 2. claim_referral_king_reward：基準＝20261115000001（之後無重定義）。唯一差異＝包 pay_referral_generations
---    的 begin/exception 之前新增閘門子交易；被擋（且有第 1 代）時改寫告警、不發三代；declare 多 v_recipients、
---    v_gate_reason。其餘（鎖序、守衛、延展、回傳形狀）逐字不動。
+--    的 begin/exception 之前新增閘門子交易，原發獎區塊移入 else；被擋時改寫告警、不發三代——gate_error 一律擋
+--    （收獎人查詢擲錯時 v_recipients 為 null，不能據此判沒有第 1 代），其他原因須有第 1 代才擋；declare 多
+--    v_recipients、v_gate_reason。其餘（鎖序、守衛、延展、回傳形狀）逐字不動。
 -- 規則本體 referral_event_gate（20261207000001）不動。新函式只由 security definer 函式內部呼叫；
 -- 不授權 anon／authenticated，service_role 依 default privileges（20260717000001）持有 EXECUTE。
 -- ============================================================
@@ -245,7 +246,7 @@ begin
       end;
     end;
   else
-    -- ★ 規則更新：任務續約＝下線續約，對領取者（p_user_id）的上線鏈發三代
+    -- ★ 規則更新：任務續約＝被推薦人續約，對領取者（p_user_id）的推薦鏈發三代
     --   100P。例外隔離：發獎失敗不回滾「訂閱已延展 + credit 已領」，寫 error 告警（第 6 波 S1）。
     --   不 +1 task（續約不計）。冪等鍵綁這次 claim（source_claim_id）。
     begin
