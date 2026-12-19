@@ -9,13 +9,14 @@
 
 | # | 階段 | 狀態 | 紅燈 commit | 綠燈 commit |
 |---|---|---|---|---|
-| 1 | 任務續約過閘門（被擋：不發＋告警；正常：照發） | ⬜ 未開始 | | |
-| 2 | 事後一致性與付款口徑回歸 | ⬜ 未開始 | | |
-| 3 | 規格書與 README 同步 | ⬜ 未開始 | | |
+| 1 | 任務續約過閘門（被擋：不發＋告警；正常：照發） | ✅ 綠 | 6d551db4 | 292eff57 |
+| 2 | 事後一致性與付款口徑回歸（回歸，非紅綠） | ✅ 綠（本機相關 10 檔 115 passed） | — | 292eff57 |
+| 3 | 規格書與 README 同步 | ✅ 綠（spec-drift OK） | — | 見 docs commit |
 
 ## 目前位置與下一步
 
-人審通過，開工階段 1（寫 `referral-king-claim-gate.test.ts` 紅燈）。Q3 待主 session 代跑 §2.5 資料。
+三階段完成；下一步 check:full → /review-implementation → 清理規劃檔 → 開 PR。
+本機全套 test:db 681 passed／50 failed，失敗全在 Storage／邀請信／GRANT 類（手工拼的本機 stack 缺 storage、mailpit，CLI 版本預設權限不同），與本改動無關，以 CI api-tests 為準。
 
 ## 授權紀錄
 
