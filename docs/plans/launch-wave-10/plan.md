@@ -68,9 +68,9 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站已套用 `20261209000001`、Edge 仍 v252；deploy run 50431154380 等業主核准 `production` |
-| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | CI 跑中；獨立審查中 |
+| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | 複核可合併；head 3fbec6fc CI 綠、ready；晉升部署完成後合 |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
-| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | 主 session 審：P2 1（57014 句「下一輪自動重試」也進獎金未發告警，那條要人工補）退修中；晉升完才合 |
+| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | 主 session 審 P2 1 已修（head e2434512，57014 改中性句、兩端測試釘住）；CI 綠、ready；晉升部署完成後合 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -131,3 +131,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 13:16 | S1 依 Copilot 改 #573 告警（任務續約與精簡版退路改直接 insert `system_alerts`、告警句配 Q4；紅 c4d68330／綠 03202320）→ 派審查員複核差異。付款路徑同型（`apply_referral_side_effects` 退路經 `log_system_alert` 不觸發）併入 W10-6(a) 候選 | 等複核；等業主核准 `production` |
 | 12/19 13:22 | S2 補 README timeout（8s，標推論；head f43b0219）。主 session 審 #572：收斂與註解 OK；**P2** `classify_alert_sqlstate` 57014 句共用於 `log_referral_reward_failure`，「下一輪自動重試」在人工補發路徑不成立 → 退 S2 改中性句、行動句留在會重試的呼叫端 | 等 S2；等業主核准 `production` |
 | 12/19 13:25 | #573 複核可合併（head 3fbec6fc api-tests 綠）→ 主 session 定 **W10-9** | 晉升部署核准後合 #573；問業主付款路徑告警收尾是否本波做 |
+| 12/19 13:36 | S2 修完 P2（e2434512）、S1 改 §8.3 用詞（3fbec6fc），兩支都 CI 綠、ready | 業主核准 `production` → develop 解凍 → 合 #572、#573 |
