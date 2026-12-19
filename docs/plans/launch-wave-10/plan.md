@@ -26,6 +26,7 @@
 | W10-4 | 模型與分工 | S1 Opus（動錢，三段式；/tdd-implement 業主在 S1 session 親打）＋合併前獨立 Opus 審查（雲端 session，W9-6 先例）；S2 Sonnet（/fix-bug）——若需重定義 `complete_paid_pending_order` 等核心付款函式，另派獨立 Opus 審查、晉升後才合（W9-25）；四個 plan-reviewer 照 frontmatter（Sonnet） |
 | W10-6 | #571 Copilot 兩點（#564 程式碼） | 主 session 定：不擋晉升。(a) `log_system_alert` 吞 INSERT 例外，降級重試接不到 INSERT 失敗——列候選（全系統告警共用，重試多半同樣失敗）；(b) 暫時性 `gate_error` 消失後 repair 依現況重判會補發，README〈補發漏發獎金〉「自癒也不會補」不符——併入 S1 Q4，README 措辭由 S1 修 |
 | W10-7 | S1 規劃 Q1～Q5（AskUserQuestion，業主 2026-12-19） | **Q1 過同一閘門**（事件時點＝本次領取）（被推翻：不修記已知限制）；**Q2 續約照完成、只擋錢**（被推翻：整筆領取失敗）；**Q4 維持自動補發、手冊寫核銷**（被推翻：被擋只准人工補）；**Q5 續約另用「確認中」**（被推翻：兩路一起改；沿用「審核中」）；Q3 待 plan §2.5 資料（為 0 免裁）。業主 12:35 另於 S1 session 親打 `/tdd-implement` 並人審通過 |
+| W10-8 | #573 獨立審查（P0 0／P1 0／P2 2／nit 3） | 主 session 定：P2-1 降級精簡版告警無測試（付款路徑同缺）列候選；**P2-2 自癒補發後收斂同 claim 的 reward_gated 告警——改變 Q4「人工核銷」字面，待業主裁**、本 PR 不做；nit §8.3 用詞本 PR 改（不複審），其餘接受 |
 | W10-5 | 晉升 4a（12/19） | 正式站 `schema_migrations` ≥20261201 有 `…01000001`、`…06000001`、`…07000001`、`…08000001`，**缺 `20261209000001`**（#564，預期由整合在 merge 後套用）；正式站 Edge `api` v252。develop 部署實證：run 48101681811（11925da）「已套用全部 109 支」；最新 run 49452075158（d7a66f0）success |
 
 ## 1. 時程
@@ -67,7 +68,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站已套用 `20261209000001`、Edge 仍 v252；deploy run 50431154380 等業主核准 `production` |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | CI 跑中；獨立審查中 |
-| S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 審查中 |
+| S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（可合併） |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | CI 綠、ready；補 README timeout 值中；晉升完才合 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
@@ -125,3 +126,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 10:03 | S1 規劃＋審查完成（r1 P0 0／P1 7／P2 15，已修進 r2）：claim 發三代前呼叫 `referral_event_gate(claimer, now(), …)`，被擋續約照延展、只擋錢＋error 告警；同類掃描無其他未過閘門的發錢路徑。待業主裁 Q1～Q5、代跑 plan §2.5 五題 | 業主裁 |
 | 12/19 10:20 | **#571** journey-full、ci-ok 綠。Copilot 兩點主 session 定 **W10-6**（不擋）→ 以 merge commit 合併 **d839ad9**（develop 仍凍結到正式站部署完）。#570 Copilot 三點（fetch 順序、S1 事件時點＝`claimed_at`、本次晉升也做上線後現場）照改 | 4a 核對 migration → 業主核准 `production` |
 | 12/19 13:05 | 業主裁 **W10-7**。主 session 代跑 statement_timeout（正式站＝develop：service_role 無設定、authenticator 8s／lock 8s、authenticated 8s、anon 3s、postgres 直連 2min）回 S2。4a：正式站已套用 `20261209000001`、Edge v252 未變；production 部署等核准 2h40m。S1 交 **#573**；開 S1 獨立審查（Opus）。S1 plan §2.5 五題代跑因工具核准逾時未跑 | 業主核准 `production`；業主在場時代跑 §2.5 |
+| 12/19 13:14 | #573 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861413985)）→ 主 session 定 **W10-8** | 晉升部署核准後合 #572、#573 |
