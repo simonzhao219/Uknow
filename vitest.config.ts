@@ -61,9 +61,14 @@ export default mergeConfig(
           //
           // lines/statements 從 20 一口氣跳到 39（07-26）、再到 43、49，是持續
           // 償還累積的鬆弛。棘輪的價值全在「貼著實測值」，落後的棘輪等於沒有。
-          lines: 50,
-          statements: 50,
-          functions: 66,
+          // W9-22：vitest 3→5 的 v8 覆蓋率口徑變動（AST-aware 重映射，分子分母皆變，
+          // 測試數 3277 不變），不是覆蓋下降。舊值（vitest 3.2.7）lines/statements
+          // 87.00、branches 89.86、functions 83.69 → 新值（vitest 5.1.2）lines 83.29、
+          // statements 82.55、branches 81.38、functions 81.17。門檻從新基準起算，
+          // 取實測值減約 2（branches 維持 80，不調低）；之後只准往上。
+          lines: 81,
+          statements: 80,
+          functions: 79,
           branches: 80,
         },
       },

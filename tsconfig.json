@@ -18,7 +18,7 @@
     "allowImportingTsExtensions": true,
     "strict": false,
     "forceConsistentCasingInFileNames": true,
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "paths": {
       "@/*": ["./src/*"],
       "@contract": ["./supabase/functions/_shared/api-contract.ts"],

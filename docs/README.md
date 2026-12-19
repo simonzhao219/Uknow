@@ -125,14 +125,20 @@ high／critical 會晚兩天才被看見（issue #467）。dispatch 也驗不到
 **晉升 journey 紅，判偶發前先看現場**（第 3 波審查）：重跑一次綠不等於沒有產品 bug。主 session 判偶發前至少看一次
 失敗當下的截圖、trace 或 `dump_page`，並對照程式路徑說明與本波改動無關；拿不到現場時在晉升 PR 留言寫明「未看現場」，
 把缺的診斷列成下一波工項。紅在測試開始前（裝環境、裝瀏覽器）的不算偶發，重跑必紅，先修再跑（第 4 波 #491）。
+journey-full 是 PayUni **sandbox** 模式，sandbox 商店狀態會直接擋晉升（第 8 波 W8-20、W8-21）：失敗訊息帶業務碼（如 `UPP02085`）先請業主
+核對商店設定（電子發票、刷卡額度）再重跑；只有「403 Forbidden」一行的是閘道層擋下，隔約 90 分鐘經業主授權重跑一次，再紅就停、
+交業主向 PayUni 查證（journey summary 會印 runner IP 與時間，#554）。
 
 **雲端 session 的執行環境須知**（寫進每個派工 prompt 的共用開頭；第 1–6 波累積）：
 - `create_session` 一律帶 `source_url`（本 repo）與 `source_revision=develop`；沒帶的 session 沒有 repo，只能封存。
 - 容器沒有 deno：`npm install -g deno` 可裝（deno.land 被網路政策擋，npm registry 與 jsr.io 通）。動
-  `supabase/functions/` 的 session 開局先裝，否則 pre-commit 會擋；`deno task test` 留給 CI 的 api-tests 軌。
+  `supabase/functions/` 的 session 開局先裝，否則 pre-commit 會擋。`deno task test:db` 映像拉得到時可在本機跑（作法見 friction-log
+  2026-11-30、2026-12-06 S1 節）；拉不到（ghcr 403、Docker Hub 429）就以 CI api-tests 證紅綠——紅燈 run 完成前不要再推同分支，
+  `cancel-in-progress` 會取消它、紅燈證據消失（2026-12-06 S4、S9 節）。
 - 子 session **不直接用 Supabase MCP**：會跳權限核准，沒人按就永久卡住。資料查詢交主 session 代跑。
-- `gh pr checks` 在雲端被擋：看 CI 用 GitHub MCP（`pull_request_read` 的 check runs、`actions_list`）。
-- journey 絕不在本機跑；要驗 harness 用 GitHub MCP `actions_run_trigger` 對 `journey-scheduled.yml` 發
+- GitHub 一律 `gh api`（REST）；`gh pr` 等 porcelain 與 GraphQL 在雲端失敗。看 CI 用 `gh api repos/<owner>/<repo>/commits/<sha>/check-runs`；
+  開 PR 內文一律 `-F body=@檔`（`-f` 會把路徑字面當內文，#555、#562 都中過）。
+- journey 絕不在本機跑；要驗 harness 用 `gh api -X POST …/actions/workflows/journey-scheduled.yml/dispatches` 發
   workflow_dispatch（ref＝自己的分支）。
 - tdd-lock 解鎖只認業主**親打**的授權，主 session 轉述的不算；三段式工項的 `/tdd-implement` 由業主親打。
   雲端 session 的業主打不了 `! rm .claude/tdd-lock`（shell 只在本機可用）：第 4 波的做法是業主在**該** session 以互動選項授權，
@@ -154,8 +160,7 @@ high／critical 會晚兩天才被看見（issue #467）。dispatch 也驗不到
   部署 job 內同名步驟（`scripts/check-remote-migrations.py`）是核准**後**的第二道防線，不取代這一步——新 Edge 配舊 DB 會讓建單全 500。
   核准擋得住 Edge 的前提是 `supabase/config.toml` 不宣告 functions（規則 15；第 8 波 S1 之前不成立，R7 P1-1：整合在晉升 PR
   開啟與 main 合併時就重部署正式站 Edge）。核准前順手看正式站 `/health` 的 `edgeVersion`（或 `function_edge_logs` 版本序列）
-  仍是上一版；變了就是有 workflow 外的部署，停下回報、不核准。首次晉升（正式站還是沒有 `edgeVersion` 欄位的舊 Edge，第 8 波即是）
-  以 Supabase MCP `list_edge_functions` 的 `api` 函式 `version`／`updated_at` 核准前不變為準。migration 不受核准管：整合在 main push 時就套用。
+  仍是上一版；變了就是有 workflow 外的部署，停下回報、不核准。migration 不受核准管：整合在 main push 時就套用。
 
 **凍結期只許 hotfix。**（第 1 波裁決 8）晉升後的凍結窗口內，main 只收「營運中發現、
 定義明確、不動註冊／付款／登入主幹、無 migration」的修正，而且照樣走晉升 PR＋業主核准

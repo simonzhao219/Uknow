@@ -11,7 +11,7 @@
 //   * 排序：原生 select、值受控、變更回報
 //   * 搜尋：debounce 300ms 呼叫伺服器、渲染遮罩結果
 //   * a11y：tree/treeitem 語意在改寫後不退化
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ReferralTreeView } from './ReferralTreeView';
@@ -207,7 +207,7 @@ describe('全部一代即將到期清單（就地取代樹，分頁同搜尋）'
   const range = (from: number, to: number) =>
     Array.from({ length: to - from }, (_, i) => person(from + i));
 
-  function renderWithAttention(loadAttention: ReturnType<typeof vi.fn>, total = 45) {
+  function renderWithAttention(loadAttention: Mock<(...args: any[]) => any>, total = 45) {
     return renderTree(
       makeOverview({
         roots: [makeNode({ name: '樹上的人' })],

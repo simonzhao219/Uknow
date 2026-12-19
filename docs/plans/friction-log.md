@@ -3612,7 +3612,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   頁面文字為「商店信用卡收款額度已達上限，無法進行信用卡交易」，送出後彈框「填寫有誤，請重新確認」；欄位值正確，非選擇器或 harness 問題。第 10 章
   等不到「獎勵-子代續約」是上游付款失敗的連帶結果。~~`journey-full`（晉升閘門）自 #275 起走 webhook 模式不打 PayUni，所以 #537 全綠、與此不矛盾。~~
   **更正（第 8 波 R8）**：journey-full 是 `payment_mode: sandbox`（`ci.yml`），#537 在 11/26 以 sandbox 綠——額度是 11/26～11/28 間用罄的；
-  第 8 波 #550 的 journey-full 就被 sandbox 狀態（UPP02085、403）擋了兩次（launch-wave-8 plan §8 12/01 02:16）。
+  第 8 波 #550 的 journey-full 就被 sandbox 狀態（UPP02085、403）擋了兩次（`git show be8cf81:docs/plans/launch-wave-8/plan.md` §8 12/01 02:16）。
   處置：#539 留言判讀後關閉，未開修復 PR。
 - **同因重複**：2026-09-12 起排程每週紅（見 2026-10 月「地區封鎖」段）、本次為又一次，已達「同因 ≥2 次」。排程每週白開一個付費
   Supabase preview branch。待業主裁決：(a) 排程改 webhook 模式、(b) 停用排程至 PayUni 恢復測試額度、(c) 向 PayUni 申請重置測試商店額度。
@@ -3683,10 +3683,10 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 處置：本 PR（`feature/self-heal-upstream-gate`）收；雲端 DB 測試的映像依賴整併進〈慣例〉時一併註記。
 
-## 2026-12-06｜漏網（流程、環境）｜第 8 波審查（`docs/plans/launch-wave-8/review.md`）
+## 2026-12-06｜漏網（流程、環境）｜第 8 波審查（`git show be8cf81:docs/plans/launch-wave-8/review.md`）
 
 - **雲端 worker 重啟會關掉 Supabase MCP 的核准視窗**（環境）：S2 要的告警形狀唯讀 SQL 兩次卡在核准視窗，worker 重啟後視窗消失、請求等於沒送；
-  最後靠業主在場時主 session 代跑（launch-wave-8 plan §8 11/30 14:50、15:45）。教訓：需要核准的 MCP 查詢**排在業主在場的時段一次送完**，
+  最後靠業主在場時主 session 代跑（`git show be8cf81:docs/plans/launch-wave-8/plan.md` §8 11/30 14:50、15:45）。教訓：需要核准的 MCP 查詢**排在業主在場的時段一次送完**，
   沒人按就改用文字列出查詢、等業主回覆，不要反覆重送。
 - **PayUni sandbox 換商店的連鎖**（環境）：舊商店額度用罄 → 業主建新商店、換 GitHub 與 develop Edge 的 `PAYUNI_TEST_*` → 新商店未開電子發票
   （UPP02085）擋 journey → 開好後又遇 sandbox 對 runner 偶發 403 → 晉升 #550 從開 PR 到合併 5 天；develop 正控仍查舊商店的樣本，
@@ -3700,3 +3700,36 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 - **雲端本機 DB 測試做法**：S5 已記（2026-11-30 節），待整併進〈慣例〉（R8 §6.2）。
 
 處置：本 PR（`docs/wave8-review`）記；P2-1、P2-5 列第 9 波候選。
+
+## 2026-12-06｜流程、測試｜首次發獎閘門（第 9 波 S9；W9-15 P2-2、W9-16、W9-21、W9-23）
+
+- **CI `cancel-in-progress` 會吃掉紅燈證據**：雲端只能靠 CI api-tests 證紅（本機起不了 supabase），而 ci.yml 以分支 ref 取消進行中的
+  run——紅燈推上去之後、結果出來之前再推任何 commit（連 docs），紅燈 run 就被取消、證據消失。本 session 的作法：紅燈推完到 api-tests
+  完成前一律只在本機 commit、不 push（Stop hook 會一直催「commit and push」，照樣擋著）。**可複用**：紅燈期的文件修改先本機 commit，
+  等紅燈 run 完成再一起推；12-06 S4 節「把下一階段紅燈與本階段綠燈疊在同一次 push」與此相容。
+- **fixture 盤點要搜「回溯建單時點」，不只搜 PayTime／AuthDay**：新閘門以付款時點判「推薦人在付款後才寫入」。盤點時只 grep 了帶
+  PayTime／AuthDay 的測試，漏了 `heal-lock-split.test.ts`——它沒帶時點欄位，但把待開通單的 `created_at` 回溯 1 分鐘（付款時點退回建單
+  時點），綠燈 CI 才紅。**可複用**：凡新增「依事件時點判斷」的閘門，盤點 grep 要含 `created_at` 的回溯（`now() - interval`、
+  `Date.now() -`），並以「付款人／上游推薦人寫入時點 vs 事件時點」逐檔判定。
+- **兩條指揮鏈的裁決撞車**：主 session 轉述的業主裁決（W9-21）與業主在執行 session 的互動選項相隔 2 分鐘、兩題不一致。處置：執行
+  session 以互動選項請業主逐題擇一，再回報主 session 更正紀錄。**可複用**：執行 session 收到與本 session 業主答案不一致的轉述裁決時，
+  不自行取捨，逐題請業主擇定並標時間。
+
+處置：本 PR（`feature/referral-first-award-gate`）收；CI 取消紅燈 run 的行為整併進〈慣例〉「雲端 session 的執行環境須知」時一併註記。
+
+## 2026-12-13｜漏網（流程、環境）｜第 9 波審查（`docs/plans/launch-wave-9/review.md`）
+
+- **業主在執行 session 直接答選項**（流程）：W9-14（S4 規劃 r3）、W9-21 Q2（S9）業主都在執行 session 的互動選項親答，後者與主 session 2 分鐘前轉述的裁決相反。
+  兩次都由執行 session 回報、主 session 更正裁決表並註明來源，沒有錯誤施工。教訓：**以業主在該 session 的親口選擇為準**；主 session 轉述裁決時附上
+  「業主在哪個 session、幾點答的」，執行 session 遇到不一致就逐題請業主擇定（S9 節已記同一原則，第 10 波交接 §3 已寫）。
+- **`gh api -f body=@檔` 把路徑字面當內文**（環境）：`-f` 是原字串、`-F` 才展開 `@檔`。#555 中過一次（審查修正時補寫）、#562 合併時內文仍是
+  `@/tmp/…/pr.md`——紅燈證據與未驗項整份沒留下（R9 以舊實作重跑測試補證）。派工範本已改 `-F`（S9 指出，W9 plan §8 12/07 00:37），
+  本 PR 也寫進〈慣例〉雲端 session 須知。**可複用**：開完 PR 立刻 `gh api …/pulls/<n> --jq .body | head -3` 看一眼。
+- **部署 CLI 下載 HTTP 403**（環境）：develop deploy run 47810225451 attempt 1 在下載 supabase CLI 時 403（#567），重跑一次成功、判暫時性後關單。
+  晉升前遇到會延後開晉升 PR（本次重跑一次即過）。同因再出現時考慮 CLI 下載加重試或 pin 鏡像。
+- **雲端 worker 重啟關掉選項視窗**（環境，第 8 波同型）：AskUserQuestion 與 Supabase MCP 核准視窗都會隨重啟消失。第 9 波的現場查詢因此排到業主在場時（12/13）一次送完，
+  R9 晚 5 天開。教訓沿用 2026-12-06 第 8 波審查節；另：**程式審查可以先開**（W8-23 的做法），不必等現場數字。
+- **裁決表的「記已知限制」沒有落點**（漏網，流程）：W9-16 寫「本 PR 記已知限制」，風險完整記在 [#557 複核留言](https://github.com/simonzhao219/Uknow/pull/557#issuecomment-7455897063)，但沒有彙整進 #557 內文、檔頭、README——讀 PR 內文或程式的人看不到 main 上仍開著的窗口（R9 P2-1）。
+  **可複用原則**：裁決寫「記已知限制」時，合併前核它落在會隨程式碼走的地方（PR 內文、migration 檔頭、README），下一波交接標「main 上仍開著、直到某 PR 晉升」。
+
+處置：本 PR（`docs/wave9-review`）記；`-F` 與 PayUni sandbox 晉升處置已寫進〈慣例〉。
