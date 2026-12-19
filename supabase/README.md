@@ -500,7 +500,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
 | `20261208000001_alert_gaps_reconcile_timeout` | `resolve_order_open_alerts` 多認對帳單筆例外 warning（`kind=reconcile_exception`）；`complete_paid_pending_order` 的 handler 多接 `query_canceled`（57014）寫 `open_failed` |
 | `20261209000001_referral_first_award_gate` | 首次發獎閘門（另：PayUni 只回 AuthDay 時事件時點取 greatest(當日 00:00, 建單)）：`apply_referral_side_effects` 發三代前過 `referral_event_gate`（放在補綁預設推薦人、寫推薦邊之後），被擋只不發三代並寫 `log_referral_reward_gated`；`repair_orphaned_payments` 跑完仍缺推薦碼寫 `referral_code_missing` error |
-| `20261210000001_alert_sqlstate_timeout_reconcile_terminal` | `classify_alert_sqlstate` 多 57014 行動句；`resolve_order_open_alerts` 對 `expired`／`failed` 單也標對帳例外 warning |
+| `20261210000001_alert_sqlstate_timeout_reconcile_terminal` | `classify_alert_sqlstate` 多 57014「逾時或被取消」中性事實句（共用分類表，不含後續）；`resolve_order_open_alerts` 對 `expired`／`failed` 單也標對帳例外 warning |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
