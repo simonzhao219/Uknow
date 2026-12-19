@@ -616,3 +616,99 @@ Deno.test('對帳例外告警：擲錯前同單已被開通並收斂 → 寫完�
     await deleteTestUsers(client, ids);
   }
 });
+
+// ------------------------------------------------------------
+// 第 10 波 S2（R9 §6.3 nit）：reconcile_exception warning 在同單轉 expired／failed 時也要收斂。
+// 只收斂這一種：其他開通失敗告警在非 completed 單上不動；pending 單一律不動。
+// ------------------------------------------------------------
+
+Deno.test('resolve_order_open_alerts：單 expired／failed → 只標 reconcile_exception，其餘不動', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const made: Array<[string, string]> = [];
+  try {
+    for (const status of ['pending', 'expired', 'failed']) {
+      const m = (await createTestUser(client, { name: `終態 ${status}` })).id;
+      ids.push(m);
+      const t = tradeNo('X');
+      const id = await seedPending(sql, m, t, false);
+      made.push([id, t]);
+      await sql`select public.log_system_alert('reconcile-pending-payments', 'warning', 'x',
+        ${sql.json({ kind: 'reconcile_exception', tradeNo: t, error: 'boom' })})`;
+      await sql`select public.log_system_alert('reconcile-pending-payments', 'error', 'x',
+        ${sql.json({ reason: 'resolve_failed', tradeNo: t })})`;
+      await sql`update public.payment_orders set status = ${status} where id = ${id}`;
+      await sql`select public.resolve_order_open_alerts(${id}::uuid)`;
+      const open = (await alertsOf(sql, id, t)).map((a) => [a.reason, a.open]);
+      assertEquals(
+        open,
+        status === 'pending'
+          ? [['reconcile_exception', true], ['resolve_failed', true]]
+          : [['reconcile_exception', false], ['resolve_failed', true]],
+        status,
+      );
+    }
+  } finally {
+    for (const [id, t] of made) await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('對帳例外告警：同單之後被對帳標 expired → 例外 warning 自動標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('Y');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '例外 轉 expired' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await reconcileThrowing(client, [t]);
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [true]);
+    await reconcilePendingOrders(
+      client,
+      () => Promise.resolve({ stillProcessing: true }),
+      () => Promise.resolve({ ok: true, status: 'SUCCESS' }),
+      { thresholdMinutes: 20, limit: 500, expireAfterDays: 0.001 },
+    );
+    assertEquals(await orderStatus(sql, id), 'expired');
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('對帳例外告警：同單之後對帳判定 failed → 例外 warning 自動標掉', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1 });
+  const ids: string[] = [];
+  const t = tradeNo('Z');
+  let id = '';
+  try {
+    const m = (await createTestUser(client, { name: '例外 轉 failed' })).id;
+    ids.push(m);
+    id = await seedPending(sql, m, t, false);
+    await reconcileThrowing(client, [t]);
+    await reconcilePendingOrders(
+      client,
+      // deno-lint-ignore no-explicit-any
+      (no) => Promise.resolve(no === t ? { data: {} } : { stillProcessing: true }) as any,
+      async () => {
+        await sql`update public.payment_orders set status = 'failed' where id = ${id}`;
+        return { ok: true, status: 'FAILED' };
+      },
+      { thresholdMinutes: 20, limit: 500, expireAfterDays: 100_000 },
+    );
+    assertEquals(await orderStatus(sql, id), 'failed');
+    assertEquals((await alertsOf(sql, id, t)).map((a) => a.open), [false]);
+  } finally {
+    await cleanup(sql, id, t);
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});

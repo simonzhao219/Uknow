@@ -473,6 +473,16 @@ Deno.test('repair_orphaned_*：帶 p_user_id 照常執行（無候選回 0）', 
   }
 });
 
+Deno.test('classify_alert_sqlstate：57014 → 逾時或被取消的行動句，不落到泛用句', async () => {
+  const sql = postgres(DB_URL, { max: 1 });
+  try {
+    const [r] = await sql`select public.classify_alert_sqlstate('57014') as label`;
+    assertEquals(r.label, '逾時或被取消（已整段回滾，下一輪自動重試；反覆出現再查慢查詢或鎖）');
+  } finally {
+    await sql.end();
+  }
+});
+
 Deno.test('classify_alert_sqlstate：40P01／40001／其他 → 互鎖／序列化衝突／系統錯誤', async () => {
   const sql = postgres(DB_URL, { max: 1 });
   try {
