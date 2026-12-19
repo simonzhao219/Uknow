@@ -49,7 +49,7 @@ W9-23 2A（告警前綴沿用【獎金未發・請開 Claude 判定】）、W9-2
 
 ### 2.1 何時該擋（回答題目 (1)）
 
-- 事件時點 `p_at = now()`，與同交易寫入的 `claimed_at` 為同一值（`now()` 在交易內固定）→ 後台與自癒事後以 `claimed_at`
+- **事件時點＝本次領取的 `claimed_at`**（主 session 12/19 指示）：實作取 `p_at = now()`，即領取當下，與同交易寫入的 `claimed_at` 為同一值，與 `20261207000001` 自癒 claim 段「事件時間＝claimed_at」一致（`now()` 在交易內固定）→ 後台與自癒事後以 `claimed_at`
   重判時，判定輸入相同。
 - 在 `p_at = now()` 下，**主要的擋法是 `referrer_mismatch`（第 1、2 代會員資料推薦人與推薦邊不一致）與 `gate_error`**。
   `changed_after` 只在極窄視窗成立（r2／S-P2-1）：`now()` 是交易開始時點，claim 要等完 reward 列與訂閱的 for update 才讀閘門，
@@ -80,7 +80,7 @@ W9-23 2A（告警前綴沿用【獎金未發・請開 Claude 判定】）、W9-2
     手冊第 1 步 SQL 已涵蓋，以 `kind` 區分）；「已有獎金列」改判 `source_claim_id = p_claim_id`（claim 口徑實務上是死碼——只有首次領取會走到，
     保留為對稱、不當去重主力）；訊息「任務續約 <claim_id 前 8 碼>」取代「單號」（沿用 `log_referral_reward_failure`
     任務續約只寫前 8 碼的既有慣例）；context `kind = 'reward_gated'`、`claim_id`、`reason`、`recipients`。
-  - 原因句、下一步句、W6-24 前 60 字結構共用同一段，不複製模板（避免兩份文案漂移）。
+  - 原因句依口徑分支（主 session 12/19 指示：任務續約不得出現「付款後換線」）：任務續約 `referrer_mismatch`＝「領取時推薦人資料不一致」、`changed_after`＝「領取時推薦關係正在變動」、`gate_error`＝「閘門判定出錯」，且不接付款版的「現況推薦關係已不是付款當下的樣子」；付款口徑原因句逐字不動。下一步句與 W6-24 前 60 字結構共用同一段，不複製模板（避免兩份文案漂移）。
   - ACL：drop＋create 會丟 ACL，檔尾以 **5 參數簽章** `(uuid, uuid, text, uuid[], uuid)` 重下 `revoke … from public, anon, authenticated`。
   - migration 檔頭**不寫「唯一差異」**，寫「差異＝去重 source／去重鍵／已有獎金列三處依 p_claim_id 分支＋識別字（單號／任務續約）分支，原因句與下一步句共用」（r2／A-P2-1）。
   - 付款口徑等價性：新增斷言鎖死付款口徑 message 全文與 context 鍵集合（既有 `referral-first-award-gate.test.ts` 只斷言筆數與 reason）。
@@ -218,7 +218,7 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
 |---|---|---|---|
 | 1 | 任務續約過閘門＋被擋後的一致性（r2／A-P1-2 併入） | `supabase/functions/api/referral-king-claim-gate.test.ts`（Deno DB 測試，新檔） | **紅**：情境 2／3／4 斷言紅（舊碼照發、無告警）；被擋後「repair 仍不補」「後台三代 undeterminable」「同一 claim 不重寫告警」在舊碼上因已照發而紅；情境 1／5／6 正向對照紅燈期即綠。**綠**：全綠；三種 reason（mismatch／gate_error；changed_after 以注入觸發）的告警前 60 字皆含「判定」「任務續約」「claim_id 前 8 碼」「三代獎金未發」；被擋情境續約延展、`success: true`、回傳鍵集合同正常（情境 10）；裁補後手冊第 3 步補發可寫入且後台判已發（情境 8）；只補推薦邊後 repair 自動補發（情境 9a，依 Q4 結果調整）；5 參數 ACL 斷言 |
 | 2 | 付款口徑等價＋既有 claim 測試回歸（**回歸，非紅綠**；r2／A-P1-1） | 新增付款口徑 message 全文＋context 鍵集合斷言（併入新檔，綠燈期即綠）；既有 `referral-first-award-gate`、`claim-cascade-reward`、`claim-cascade-repair`、`referral-king-reward`、`default-referrer`、`referral-reward-failure-alert` 全數不改斷言照綠 | 開工前逐一確認上述既有測試的上游鏈「會員資料推薦人＝推薦邊」（手工只改 `profiles.referred_by_user_id` 的 fixture 會觸發 mismatch）；需要補 fixture 時只補資料、不放寬斷言，PR 內文逐檔說明；`referral-reward-failure-alert.test.ts` 撈告警補 kind 篩選 |
-| 3 | 規格書與 README 同步（spec-drift 不抽散文，以下清單人審核對；r2／A-P2-3） | `check-spec-drift.py`、`check-migration-versions.py`、`npm run check:full`、CI api-tests | 規格書：§8.3「首次發獎同一閘門」段寫明「任務續約事件時點＝領取時點」、告警 source、識別字「任務續約 <8 碼>」（現文案只寫「單號 …」）；§9.3 領取補「發三代前過同一閘門，被擋續約照完成」。README：函式表 `log_referral_reward_gated`（5 參數、source 依口徑）與 `claim_referral_king_reward`；〈補發漏發獎金〉導言與第 2 步的付款口徑措辭擴及任務續約、第 1 步 8 碼反查、第 3 步 gated 告警點數取 `reward_config`、客服口徑（依 Q5）、只補推薦邊會自動補發（依 Q4）；已知限制 TOCTOU；migration 表 |
+| 3 | 規格書與 README 同步（spec-drift 不抽散文，以下清單人審核對；r2／A-P2-3） | `check-spec-drift.py`、`check-migration-versions.py`、`npm run check:full`、CI api-tests | 規格書：§8.3「首次發獎同一閘門」段寫明「任務續約事件時點＝領取時點」、告警 source、識別字「任務續約 <8 碼>」（現文案只寫「單號 …」）；§9.3 領取補「發三代前過同一閘門，被擋續約照完成」。README：函式表 `log_referral_reward_gated`（5 參數、source 依口徑）與 `claim_referral_king_reward`；〈補發漏發獎金〉導言與第 2 步的付款口徑措辭擴及任務續約、第 1 步 8 碼反查、第 3 步 gated 告警點數取 `reward_config`、客服口徑（依 Q5）、只補推薦邊會自動補發（依 Q4）、**改正「自癒也不會補」這句**（W10-6：暫時性 `gate_error` 消失、或資料修好後，repair 依現況重判會補發；不論 Q4 選 A 或 B 都改，付款與任務續約兩條一起）；已知限制 TOCTOU；migration 表 |
 
 - 測試命名照 `.claude/rules/test-naming.md`（「主體：情境 → 預期」；新增後跑 `check-test-names.py`）。
 - gate_error 注入沿用 `referral-first-award-gate.test.ts` 的 `sql.begin` 內 `create or replace function public.referral_event_gate`
@@ -232,7 +232,7 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
   (B) 整筆領取失敗、credit 留未領、請會員聯繫客服——牴觸「只擋錢」，且拿他人資料問題懲罰領取者，還要改前端錯誤態（撞預算）。
 - [ ] **Q3 歷史已領、照現況發出、現在判無法判定的筆**（待 §2.5 (b') 資料；為 0 則免裁）：(A，建議) 不追回、只回報知悉；(B) 逐筆交業主判定是否沖銷。
   建議 A：推薦邊無時間戳，無法證明領取當下即不一致。
-- [ ] **Q4 被擋後只補推薦邊，自癒會自動補發**（review S-需裁；付款路徑同此）：(A，建議) 維持——修好資料即等同「可依現況判定」，自癒補發屬預期；
+- [ ] **Q4 被擋後只補推薦邊（或暫時性 gate_error 消失），自癒會自動補發**（review S-需裁；付款路徑同此；併入主 session W10-6——README「自癒也不會補」與實際不符，施工時不論選哪個都改正）：(A，建議) 維持——修好資料即等同「可依現況判定」，自癒補發屬預期；
   手冊寫明「修好資料後請會員重新載入個人頁或等其自然載入，補發後核銷告警」；(B) 被擋事件一律只准人工補（自癒排除有未結 reward_gated 告警的事件）——
   要改 `repair_orphaned_*` 兩支，範圍擴大。
 - [ ] **Q5 客服口徑**（review U-P1-1）：(A，建議) 任務續約用「這筆任務獎勵還在確認，確認後會通知您」，付款路徑維持 W9-21「審核中」不動；
@@ -255,3 +255,4 @@ where pr.referred_by_user_id is distinct from e.referrer_user_id;
 - S-P2-1 → §2.1 改寫。S-P2-2 → §2.4 `v_recipients[1] is not null` 守衛、§1 情境 5。S-P2-3 → §2.5 (c)(b)。S-P2-4／A-P2-2 → §2.3 去重鍵、§3 共用 source。
 - A-P2-1 → §2.3 檔頭寫法、付款口徑全文斷言。A-P2-3 → §5 階段 3 核對清單。R-P2-1 → §1 金額現值。R-P2-2／S-需裁 → §1 情境 9、§6 Q4。
 - R-P2-3 → §6 Q1／Q2 承接註記。R-P2-4 → §3、§6 工程裁量。R-P2-5 → §1 不做。U-P2-5 → §1 不做、§6 工程裁量。U-P2-6 → §4。
+- 主 session 12/19：W10-6 併入 Q4＋階段 3 README 改正；§2.1 事件時點明寫＝claimed_at；§2.3 任務續約原因句改「領取時…」，不用付款版措辭。
