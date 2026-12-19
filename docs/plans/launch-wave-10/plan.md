@@ -68,7 +68,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
-| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | 複核可合併；head 3fbec6fc CI 綠、ready；晉升部署完成後合 |
+| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | ✅ afcc114 | 收工 |
 
@@ -134,3 +134,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 13:36 | S2 修完 P2（e2434512）、S1 改 §8.3 用詞（3fbec6fc），兩支都 CI 綠、ready | 業主核准 `production` → develop 解凍 → 合 #572、#573 |
 | 12/19 16:05 | 業主核准 `production`：deploy run 50431154380 success，Edge v252→v253（secrets）→**v254**，探測「線上函式已是 d839ad9」→ **晉升完成、develop 解凍**；W9-16 窗口隨 #564 上 main 關閉 | — |
 | 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
+| 12/19 16:58 | S1 rebase #573（e002c8f5，紅 0e8b4ace／綠 79548139；Copilot 組 3d72b909／a46a9326；migration 111 支依序）CI 綠 → 合併 **1a5c806**。本波 S1、S2 全數進 develop | 業主裁 W10-9；24～48 小時後上線後現場；下一次晉升帶 #572、#573 |
