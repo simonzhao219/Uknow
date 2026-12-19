@@ -70,7 +70,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
-| S3 | （開立中） | Opus | `fix/payment-gated-alert-fallback` | — | 施工中 |
+| S3 | `session_01MQovbActRP5tiBYWEqKY5A` | Opus | `fix/payment-gated-alert-fallback` | — | 施工中 |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | ✅ afcc114 | 收工 |
 
