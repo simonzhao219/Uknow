@@ -3733,3 +3733,15 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   **可複用原則**：裁決寫「記已知限制」時，合併前核它落在會隨程式碼走的地方（PR 內文、migration 檔頭、README），下一波交接標「main 上仍開著、直到某 PR 晉升」。
 
 處置：本 PR（`docs/wave9-review`）記；`-F` 與 PayUni sandbox 晉升處置已寫進〈慣例〉。
+
+## 2026-12-19｜環境、測試陷阱｜推薦王任務續約領獎閘門（第 10 波 S1；W9-24 P2-3）
+
+- **雲端 `test:db` 作法（11-30、12-06 節）要再補一步**：supabase CLI 3.7.0 的 `start -x` 還要加 `storage-api`（ECR／ghcr blob 被 proxy 擋、
+  Docker Hub 429）；PostgREST 另起時 `PGRST_DB_URI` 用 `authenticator:postgres@supabase_db_<ref>:5432`。本機全套 681 passed／50 failed，
+  失敗全在 Storage、邀請信與三支 GRANT 斷言（`name-write-paths`、`rls-policies`、`scheduled-job-runs`——手工 stack 的預設權限／暴露 schema
+  與 CI 不同），與改動無關。**判讀原則**：本機只信「改動相關檔＋其回歸網」，全套以 CI api-tests 為準。
+- **規劃偽碼的 fail-open 盲點**（測試陷阱）：規劃寫「`v_gate_reason is not null and v_recipients[1] is not null` 才擋」，看似只排除無推薦人；
+  但收獎人查詢擲錯時 `v_recipients` 也是 null，會被誤判成「沒有第 1 代」而照發。**可複用原則**：fail-closed 的閘門，任何用來「豁免」的
+  輸入若來自同一個可能出錯的子交易，豁免條件必須排除錯誤值（這裡＝`gate_error` 一律擋），且要有一案專門注入該輸入的故障。
+
+處置：本 PR（`feature/referral-king-claim-gate`）記；雲端 DB 測試作法待整併進〈慣例〉。

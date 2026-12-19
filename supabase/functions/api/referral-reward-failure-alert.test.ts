@@ -264,6 +264,7 @@ Deno.test('claim_referral_king_reward：任務續約三代整批發獎擲錯 →
       [al] = (await tx`
         select severity, message, context from public.system_alerts
         where source = 'claim_referral_king_reward' and context->>'referee' = ${me}
+          and context->>'kind' is distinct from 'reward_gated'
         order by created_at desc limit 1`) as unknown as Alert[];
       const [r] = await tx`select status from public.referral_king_rewards where id = ${rewardId}`;
       claimed = r.status;
