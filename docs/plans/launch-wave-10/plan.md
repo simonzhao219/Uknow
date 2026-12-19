@@ -68,7 +68,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站已套用 `20261209000001`、Edge 仍 v252；deploy run 50431154380 等業主核准 `production` |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | CI 跑中；獨立審查中 |
-| S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（可合併） |
+| S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 可合併；複核 Copilot 修正（27f1433d..03202320）中 |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | CI 綠、ready；補 README timeout 值中；晉升完才合 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
@@ -127,3 +127,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 10:20 | **#571** journey-full、ci-ok 綠。Copilot 兩點主 session 定 **W10-6**（不擋）→ 以 merge commit 合併 **d839ad9**（develop 仍凍結到正式站部署完）。#570 Copilot 三點（fetch 順序、S1 事件時點＝`claimed_at`、本次晉升也做上線後現場）照改 | 4a 核對 migration → 業主核准 `production` |
 | 12/19 13:05 | 業主裁 **W10-7**。主 session 代跑 statement_timeout（正式站＝develop：service_role 無設定、authenticator 8s／lock 8s、authenticated 8s、anon 3s、postgres 直連 2min）回 S2。4a：正式站已套用 `20261209000001`、Edge v252 未變；production 部署等核准 2h40m。S1 交 **#573**；開 S1 獨立審查（Opus）。S1 plan §2.5 五題代跑因工具核准逾時未跑 | 業主核准 `production`；業主在場時代跑 §2.5 |
 | 12/19 13:14 | #573 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861413985)）→ 主 session 定 **W10-8** | 晉升部署核准後合 #572、#573 |
+| 12/19 13:16 | S1 依 Copilot 改 #573 告警（任務續約與精簡版退路改直接 insert `system_alerts`、告警句配 Q4；紅 c4d68330／綠 03202320）→ 派審查員複核差異。付款路徑同型（`apply_referral_side_effects` 退路經 `log_system_alert` 不觸發）併入 W10-6(a) 候選 | 等複核；等業主核准 `production` |
