@@ -70,7 +70,8 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
-| S3 | `session_01MQovbActRP5tiBYWEqKY5A` | Opus | `fix/payment-gated-alert-fallback` | — | 施工中 |
+| S3 | `session_01MQovbActRP5tiBYWEqKY5A` | Opus | `fix/payment-gated-alert-fallback` | #574（紅 75146cae／綠 c3799f13，migration `20261212000001`） | CI 綠、ready；獨立審查中 |
+| S3 審 | `session_01MQovbCbshfwBS2eTHYNFmm` | Opus | — | 審 #574 | 審查中 |
 | S1 審 | `session_01MQovbEok8qVfFVpqaLAyNN` | Opus | — | 審 #573 | 收工（複核可合併，[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861549863)） |
 | S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9；Copilot 補 notify 失敗分支 紅 ff7e9ad／綠 0af97d0） | ✅ afcc114 | 收工 |
 
@@ -138,3 +139,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
 | 12/19 16:58 | S1 rebase #573（e002c8f5，紅 0e8b4ace／綠 79548139；Copilot 組 3d72b909／a46a9326；migration 111 支依序）CI 綠 → 合併 **1a5c806**。本波 S1、S2 全數進 develop | 業主裁 W10-9；24～48 小時後上線後現場；下一次晉升帶 #572、#573 |
 | 12/19 17:05 | 業主裁 **W10-10**：付款告警收尾本波做、P2-2 維持人工核銷 → 開 S3 | 等 S3 PR → 獨立審查 → 合 → 下一次晉升 |
+| 12/19 17:38 | S3 交 **#574**：付款分支與精簡版退路改直接 insert、Q4 結尾與任務續約逐字同、gate_error 措辭兩口徑一起改（偏離，記 PR）；同類掃描只有兩處有退路。派獨立審查 | 等審查 → 合 → 開下一次晉升 |
