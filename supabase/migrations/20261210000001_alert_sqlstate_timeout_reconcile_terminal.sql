@@ -2,8 +2,9 @@
 -- 告警收斂兩個小缺口（第 10 波 S2；R9 §6.3 nit）
 -- ============================================================
 -- 1. classify_alert_sqlstate：基準＝20261125000001（之後無重定義）。唯一差異＝多一個 57014
---    （statement_timeout／取消）分支，給行動句而不是泛用的「系統錯誤」。呼叫端（open_failed、
---    log_referral_reward_failure）文案不變、只是 57014 的「原因：」換成這句。
+--    （statement_timeout／取消）分支，給中性事實而不是泛用的「系統錯誤」。這是共用分類表：呼叫端
+--    （open_failed、log_referral_reward_failure）重不重試各不相同，所以句子不含「自動重試」之類的後續；
+--    後續行動寫在各呼叫端文案／README。
 -- 2. resolve_order_open_alerts：基準＝20261208000001。唯一差異＝訂單為 expired／failed 時也跑，
 --    但只標同單 reconcile_exception warning（#559 只處理 completed）；completed 路徑逐字不變，
 --    pending／查無單仍回 0。Edge 對帳段在標 expired、收斂回 FAILED 後補呼叫（index.ts）。
@@ -19,7 +20,7 @@ as $$
   select case p_sqlstate
     when '40P01' then '資料庫互鎖'
     when '40001' then '序列化衝突'
-    when '57014' then '逾時或被取消（已整段回滾，下一輪自動重試；反覆出現再查慢查詢或鎖）'
+    when '57014' then '逾時或被取消（statement_timeout）'
     else '系統錯誤'
   end;
 $$;

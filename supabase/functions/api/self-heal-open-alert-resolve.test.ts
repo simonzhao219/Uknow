@@ -269,11 +269,12 @@ Deno.test('complete_paid_pending_order：開通逾時（57014）→ 回 failed �
     const [{ n }] =
       await sql`select count(*)::int as n from public.subscriptions where user_id = ${m}`;
     assertEquals(n, 0, '逾時前已寫的訂閱也要回滾');
-    const [a] = await sql`select context->>'sqlstate' as s, resolved_at is null as open
+    const [a] = await sql`select context->>'sqlstate' as s, resolved_at is null as open, message
       from public.system_alerts
       where source = 'complete_paid_pending_orders' and context->>'kind' = 'open_failed'
         and context->>'order_id' = ${id}`;
-    assertEquals({ ...a }, { s: '57014', open: true });
+    assertEquals({ s: a.s, open: a.open }, { s: '57014', open: true });
+    assert(a.message.includes('原因：逾時或被取消（statement_timeout）（57014）'), a.message);
   } finally {
     await teardown();
     await cleanup(sql, id);

@@ -394,7 +394,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就跑
    `select public.resolve_order_open_alerts('<order_id>');`（同單開通相關告警一起標掉，回傳標掉的列數；單是 `pending`／查無時回 0、
    不動任何列；`expired`／`failed` 只標對帳例外 warning），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
-2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪；`57014` 是逾時或被取消（開通已整段回滾），偶發等下一輪，反覆出現就查開通途中等的鎖或慢查詢。Edge 經 PostgREST 呼叫 RPC，實際的 `statement_timeout` 是 **8 秒**（2026-12-19 兩站 `pg_roles` 實測：`service_role` 無自身設定、`authenticator`＝8s，`authenticated`＝8s、`anon`＝3s；**8s 是推論**——PostgreSQL 的角色設定只在登入角色生效，`SET ROLE service_role` 不套用其 rolconfig，所以沿用 `authenticator` 的）；SQL Editor／postgres 直連是 2min，在那裡重跑不會逾時、不代表 Edge 路徑沒問題。查法：`select rolname, rolconfig from pg_roles where rolname in ('service_role','authenticator','authenticated','anon');`連續幾輪失敗看
+2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪；`57014` 是逾時或被取消（開通已整段回滾；告警「原因」只寫事實，後續看這裡），偶發等下一輪，反覆出現就查開通途中等的鎖或慢查詢。Edge 經 PostgREST 呼叫 RPC，實際的 `statement_timeout` 是 **8 秒**（2026-12-19 兩站 `pg_roles` 實測：`service_role` 無自身設定、`authenticator`＝8s，`authenticated`＝8s、`anon`＝3s；**8s 是推論**——PostgreSQL 的角色設定只在登入角色生效，`SET ROLE service_role` 不套用其 rolconfig，所以沿用 `authenticator` 的）；SQL Editor／postgres 直連是 2min，在那裡重跑不會逾時、不代表 Edge 路徑沒問題。查法：`select rolname, rolconfig from pg_roles where rolname in ('service_role','authenticator','authenticated','anon');`連續幾輪失敗看
    `GET /internal/scheduler-health` 的 reconcile `healFailedStreak`。
 3. 修好原因後（動資料或程式都先回報業主；重跑會開通訂閱並發獎，也要先回報）可立即重跑一次：`select public.complete_paid_pending_order('<order_id>');`
    回 `completed` 即成功；`amount_mismatch` 改走金額不符的人工裁決。
