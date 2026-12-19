@@ -15,12 +15,11 @@
 
 ## 目前位置與下一步
 
-規劃 r2＋四視角審查（r1：P0 0／P1 7／P2 15，已修入 r2）完成，停待業主人審（開放問題 Q1～Q5）與主 session 代跑 plan §2.5 唯讀 SQL；
-業主在本 session 親打 `/tdd-implement referral-king-claim-gate` 才開工。紅綠燈 hash 以 PR 內文為準。
+人審通過，開工階段 1（寫 `referral-king-claim-gate.test.ts` 紅燈）。Q3 待主 session 代跑 §2.5 資料。
 
 ## 授權紀錄
 
-（業主 tdd-lock 授權原話與時間記於此）
+業主 2026-12-19 12:35（台北）於本 session 親打 `/tdd-implement referral-king-claim-gate` 並以互動選項答：人審「通過，Q1 要修」、Q2「續約照完成，只擋獎金」、Q4「維持自動補發」、Q5「推薦王另用『確認中』」。tdd-lock 解鎖走 `scripts/tdd-unlock.sh`（check 綠才刪鎖）。
 
 ## Blockers（逃生口紀錄）
 
