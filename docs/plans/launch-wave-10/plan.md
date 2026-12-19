@@ -24,6 +24,7 @@
 | # | 題 | 定案 |
 |---|---|---|
 | W10-4 | 模型與分工 | S1 Opus（動錢，三段式；/tdd-implement 業主在 S1 session 親打）＋合併前獨立 Opus 審查（雲端 session，W9-6 先例）；S2 Sonnet（/fix-bug）——若需重定義 `complete_paid_pending_order` 等核心付款函式，另派獨立 Opus 審查、晉升後才合（W9-25）；四個 plan-reviewer 照 frontmatter（Sonnet） |
+| W10-6 | #571 Copilot 兩點（#564 程式碼） | 主 session 定：不擋晉升。(a) `log_system_alert` 吞 INSERT 例外，降級重試接不到 INSERT 失敗——列候選（全系統告警共用，重試多半同樣失敗）；(b) 暫時性 `gate_error` 消失後 repair 依現況重判會補發，README〈補發漏發獎金〉「自癒也不會補」不符——併入 S1 Q4，README 措辭由 S1 修 |
 | W10-5 | 晉升 4a（12/19） | 正式站 `schema_migrations` ≥20261201 有 `…01000001`、`…06000001`、`…07000001`、`…08000001`，**缺 `20261209000001`**（#564，預期由整合在 merge 後套用）；正式站 Edge `api` v252。develop 部署實證：run 48101681811（11925da）「已套用全部 109 支」；最新 run 49452075158（d7a66f0）success |
 
 ## 1. 時程
@@ -32,9 +33,10 @@
 |---|---|
 | 12/19 | 本檔擴寫、落 `dispatch-prompts.md`；開晉升 PR（develop 凍結）；開 S1（規劃）、S2 |
 | 晉升 PR journey-full 綠 | merge commit → 4a 核對 migration 已套用 → **業主核准 `production`** → `/health` sha／edgeVersion 對上 → develop 解凍 |
+| 晉升後 24～48 小時 | 上線後現場（`docs/README.md`〈慣例〉：Edge、Postgres、告警、訂單／訂閱、排程），本次晉升也要做，不等下一次 |
 | 晉升後 | 主 session 代跑 #564 P1-2 (b) 資料題（近 30 天付款照現況重判會被擋的筆數）；確認 W9-16 窗口關閉；觀察【獎金未發・請開 Claude 判定】、【推薦碼未建立・請開 Claude 補建】告警；合 S2 |
 | S1 規劃審完 | 業主人審 → 在 S1 session 親打 `/tdd-implement` → 獨立審查 → 合併 → 下一次晉升 |
-| 下一次晉升後 24～48 小時 | 上線後現場 → 開 R10（兼 launch-wave-9/ 退場） |
+| 下一次晉升後 24～48 小時 | 同樣做上線後現場 → 開 R10（兼 launch-wave-9/ 退場） |
 
 ## 2. 工作分解
 
@@ -62,9 +64,9 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| 晉升 | 主 session | — | develop→main | #571 | journey-full 跑中 |
-| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | — | 規劃中 |
-| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | — | 施工中 |
+| 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 等業主核准 `production` |
+| S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | —（e8b17fc，W10-3 未開 PR） | 規劃審完，等業主裁 Q1～Q5＋人審 |
+| S2 | `session_01MQovbCcqEw9cpqnCMN68W2` | Sonnet | `fix/alert-sqlstate-and-reconcile-nits` | #572（紅 a031794／綠 9d6a4c9） | 等 statement_timeout 查詢、CI |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -117,3 +119,6 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 - 業主可能直接在執行 session 回答互動選項（W9-14、W9-21 Q2）：以業主在該 session 的親口選擇為準，主 session 更正裁決表並註明來源。
 - 晉升前空檔可開「有完成才上」的工項（W9-17、W9-20）；動核心付款函式的 PR 一律晉升後才合（W9-25）。
 - 前端瘦身：lazy 化只降 entry、不降總 raw；真正減總量要換套件用法（LazyMotion，W9-18）。
+| 12/19 10:01 | S2 交 **#572**（draft）：migration `20261210000001` 只重定義 `classify_alert_sqlstate`、`resolve_order_open_alerts`（不動核心付款函式，不另派審查）；Edge 對帳段 expired 寫入後／resolveFn FAILED 後補收斂。待主 session 代跑 statement_timeout 查詢 | 業主在場時代跑 |
+| 12/19 10:03 | S1 規劃＋審查完成（r1 P0 0／P1 7／P2 15，已修進 r2）：claim 發三代前呼叫 `referral_event_gate(claimer, now(), …)`，被擋續約照延展、只擋錢＋error 告警；同類掃描無其他未過閘門的發錢路徑。待業主裁 Q1～Q5、代跑 plan §2.5 五題 | 業主裁 |
+| 12/19 10:20 | **#571** journey-full、ci-ok 綠。Copilot 兩點主 session 定 **W10-6**（不擋）→ 以 merge commit 合併 **d839ad9**（develop 仍凍結到正式站部署完）。#570 Copilot 三點（fetch 順序、S1 事件時點＝`claimed_at`、本次晉升也做上線後現場）照改 | 4a 核對 migration → 業主核准 `production` |

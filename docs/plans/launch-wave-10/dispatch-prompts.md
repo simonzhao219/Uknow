@@ -11,7 +11,7 @@
 
 ```text
 你是 Uknow 第 10 波的執行 session（一工項一個）。主 session 是 session_01MQovbDenLvXC7GWTVtbkY8，分支 claude/uknow-wave-10-lead。
-- 先 `git fetch origin develop claude/uknow-wave-10-lead`（只 fetch 存在的分支；已合併刪除的分支會讓整個 fetch 失敗）；最新規劃在 `git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/plan.md`（§0 裁決 W10-x、§2 工作分解、§A／§A-1 交接原文）；該分支若已合併消失，就讀 develop 上的同一檔。照 CLAUDE.md 與 docs/README.md〈慣例〉的「雲端 session 的執行環境須知」。
+- 先 `git fetch origin develop`，再 `git ls-remote --exit-code origin claude/uknow-wave-10-lead && git fetch origin claude/uknow-wave-10-lead`（分支已合併刪除時別併進同一個 fetch，否則連 develop 都抓不到）；最新規劃在 `git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/plan.md`（§0 裁決 W10-x、§2 工作分解、§A／§A-1 交接原文）；該分支若已合併消失，就讀 develop 上的同一檔。照 CLAUDE.md 與 docs/README.md〈慣例〉的「雲端 session 的執行環境須知」。
 - 上游：第 9 波 plan `git show d7a66f07:docs/plans/launch-wave-9/plan.md`（§0 W9-1～27 仍有效）、R9 審查 `git show d7a66f07:docs/plans/launch-wave-9/review.md`（§1.3 P2、§6.3 候選補遺）。launch-wave-9/ 會由 R10 退場，所以一律用 d7a66f07 讀。行號一律現算。
 - 分支從 origin/develop 切：`git checkout -B <工項分支> origin/develop`（平台綁的 claude/* 分支不用）。PR 回 develop。**GitHub MCP 已停用，一律 `gh api`（REST）**：開 PR 用 `gh api repos/simonzhao219/uknow/pulls -f title=... -f head=<分支> -f base=develop -F draft=true -F body=@<檔>`（注意：`-f body=@檔` 會把路徑字面當內文，必須用 `-F`），內文照 .github/pull_request_template.md；開完 subscribe_pr_activity。`gh pr` 等 porcelain 會失敗。CI 綠後轉 ready（`gh api -X POST repos/simonzhao219/uknow/pulls/<n>/ccr/ready_for_review`），**不要自己合併**——主 session 審完合。
 - **你的分支由你自己 rebase**：落後 develop 就 `git fetch origin develop && git rebase origin/develop`，不要按 Update branch。有 migration 的，rebase 後必跑 `python3 scripts/check-migration-versions.py`。主 session 只在你閒置、且在 PR 留言宣告接手後才動；每次 push 前 `git fetch origin && git status -sb`，origin 被改寫就先停下回報。
@@ -40,7 +40,7 @@
 
 ```text
 工項 S1（W10-1、W10-3）。**本階段只做 /plan-feature → /review-plan，審完停下回報主 session，不寫產品碼**；/tdd-implement 由業主在本 session 親打。動錢路徑。
-題目：W9-24 P2-3——`claim_referral_king_reward`（推薦王任務續約領獎）的首次發獎沒有經過 #564 引入的 `referrer_mismatch` 閘門（`referral_event_gate`／首次發獎閘門），推薦人在付款後換線時，領獎可能照現況發給不該拿的人。
+題目：W9-24 P2-3——`claim_referral_king_reward`（推薦王任務續約領獎）的首次發獎沒有經過 #564 引入的 `referrer_mismatch` 閘門（`referral_event_gate`／首次發獎閘門），推薦人資料在領取時不一致（`referrer_mismatch`）時，領獎可能照現況發給不該拿的人。事件時點＝本次領取（`claimed_at`，與 `20261207000001` 自癒的 claim 段、後台查帳一致），不是先前付款時點——付款後、領取前的正常換線不該被擋。
 先讀：第 9 波 plan §0 W9-13～16、W9-21、W9-23（推薦王 credit 依現況計、README 寫撤銷法）、W9-24、W9-25；#564 PR 內文與獨立審查／複核留言（`gh api repos/simonzhao219/uknow/issues/564/comments`）；migration `20261209000001` 與 `20261207000001` 檔頭；規格書 §8.3、§9（推薦王）、§13.2；`supabase/README.md`〈補發漏發獎金〉。
 規劃要回答：(1) 推薦王領獎在什麼條件下該被擋（與 #564 首次發獎閘門、W9-21 Q2「任務+1／推薦王照常計數、只擋錢」一致嗎？）；(2) 被擋時怎麼處理（不發＋error 告警沿用【獎金未發・請開 Claude 判定】？會員端看到什麼？）；(3) 對正常領獎有無行為改變；(4) 資料面影響——寫唯讀 SQL 交主 session 在正式站／develop 代跑（例：歷史推薦王領獎中，照新規則會被擋的筆數）；(5) 規格書與 README 同步；(6) 同類掃描：還有沒有其他發錢路徑沒過閘門。
 流程：`git checkout -B feature/referral-king-claim-gate origin/develop`（feature/* 觸發規劃守衛），`/plan-feature referral-king-claim-gate`，規劃檔加 plans-keep。審完 send_message 回報：摘要、審查發現、需業主裁的點（以選項列出，建議放第一個）。
