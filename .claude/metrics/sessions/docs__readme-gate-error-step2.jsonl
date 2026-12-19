@@ -1,0 +1,1 @@
+{"branch": "claude/uknow-wave-10-lead", "ended": "2026-12-19T09:43:57+00:00", "fired": {}, "passed": {"bash-guard": 9, "check-output-filter": 9, "deletion-residue-check": 3, "feature-plan-guard": 1, "model-effort-advisor": 4, "tdd-test-guard": 1}, "session": "89e924d32312", "started": "2026-12-19T09:38:25+00:00"}
