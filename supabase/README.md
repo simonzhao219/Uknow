@@ -72,9 +72,9 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `log_referral_reward_gated` | 首次發獎被閘門擋下的 error 告警（第 9 波 S9）：`source=apply_referral_side_effects`、`kind=reward_gated`、`reason`（`changed_after`／`referrer_mismatch`／`gate_error`）、`recipients`；同事件（`referee`＋`subscription_id`）未處理就不重寫，該事件已有任一代獎金列就不寫；寫入失敗退回精簡版（`degraded=true`）。處理見〈補發漏發獎金〉 |
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
-| `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、其他系統錯誤），不讓 sqlerrm 進 message |
+| `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、57014 逾時或被取消、其他系統錯誤），不讓 sqlerrm 進 message |
 | `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗（含 `statement_timeout`／取消的 57014，第 9 波 S5）寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，寫完當場再收斂一次——同單已被 notify 開通就標掉（第 9 波 S1），之後開通成功也自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
-| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）與對帳單筆例外 warning（`kind=reconcile_exception`，第 9 波 S5）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單非 completed 回 0（只給 service_role；見〈告警 severity〉） |
+| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）與對帳單筆例外 warning（`kind=reconcile_exception`，第 9 波 S5）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單 `expired`／`failed` 只標例外 warning（第 10 波 S2）、`pending`／查無回 0（只給 service_role；見〈告警 severity〉） |
 | ~~`referral_tree`~~ | 已於 20261110000002 移除(無呼叫者,且曾以真名暴露三代下線;三代樹由 Edge Function 組出並遮罩) |
 | `validate_referral_code` | 註冊頁推薦碼驗證（排除停權推薦人；只給 service_role，經 `GET /referrals/validate/:code`） |
 | `find_auth_user_by_email` | 以 email 精確查 auth.users 的帳號狀態（只給 service_role；由 `/auth/check-email` 與 Email 邀請的 `/referrals/invites`、`/auth/invite/accept` 呼叫） |
@@ -137,7 +137,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
   （`reconcile-pending-payments`／`resolve_failed`）、heal 開通擲錯（`complete_paid_pending_orders`／`open_failed`）。之後不論由哪條路徑開通
   （heal、notify 重送、對帳查詢），訂單一變 `completed` 這些同單開通相關告警一起自動標處理；只標同單、訂單非 completed 不動。金額不符、找不到訂單、
   `unknown_trade_status` 不在此列，仍要人工標。對帳單筆例外的 warning（`reconcile-pending-payments`／`kind=reconcile_exception`）
-  同樣在同單開通後自動標處理（第 9 波 S5）；整批失敗告警與 reconcile_unknown_at／expired 寫入失敗不在此列。
+  同樣在同單開通後自動標處理（第 9 波 S5）；同單轉 `expired`／`failed` 時也標（第 10 波 S2，只標這一種）；整批失敗告警與 reconcile_unknown_at／expired 寫入失敗不在此列。
 - **持卡人級拒絕**（帶 `ResCode` 的 `CREDIT*`）單筆不告警：使用者自己看得到、可以重試。
 - **warning**：對帳的單筆例外（標 expired 失敗、單筆查詢例外）——下一輪排程會自行重試，沒有持久後果。
   pg_cron 觸發的照片清理有物件刪不掉（`not_removed`）也是 warning。
@@ -392,8 +392,8 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 **context**：`order_id`、`trade_no`、`sqlstate`、`sqlerrm`。
 
 1. 查訂單現況：`select status, completed_at from public.payment_orders where id = '<order_id>';` 已 `completed` 就跑
-   `select public.resolve_order_open_alerts('<order_id>');`（同單開通相關告警一起標掉，回傳標掉的列數；單不是 `completed` 時回 0、
-   不動任何列），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
+   `select public.resolve_order_open_alerts('<order_id>');`（同單開通相關告警一起標掉，回傳標掉的列數；單是 `pending`／查無時回 0、
+   不動任何列；`expired`／`failed` 只標對帳例外 warning），不要手寫 `update system_alerts`。自癒寫告警後已會再收斂一次（第 9 波 S1），仍看到的多半是毫秒級殘餘窗口留下的誤報。
 2. 依 `sqlerrm` 判斷原因（資料錯誤、約束、函式錯誤）；`40P01`／`40001` 是暫時性，等下一輪；`57014` 是逾時或被取消（開通已整段回滾），偶發等下一輪，反覆出現就查開通途中等的鎖或慢查詢。連續幾輪失敗看
    `GET /internal/scheduler-health` 的 reconcile `healFailedStreak`。
 3. 修好原因後（動資料或程式都先回報業主；重跑會開通訂閱並發獎，也要先回報）可立即重跑一次：`select public.complete_paid_pending_order('<order_id>');`
@@ -500,6 +500,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261130000004_alert_auto_resolve` | 開通失敗三種告警由共用函式 `resolve_order_open_alerts` 自動收斂（heal／notify／查詢三條路徑）；未處理告警依 `source` 的部分索引 |
 | `20261208000001_alert_gaps_reconcile_timeout` | `resolve_order_open_alerts` 多認對帳單筆例外 warning（`kind=reconcile_exception`）；`complete_paid_pending_order` 的 handler 多接 `query_canceled`（57014）寫 `open_failed` |
 | `20261209000001_referral_first_award_gate` | 首次發獎閘門（另：PayUni 只回 AuthDay 時事件時點取 greatest(當日 00:00, 建單)）：`apply_referral_side_effects` 發三代前過 `referral_event_gate`（放在補綁預設推薦人、寫推薦邊之後），被擋只不發三代並寫 `log_referral_reward_gated`；`repair_orphaned_payments` 跑完仍缺推薦碼寫 `referral_code_missing` error |
+| `20261210000001_alert_sqlstate_timeout_reconcile_terminal` | `classify_alert_sqlstate` 多 57014 行動句；`resolve_order_open_alerts` 對 `expired`／`failed` 單也標對帳例外 warning |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。

@@ -2479,7 +2479,7 @@ export async function resolveSystemAlerts(source: string, dedupe: Record<string,
 }
 
 /**
- * 同單已 completed → 標掉同單開通相關告警（第 8 波 S2；R7 P2-1、W7-18；第 9 波 S5 擴及對帳例外）。判斷與比對全在
+ * 同單已 completed → 標掉同單開通相關告警（第 10 波 S2：expired／failed 只標對帳例外 warning）（第 8 波 S2；R7 P2-1、W7-18；第 9 波 S5 擴及對帳例外）。判斷與比對全在
  * resolve_order_open_alerts（heal 也呼叫它），這裡只是 best-effort 的 RPC 包裝。
  */
 // deno-lint-ignore no-explicit-any
@@ -3064,6 +3064,8 @@ export async function reconcilePendingOrders(
             });
           } else {
             summary.expired++;
+            // 第 10 波 S2：單已是終態，先前的單筆例外 warning 不會再有後續——標掉（best-effort）。
+            await resolveOrderOpenAlertsBestEffort(order.id, client);
           }
         } else {
           summary.stillPending++;
@@ -3073,6 +3075,9 @@ export async function reconcilePendingOrders(
       const outcome = await resolveFn(result.data);
       if (outcome.ok) {
         summary.resolved++;
+        // 第 10 波 S2：PayUni 明確失敗→單轉 failed，同單的例外 warning 一併標掉（completed 路徑
+        // 已在 resolveOrderFromPayUni 內收斂；函式對 pending 單是 no-op）。
+        if (outcome.status === 'FAILED') await resolveOrderOpenAlertsBestEffort(order.id, client);
       } else {
         // PayUni 說已付、我方收斂失敗：錢已收、會籍沒開。error 才推得到 LINE
         // （#460 P1-3）；同一單每輪對帳都會再撞，所以按訂單號去重。
