@@ -100,8 +100,10 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 
 **告警寫不進去時**（第 11 波 S1）：`log_system_alert` 吞掉 INSERT 例外（告警不得讓呼叫端失敗），改為 `raise warning`
 進 postgres log，訊息以 `log_system_alert：告警寫入失敗` 開頭、帶 source／severity／sqlstate 與 context（單號在其中）。
-查法（Supabase Logs Explorer，或 MCP `get_logs` 的 postgres）：
-`select timestamp, event_message from postgres_logs where event_message like '%告警寫入失敗%' order by timestamp desc limit 50`。
+查法兩個入口語法不同（第 11 波 develop 實跑可跑）——Dashboard Logs Explorer：
+`select timestamp, event_message from postgres_logs where event_message like '%告警寫入失敗%' order by timestamp desc limit 50`；
+Supabase MCP `query_logs`：`select timestamp, event_message from logs where source = 'postgres_logs' and event_message like '%告警寫入失敗%' order by timestamp desc limit 50`。
+WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；Supabase 端設定未實證）。
 
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。

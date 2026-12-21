@@ -6,7 +6,7 @@
 --    raise warning（source、severity、sqlstate、單號〔trade_no／tradeNo／merTradeNo，獨立輸出〕、sqlerrm、訊息前 120 字、
 --    context 前 500 字）。
 --    為什麼：它吞掉 INSERT 例外（告警不得讓呼叫端失敗），沒有退路的告警寫不進去時完全無聲（W10-6(a) 殘餘）。
---    WARNING 達 log_min_messages 預設門檻，進 postgres log（查法見 supabase/README〈告警寫不進去時〉）。
+--    WARNING 達 log_min_messages 預設門檻（PG 預設 warning；Supabase 端設定為推論，晉升後現場實證），進 postgres log（查法見 supabase/README〈告警寫不進去時〉）。
 --    呼叫端行為不變：仍不擲錯。
 --    刻意仍只接 others、不接 query_canceled（57014）：PL/pgSQL 接住 57014 後，同一頂層語句的後續語句不再受
 --    statement_timeout 保護（本機 PG 16.16 實測：接住後再 pg_sleep 1.5s 照跑完）。log_system_alert 也在
