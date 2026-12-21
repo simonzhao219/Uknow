@@ -187,6 +187,8 @@ Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照�
                            where source = 'process_successful_payment' and context->>'trade_no' = ${trade}`;
       assert(a, '要有周邊失敗告警');
       assertEquals(a.context.sqlstate, '57014');
+      // 人工 pg_cancel_backend 的 sqlstate 相同，只有 sqlerrm 分得出來。
+      assert(String(a.context.sqlerrm).includes('statement timeout'), JSON.stringify(a.context));
 
       // 新語句、新計時：移除注入後自癒補回。
       await tx`drop trigger s1_sleep on public.reward_transactions`;
@@ -236,6 +238,74 @@ Deno.test('process_successful_payment：停權付款告警逾時（57014）→ �
     await deleteTestUsers(client, ids);
   }
 });
+
+/**
+ * 第 4 段單一告警逾時：付款人已有一筆訂閱（expired＝已過期，讓該次付款不算重複付款），再付 mode 的第二筆。
+ */
+async function secondPaymentAlertTimeout(
+  tag: string,
+  source: string,
+  mode: string | null,
+  expired: boolean,
+) {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error(`${tag} rollback`);
+  try {
+    const u = await createTestUser(client, { name: `${tag} 付款人` });
+    ids.push(u.id);
+    assertEquals((await payForUser(client, u.id)).error, null, '前置：第一筆付款');
+    if (expired) {
+      await sql`update public.subscriptions set end_date = now() - interval '10 days',
+                  grace_period_end = now() - interval '10 days' where user_id = ${u.id}::uuid`;
+    }
+    const trade = `S1${crypto.randomUUID().replaceAll('-', '').slice(0, 18).toUpperCase()}`;
+    await sql`insert into public.payment_orders
+                (user_id, amount, status, payment_method, transaction_id, renewal_mode)
+              values (${u.id}::uuid, 1200, 'pending', 'payuni', ${trade}, ${mode})`;
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      const alerts = async () =>
+        (await tx`select source from public.system_alerts
+                  where context->>'trade_no' = ${trade}`).map((a) => a.source);
+
+      // 對照：不注入時只有這一則第 4 段告警，逾時才確定落在受測的 handler。
+      await (tx as unknown as postgres.TransactionSql).savepoint(async (sp) => {
+        await sp`select public.process_successful_payment(${u.id}::uuid, ${trade}, ${trade},
+                   '{"Status":"SUCCESS"}'::jsonb)`;
+        assertEquals(await alerts(), [source], '前置：這筆付款只觸發受測告警');
+        throw rollback;
+      }).catch((e) => {
+        if (e !== rollback) throw e;
+      });
+
+      await sleepOnInsert(tx, 'system_alerts', `new.source = '${source}'`);
+      const r = await payUnderTimeout(tx, u.id, trade);
+      assertEquals(r.code, null, '告警逾時不得讓付款整筆擲錯');
+      assertEquals(r.out?.success, true);
+      const [o] =
+        await tx`select status from public.payment_orders where transaction_id = ${trade}`;
+      assertEquals(o.status, 'completed');
+      const [{ n }] = await tx`select count(*)::int as n from public.subscriptions
+                               where user_id = ${u.id}::uuid`;
+      assertEquals(n, 2, '第二筆訂閱照建立');
+      assertEquals(await alerts(), [], '前置：注入生效、告警確實沒寫進去');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+}
+
+Deno.test('process_successful_payment：重複付款告警逾時（57014）→ 付款照完成', () =>
+  secondPaymentAlertTimeout('S1Q1d', 'duplicate_payment', 'extend', false));
+
+Deno.test('process_successful_payment：無續費模式告警逾時（57014）→ 付款照完成', () =>
+  secondPaymentAlertTimeout('S1Q1e', 'renewal_without_mode', null, true));
 
 // ------------------------------------------------------------
 // 3. claim_referral_king_reward 的 57014：刻意不接（W10-12）——整筆回滾、會員可重試，不錯發、不半寫。
