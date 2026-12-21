@@ -76,6 +76,18 @@ Deno.test('log_system_alert：INSERT 擲錯 → 不擲錯、raise warning 帶 so
   }
 });
 
+// #579 Copilot：jsonb 依鍵長再字典序輸出，trade_no 排在 rewards 之後；長 rewards 會讓 context 截斷切掉單號。
+Deno.test('log_system_alert：context 過長被截斷 → 單號仍獨立出現在 warning', async () => {
+  const notices = await inRolledBackTx(async (tx) => {
+    await blockAlertInsert(tx, 's1_lastline_long', '23514');
+    await tx`select public.log_system_alert('s1_lastline_long', 'error', '測試告警',
+               jsonb_build_object('trade_no', 'S1TRADE0002',
+                 'rewards', (select jsonb_agg(repeat('r', 50)) from generate_series(1, 20))))`;
+  });
+  const [w] = notices.filter((n) => n.message?.includes('log_system_alert'));
+  assert(w?.message?.includes('trade_no=S1TRADE0002'), JSON.stringify(notices));
+});
+
 Deno.test('log_system_alert：INSERT 成功 → 不發 warning', async () => {
   const notices = await inRolledBackTx(async (tx) => {
     await tx`select public.log_system_alert('s1_lastline_ok', 'warning', '測試告警', '{}'::jsonb)`;
