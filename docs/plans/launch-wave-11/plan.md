@@ -56,7 +56,8 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3） | 施工中（W11-5 補綠） |
+| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head afd9f7d8） | 送審中 |
+| S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 審查中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -64,6 +65,8 @@
 |---|---|---|
 | 12/22 | 主 session 開局：讀交接、第 10 波 plan／dispatch-prompts、〈慣例〉；develop 17af5c4、main adb9900、Edge v256。本檔擴寫、開本波紀錄 **#578**（draft） | 向業主提 W11-1、W11-2 |
 | 12/22 | 業主裁 **W11-1**（金流兩項）、**W11-2**（做完且 R10 交件後晉升）；主 session 定 W11-3。落 `dispatch-prompts.md`；開 S1（Opus，tag `uknow-wave-11`） | 等 S1 盤點表；等 R10 交件 |
+| 12/22 | S1 盤點表：①只有 `process_successful_payment` 第 3、4 段該接；其餘刻意不接；Edge 發現 repair 錯誤無 log。主 session 定 **W11-4**；業主裁 **W11-5**（接住）、**W11-6**（不補 sqlstate）。S1 開 **#579**。代跑 develop postgres_logs 查法（MCP `from logs where source='postgres_logs'` 可跑、0 列）；statement_timeout 引用第 10 波 12/19 代跑結果 | 等 S1 補綠 → 派獨立審查 |
+| 12/22 03:46 | S1 交 **#579**（ready、CI 綠、head afd9f7d8）：migration 只重定義 `log_system_alert`、`process_successful_payment`。已知代價：SQL 自癒路徑遇第 3 段 57014 要等付款人下次載入個人頁才補獎金，告警為 warning 不推 LINE。未驗：WARNING 是否進 postgres log（晉升後實證）、W11-4 console.error 無自動測試。派獨立審查 | 等審查 → 合 develop → 等 R10 交件後晉升 |
 
 ---
 
@@ -111,4 +114,3 @@
 - 互動選項視窗遇 worker 重啟會被關掉：重問時改用文字 1A／1B，或在業主回來時重開 AskUserQuestion；Supabase MCP 的核准視窗同樣會逾時，代跑查詢要等業主在場。
 - Copilot 對晉升 PR 的「high」發現要讀碼核實再定：第 10 波三次皆屬實但不擋晉升（W10-6、W10-12），處置寫在 PR 回覆與裁決表，候選帶到下一波。
 - 執行 session 審查後又改碼（#573 依 Copilot 修告警寫法），要請審查員複核差異再合（W10-9）。
-| 12/22 | S1 盤點表：①只有 `process_successful_payment` 第 3、4 段該接；其餘刻意不接；Edge 發現 repair 錯誤無 log。主 session 定 **W11-4**；業主裁 **W11-5**（接住）、**W11-6**（不補 sqlstate）。S1 開 **#579**。代跑 develop postgres_logs 查法（MCP `from logs where source='postgres_logs'` 可跑、0 列）；statement_timeout 引用第 10 波 12/19 代跑結果 | 等 S1 補綠 → 派獨立審查 |
