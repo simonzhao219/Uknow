@@ -53,12 +53,14 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
+| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | — | 盤點中（盤點表先回主 session） |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
 | 時間（台北） | 事件 | 下一步 |
 |---|---|---|
-| 12/22 | 主 session 開局：讀交接、第 10 波 plan／dispatch-prompts、〈慣例〉；develop 17af5c4、main adb9900、Edge v256。本檔擴寫、開本波紀錄 PR | 向業主提 W11-1、W11-2 |
+| 12/22 | 主 session 開局：讀交接、第 10 波 plan／dispatch-prompts、〈慣例〉；develop 17af5c4、main adb9900、Edge v256。本檔擴寫、開本波紀錄 **#578**（draft） | 向業主提 W11-1、W11-2 |
+| 12/22 | 業主裁 **W11-1**（金流兩項）、**W11-2**（做完且 R10 交件後晉升）；主 session 定 W11-3。落 `dispatch-prompts.md`；開 S1（Opus，tag `uknow-wave-11`） | 等 S1 盤點表；等 R10 交件 |
 
 ---
 
