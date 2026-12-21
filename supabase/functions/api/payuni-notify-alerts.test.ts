@@ -340,3 +340,32 @@ Deno.test('notify 開通失敗：告警與回應留存都寫不進去 → 回應
     await deleteTestUsers(client, [user.id]);
   }
 });
+
+// W11-8：標 failed 的 update 同型——失敗時訂單留在 pending、回應也沒存，原本完全無聲。
+Deno.test('notify 付款失敗：訂單標 failed 寫不進去 → 回應不變、log 帶單號與錯誤碼、不含 raw', async () => {
+  const client = adminClient();
+  const user = await createTestUser(client, { name: 'Alert MarkFailed' });
+  const tradeNo = uniqueTradeNo('WFAIL3');
+  try {
+    await seedPendingOrder(client, user.id, tradeNo);
+    const lines = await captureErrors(() =>
+      withRestTableFailure(['payment_orders'], async () => {
+        const res = await postNotify({
+          Status: 'FAIL',
+          MerTradeNo: tradeNo,
+          TradeNo: `PU-${tradeNo}`,
+          Card4No: 'RAWMARK',
+        });
+        assertEquals((await res.json()).Status, 'SUCCESS', '回應不變（PayUni 不重送）');
+      }, ['PATCH'])
+    );
+    const hit = lines.filter((l) => l.startsWith('[resolveOrderFromPayUni] 標 failed 失敗'));
+    assertEquals(hit.length, 1, lines.join('\n'));
+    for (const part of [tradeNo, 'XX000', 'injected failure']) {
+      assert(hit[0].includes(part), `log 缺 ${part}：${hit[0]}`);
+    }
+    assert(!hit[0].includes('RAWMARK'), '不得夾帶 PayUni 原始回應');
+  } finally {
+    await deleteTestUsers(client, [user.id]);
+  }
+});
