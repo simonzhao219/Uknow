@@ -25,6 +25,9 @@
 | # | 題 | 定案 |
 |---|---|---|
 | W11-3 | 模型與分工 | S1 Opus（`/fix-bug`，盤點表先回主 session，凡改變付款成敗結果或分類不確定者請業主裁）＋合併前獨立 Opus 審查（雲端 session）；四個 plan-reviewer 照 frontmatter（Sonnet）。維護與前端候選留第 12 波 |
+| W11-4 | S1 Q3：Edge `repairOrphanedPaymentsBestEffort` 的 rpc `{error}` 不擲錯、三支 repair 失敗不留 log | 主 session 定：本 PR 補 `console.error`（不寫 `system_alerts`，避免每次載入個人頁推 LINE） |
+| W11-5 | S1 Q1（AskUserQuestion，業主 2026-12-22）：`process_successful_payment` 第 3 段（包 `apply_referral_side_effects`）與第 4 段三則告警遇 57014 | **接住：付款照完成**——四個 handler 改 `when query_canceled or others`，獎金交 `repair_orphaned_payments` 自癒補、寫告警（被推翻：維持整筆回滾）。改變付款成敗結果，獨立審查、晉升後才上正式站。其餘各處照 S1 盤點表②刻意不接（含 claim 三處，維持 W10-12；依 S1 實測：接住 57014 後同頂層語句再無逾時保護，越早接越可能無上限等鎖） |
+| W11-6 | S1 Q2（AskUserQuestion，業主 2026-12-22）：#573／#574 兩處直接 insert 退路的 raise warning 補 sqlstate | **不補，只改 `log_system_alert`**（被推翻：補、多重定義 `claim_referral_king_reward`／`apply_referral_side_effects`） |
 
 ## 1. 時程
 
@@ -53,7 +56,7 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | — | 盤點中（盤點表先回主 session） |
+| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3） | 施工中（W11-5 補綠） |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -108,3 +111,4 @@
 - 互動選項視窗遇 worker 重啟會被關掉：重問時改用文字 1A／1B，或在業主回來時重開 AskUserQuestion；Supabase MCP 的核准視窗同樣會逾時，代跑查詢要等業主在場。
 - Copilot 對晉升 PR 的「high」發現要讀碼核實再定：第 10 波三次皆屬實但不擋晉升（W10-6、W10-12），處置寫在 PR 回覆與裁決表，候選帶到下一波。
 - 執行 session 審查後又改碼（#573 依 Copilot 修告警寫法），要請審查員複核差異再合（W10-9）。
+| 12/22 | S1 盤點表：①只有 `process_successful_payment` 第 3、4 段該接；其餘刻意不接；Edge 發現 repair 錯誤無 log。主 session 定 **W11-4**；業主裁 **W11-5**（接住）、**W11-6**（不補 sqlstate）。S1 開 **#579**。代跑 develop postgres_logs 查法（MCP `from logs where source='postgres_logs'` 可跑、0 列）；statement_timeout 引用第 10 波 12/19 代跑結果 | 等 S1 補綠 → 派獨立審查 |
