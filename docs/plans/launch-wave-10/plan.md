@@ -147,3 +147,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/20 16:10 | 第一次晉升 24 小時現場（12/19 08:06～12/20 08:06 UTC）：Edge 全 2xx／304、postgres ERROR／FATAL 0、新增／未處理告警 0、`reward_gated` 0、排程 53 輪全成功、無新訂單 → 無異常 | 開第二次晉升 |
 | 12/21 | 4a：正式站 ≥20261209 只有 `…09000001`，缺 `…10`、`…11`、`…12`；develop 四次部署皆 success → 開第二次晉升 **#577**（#572～#575），develop 凍結 | journey-full 綠 → 合併 → 業主核准 `production` |
 | 12/21 | #577 journey-full、ci-ok 綠（12/20 18:50 UTC）→ 合併 **adb9900**。4a 合併後：正式站已套用 `20261210000001`～`20261212000001`；Edge 仍 v254；deploy run 50865819232 等業主核准 `production` | 業主核准 → 核對 sha／edgeVersion → develop 解凍 |
+| 12/22 02:16 | 業主核准 `production`：deploy run 50865819232 success，Edge v254→**v256**，探測「線上函式已是 adb9900」→ **第二次晉升完成、develop 解凍** | 24～48 小時現場 → R10 → 第 11 波交接 |
