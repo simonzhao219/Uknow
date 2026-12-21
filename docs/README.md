@@ -119,7 +119,7 @@ high／critical 會晚兩天才被看見（issue #467）。dispatch 也驗不到
 未驗項明寫「待真實觸發」。
 
 **上線後現場數字由主 session 量**（W4-26，業主 2026-11-02）：審查 session 部署後即可開、審程式；上線後現場數字由主 session
-在部署後 24～48 小時跑固定查詢——Edge 回應狀態分布與延遲、postgres ERROR／FATAL、`system_alerts` 新增、訂單／訂閱新增、
+在部署後 24～48 小時跑固定查詢——Edge 回應狀態分布與延遲、postgres ERROR／FATAL 與「告警寫入失敗」WARNING（查法見 `supabase/README.md`〈告警寫不進去時〉）、`system_alerts` 新增、訂單／訂閱新增、
 排程 run 準時度——寫進該波 plan §8。審查 session 只讀結果，不再提查詢請主 session 代跑。
 
 **晉升 journey 紅，判偶發前先看現場**（第 3 波審查）：重跑一次綠不等於沒有產品 bug。主 session 判偶發前至少看一次

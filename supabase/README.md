@@ -96,6 +96,11 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 以 service_role 呼叫。金流相關函數的每個副作用各包一層 `begin…exception`
 （warning-only），單一步驟失敗只寫 `system_alerts`，不整筆回滾。
 
+**告警寫不進去時**（第 11 波 S1）：`log_system_alert` 吞掉 INSERT 例外（告警不得讓呼叫端失敗），改為 `raise warning`
+進 postgres log，訊息以 `log_system_alert：告警寫入失敗` 開頭、帶 source／severity／sqlstate 與 context（單號在其中）。
+查法（Supabase Logs Explorer，或 MCP `get_logs` 的 postgres）：
+`select timestamp, event_message from postgres_logs where event_message like '%告警寫入失敗%' order by timestamp desc limit 50`。
+
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。
 - **error**：錢或會籍需要人確認的——已付款但收斂失敗、找不到訂單、金額不符、查詢層失敗下將標 expired、PayUni 查詢正控失敗、notify／return
@@ -515,6 +520,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261210000001_alert_sqlstate_timeout_reconcile_terminal` | `classify_alert_sqlstate` 多 57014「逾時或被取消」中性事實句（共用分類表，不含後續）；`resolve_order_open_alerts` 對 `expired`／`failed` 單也標對帳例外 warning |
 | `20261211000001_referral_king_claim_gate` | 任務續約領獎閘門：`claim_referral_king_reward` 發三代前過 `referral_event_gate`（事件時點＝本次領取），被擋只不發三代（續約照完成）並寫告警；`log_referral_reward_gated` 改 5 參數（`p_claim_id`），付款口徑不變 |
 | `20261212000001_payment_gated_alert_fallback` | 付款被擋告警收尾：`log_referral_reward_gated` 付款分支與 `apply_referral_side_effects` 精簡版退路改直接 insert（`log_system_alert` 吞錯，退路原本失效）；付款結尾改與任務續約同句（Q4）；`gate_error` 括號句改「可能顯示『缺漏』」 |
+| `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉） |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
