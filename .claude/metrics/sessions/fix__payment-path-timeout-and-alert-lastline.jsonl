@@ -1,0 +1,1 @@
+{"branch": "HEAD", "ended": "2026-12-21T18:52:06+00:00", "fired": {"model-effort-advisor/opus-tier": 1}, "passed": {"bash-guard": 41, "check-output-filter": 41, "feature-plan-guard": 3, "model-effort-advisor": 1, "tdd-test-guard": 3}, "session": "24b4746754d7", "started": "2026-12-21T18:44:10+00:00"}
