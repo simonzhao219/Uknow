@@ -2777,12 +2777,21 @@ async function resolveOrderFromPayUni(
   // migration 0007），遲到的失敗結果不得覆蓋——否則會悄悄解除一位
   // 真的付了錢的使用者的自癒資格。
   if (Status !== 'SUCCESS') {
-    const { data: failedRows } = await sb().from('payment_orders')
+    const { data: failedRows, error: markFailedError } = await sb().from('payment_orders')
       .update({ status: 'failed', payuni_response: data })
       .eq('transaction_id', MerTradeNo)
       .eq('status', 'pending')
       .or('payuni_response.is.null,payuni_response->>Status.neq.SUCCESS')
       .select('id');
+    if (markFailedError) {
+      // W11-8：失敗時訂單留在 pending、回應也沒存（對帳會再撿）。同 P2-1，不印 details／raw。
+      console.error(
+        '[resolveOrderFromPayUni] 標 failed 失敗',
+        MerTradeNo,
+        markFailedError.code ?? '?',
+        markFailedError.message,
+      );
+    }
     // 第 10 波 S2（#572 審查）：真的轉成 failed 的單，先前對帳寫的例外 warning 不會再有後續——標掉。
     for (const row of failedRows ?? []) await resolveOrderOpenAlertsBestEffort(row.id);
     await alertOnPayUniRejection(data);
