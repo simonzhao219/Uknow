@@ -151,4 +151,4 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/21 | #577 journey-full、ci-ok 綠（12/20 18:50 UTC）→ 合併 **adb9900**。4a 合併後：正式站已套用 `20261210000001`～`20261212000001`；Edge 仍 v254；deploy run 50865819232 等業主核准 `production` | 業主核准 → 核對 sha／edgeVersion → develop 解凍 |
 | 12/22 02:16 | 業主核准 `production`：deploy run 50865819232 success，Edge v254→**v256**，探測「線上函式已是 adb9900」→ **第二次晉升完成、develop 解凍** | 24～48 小時現場 → R10 → 第 11 波交接 |
 | 12/22 | 業主裁 **W10-13**。寫第 11 波交接 `launch-wave-11/plan.md`；排 12/23 02:20 台北回查（send_later） | 現場 → R10 |
-| 12/22 02:40 | 業主裁 **W10-14** → 代開第 11 波主 session（Opus，tag `uknow-wave-11`） | 第 10 波收尾照 W10-13 |
+| 12/22 02:40 | 業主裁 **W10-14** → 代開第 11 波主 session `session_01MQovbEBts3DkFPVKmwS8Pz`（Opus，tag `uknow-wave-11`） | 第 10 波收尾照 W10-13 |
