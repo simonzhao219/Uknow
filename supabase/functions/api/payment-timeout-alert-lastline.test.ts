@@ -7,6 +7,13 @@
 // ============================================================
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import postgres from 'npm:postgres@3';
+import {
+  adminClient,
+  createTestUser,
+  deleteTestUsers,
+  getActiveReferralCode,
+  payForUser,
+} from './test-helpers.ts';
 
 const DB_URL = Deno.env.get('SUPABASE_DB_URL') ??
   'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -87,4 +94,181 @@ Deno.test('log_system_alert：INSERT 遇 57014 → 照舊穿透給呼叫端（�
         .then(() => null, (e) => e as { code?: string });
     assertEquals(err?.code, '57014');
   });
+});
+
+// ------------------------------------------------------------
+// 2. process_successful_payment 周邊段的 57014（W10-12）
+//    注入：before-insert trigger 對付款人睡 2s，交易內 statement_timeout 500ms。
+//    第 3 段（apply_referral_side_effects）逾時 → 付款照完成、周邊整段回滾、寫告警；新語句的自癒補回。
+//    第 4 段（停權付款告警）逾時 → 付款照完成。
+// ------------------------------------------------------------
+
+type Client = ReturnType<typeof adminClient>;
+
+/** 已付款的推薦人＋被他推薦、尚未付款的付款人；回傳付款人與一筆 pending 單號。 */
+async function referredPayer(client: Client, sql: Sql, ids: string[], tag: string) {
+  const r = await createTestUser(client, { name: `${tag} 推薦人` });
+  ids.push(r.id);
+  assertEquals((await payForUser(client, r.id)).error, null, '前置：推薦人付款');
+  const x = await createTestUser(client, {
+    name: `${tag} 付款人`,
+    referredByCode: await getActiveReferralCode(client, r.id),
+  });
+  ids.push(x.id);
+  const trade = `S1${crypto.randomUUID().replaceAll('-', '').slice(0, 18).toUpperCase()}`;
+  await sql`insert into public.payment_orders (user_id, amount, status, payment_method, transaction_id)
+            values (${x.id}::uuid, 1200, 'pending', 'payuni', ${trade})`;
+  return { referrer: r.id, payer: x.id, trade };
+}
+
+/** 只存在於呼叫端交易內：table 的 before-insert，符合 cond 的列睡 2s。 */
+async function sleepOnInsert(tx: Sql, table: string, cond: string) {
+  await tx.unsafe(`
+    create function pg_temp.s1_sleep() returns trigger language plpgsql as $$
+    begin
+      if ${cond} then perform pg_sleep(2); end if;
+      return new;
+    end $$`);
+  await tx.unsafe(`create trigger s1_sleep before insert on public.${table}
+                   for each row execute function pg_temp.s1_sleep()`);
+}
+
+async function payUnderTimeout(tx: Sql, payer: string, trade: string) {
+  // savepoint：RPC 擲錯時只回滾到這裡，交易仍可續查（斷言訊息才看得到）。
+  const r = await (tx as unknown as postgres.TransactionSql).savepoint(async (sp) => {
+    await sp`set local statement_timeout = '500ms'`;
+    const [row] = await sp`select public.process_successful_payment(${payer}::uuid, ${trade},
+                             ${trade}, '{"Status":"SUCCESS"}'::jsonb) as out`;
+    return row.out as { success: boolean };
+  }).then(
+    (out) => ({ out, code: null as string | null }),
+    (e) => ({ out: null, code: ((e as { code?: string }).code ?? '?') as string | null }),
+  );
+  await tx`set local statement_timeout = 0`;
+  return r;
+}
+
+Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照完成、三代整段回滾、寫告警', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error('S1Q1 rollback');
+  try {
+    const { payer, trade } = await referredPayer(client, sql, ids, 'S1Q1');
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      await sleepOnInsert(tx, 'reward_transactions', `new.referee_user_id = '${payer}'::uuid`);
+      const r = await payUnderTimeout(tx, payer, trade);
+      assertEquals(r.code, null, '周邊逾時不得讓付款整筆擲錯');
+      assertEquals(r.out?.success, true);
+      const [o] =
+        await tx`select status from public.payment_orders where transaction_id = ${trade}`;
+      assertEquals(o.status, 'completed');
+      const [{ subs }] = await tx`select count(*)::int as subs from public.subscriptions
+                                  where user_id = ${payer}::uuid`;
+      assertEquals(subs, 1, '訂閱照建立');
+      const [{ rw, codes }] = await tx`select
+          (select count(*)::int from public.reward_transactions where referee_user_id = ${payer}::uuid) as rw,
+          (select count(*)::int from public.referral_codes where user_id = ${payer}::uuid) as codes`;
+      assertEquals({ rw, codes }, { rw: 0, codes: 0 }, '周邊整段回滾（推薦碼、三代都不留半寫）');
+      const [a] = await tx`select severity, context from public.system_alerts
+                           where source = 'process_successful_payment' and context->>'trade_no' = ${trade}`;
+      assert(a, '要有周邊失敗告警');
+      assertEquals(a.context.sqlstate, '57014');
+
+      // 新語句、新計時：移除注入後自癒補回。
+      await tx`drop trigger s1_sleep on public.reward_transactions`;
+      await tx`select public.repair_orphaned_payments(${payer}::uuid)`;
+      const [{ gen1, code2 }] = await tx`select
+          (select count(*)::int from public.reward_transactions
+            where referee_user_id = ${payer}::uuid and generation = 1) as gen1,
+          (select count(*)::int from public.referral_codes
+            where user_id = ${payer}::uuid and status = 'active') as code2`;
+      assertEquals({ gen1, code2 }, { gen1: 1, code2: 1 }, '自癒補發第 1 代、補建推薦碼');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('process_successful_payment：停權付款告警逾時（57014）→ 付款照完成', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error('S1Q1b rollback');
+  try {
+    const { payer, trade } = await referredPayer(client, sql, ids, 'S1Q1b');
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      await tx`update public.profiles set suspended_at = now() where id = ${payer}::uuid`;
+      await sleepOnInsert(tx, 'system_alerts', `new.source = 'payment_while_suspended'`);
+      const r = await payUnderTimeout(tx, payer, trade);
+      assertEquals(r.code, null, '告警逾時不得讓付款整筆擲錯');
+      assertEquals(r.out?.success, true);
+      const [o] =
+        await tx`select status from public.payment_orders where transaction_id = ${trade}`;
+      assertEquals(o.status, 'completed');
+      const [{ rw }] = await tx`select count(*)::int as rw from public.reward_transactions
+                                where referee_user_id = ${payer}::uuid and generation = 1`;
+      assertEquals(rw, 1, '逾時前已完成的周邊（第 3 段）保留');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+// ------------------------------------------------------------
+// 3. claim_referral_king_reward 的 57014：刻意不接（W10-12）——整筆回滾、會員可重試，不錯發、不半寫。
+// ------------------------------------------------------------
+
+Deno.test('claim_referral_king_reward：發獎逾時（57014）→ 整筆回滾、credit 仍未領、效期不變', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error('S1Q1c rollback');
+  try {
+    const { payer, trade } = await referredPayer(client, sql, ids, 'S1Q1c');
+    const [{ out }] = await sql`select public.process_successful_payment(${payer}::uuid, ${trade},
+                                  ${trade}, '{"Status":"SUCCESS"}'::jsonb) as out`;
+    assertEquals(out.success, true, '前置：付款人開通');
+    const [{ id: claimId }] = await sql`
+      insert into public.referral_king_rewards (user_id, month_key, round_ordinal, status, granted_at)
+      values (${payer}::uuid, '2099-01', 1, 'unclaimed', now()) returning id`;
+    const [{ e: endBefore }] = await sql`select max(end_date)::text as e from public.subscriptions
+                                         where user_id = ${payer}::uuid`;
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      await sleepOnInsert(
+        tx,
+        'reward_transactions',
+        `new.referee_user_id = '${payer}'::uuid and new.source_claim_id is not null`,
+      );
+      const code = await (tx as unknown as postgres.TransactionSql).savepoint(async (sp) => {
+        await sp`set local statement_timeout = '500ms'`;
+        await sp`select public.claim_referral_king_reward(${payer}::uuid, ${claimId}::uuid)`;
+      }).then(() => null, (e) => (e as { code?: string }).code ?? '?');
+      await tx`set local statement_timeout = 0`;
+      assertEquals(code, '57014', '整筆擲錯給 Edge（回 500，會員重試）');
+      const [k] =
+        await tx`select status from public.referral_king_rewards where id = ${claimId}::uuid`;
+      assertEquals(k.status, 'unclaimed', 'credit 不得半寫成已領');
+      const [{ e }] = await tx`select max(end_date)::text as e from public.subscriptions
+                               where user_id = ${payer}::uuid`;
+      assertEquals(e, endBefore, '效期延展一併回滾');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
 });
