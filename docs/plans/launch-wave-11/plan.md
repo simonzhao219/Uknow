@@ -3,7 +3,7 @@
 <!-- plans-keep: 跨 session 鷹架（第 11 波主／執行／審查 session 的共同事實來源）；退場條件＝第 11 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
 
 寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
-派工 prompt 在同目錄的 `dispatch-prompts.md`（共用開頭沿用 `docs/plans/launch-wave-10/dispatch-prompts.md`，換波號、主 session、分支）。
+派工 prompt 在同目錄的 `dispatch-prompts.md`（共用開頭已照抄第 10 波版本並換波號、主 session、分支；第 10 波原版在 `git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/dispatch-prompts.md`，#570 合併後在 develop）。
 主 session 是 `session_01MQovbEBts3DkFPVKmwS8Pz`，分支 `claude/uknow-wave-11-lead`。由第 10 波主 session（`session_01MQovbDenLvXC7GWTVtbkY8`）依 W10-14 代開。
 行號一律現算。第 10 波主 session 寫的交接原文保留在下方 §A 起。`launch-wave-10/` 由本波審查 session（R11）依 R10 §6.2 退場。
 
@@ -47,7 +47,7 @@
 
 ## 4. 晉升清單（主 session）
 
-沿用第 10 波 §4：4a 人工核對（W6-38）；正式站 Edge 版本**不得**在核准前改變（核准前 v256）。動核心付款函式的 PR 一律晉升後才合（W9-25）；晉升 PR 開著時 develop 凍結（W10-3）；Copilot 對晉升 PR 的 high 發現讀碼核實再定（W10-6、W10-12）；執行 session 審查後又改碼要請審查員複核差異（W10-9）。
+沿用第 10 波 §4（`git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/plan.md`，#570 合併後在 develop）：4a 人工核對（W6-38）；正式站 Edge 版本**不得**在核准前改變（核准前 v256）。動核心付款函式的 PR 一律晉升後才合（W9-25）；晉升 PR 開著時 develop 凍結（W10-3），**解凍條件**＝晉升 PR 合併 → 業主核准 `production` → deploy run success → 正式站 `/health` 的 sha 與 edgeVersion 核對無誤（合併本身不解凍）；Copilot 對晉升 PR 的 high 發現讀碼核實再定（W10-6、W10-12）；執行 session 審查後又改碼要請審查員複核差異（W10-9）。
 
 ## 7. 執行 session 名冊（主 session 維護）
 
@@ -65,6 +65,8 @@
 ---
 
 ## A. 上游與現況（交接原文）
+
+> 主 session 註：以下 §A～§D 保留第 10 波交接原文。原文的「本檔 §1」指候選清單，現在是 **§A-1**（整理 R10 §6.3 補遺時對照 §A-1）；原文開局順序（W10-13「收尾再開」）已由 **W10-14** 取代。
 
 - 第 10 波 plan：`docs/plans/launch-wave-10/plan.md`（§0 W10-1～13 仍有效、§8 進度）；R10 審查報告（待交件）的 §6.3 候選補遺與本檔 §1 合併使用。
 - 正式站：main **adb9900**、Edge **v256**（12/22 02:16 台北部署）。第 10 波兩次晉升已上：#564 首次發獎閘門、#563 vitest 5、#572 告警小修、#573 推薦王續約閘門、#574 付款告警收尾、#575 README。
