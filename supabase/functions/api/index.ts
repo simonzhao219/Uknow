@@ -2452,10 +2452,14 @@ app.get('/payuni/result/:tradeNo', async (c) => {
 // 的另一路通知走到失敗分支時的）過期回應蓋掉。
 async function persistRawResponseBestEffort(merTradeNo: string, data: Record<string, string>) {
   try {
-    await sb().from('payment_orders')
+    const { error } = await sb().from('payment_orders')
       .update({ payuni_response: data })
       .eq('transaction_id', merTradeNo)
       .neq('status', 'completed');
+    if (error) {
+      // 不印整個 error：details 可能是「Failing row contains (…)」，會帶出整包回應。
+      console.error('[persistRawResponseBestEffort]', merTradeNo, error.code ?? '?', error.message);
+    }
   } catch (e) {
     console.error('[persistRawResponseBestEffort]', e);
   }
@@ -2533,10 +2537,28 @@ async function logSystemAlert(
   severity: 'info' | 'warning' | 'error' = 'warning',
 ) {
   try {
-    await sb().from('system_alerts').insert({ source, severity, message, context });
+    const { error } = await sb().from('system_alerts')
+      .insert({ source, severity, message, context });
+    logAlertWriteError('logSystemAlert', source, context, error);
   } catch (e) {
     console.error('[logSystemAlert] failed to persist alert', e);
   }
+}
+
+/**
+ * 告警寫不進去時的最後一道紀錄（第 11 波 S1；W11-7）：supabase-js 是回 { error }、不擲錯，
+ * 呼叫端的 catch 接不到。只印 source＋單號＋錯誤碼——context 的 raw 是 PayUni 完整回應，
+ * error.details 也可能帶出整列，兩者都不印。
+ */
+function logAlertWriteError(
+  fn: string,
+  source: string,
+  context: Record<string, unknown>,
+  error: { code?: string; message?: string } | null,
+) {
+  if (!error) return;
+  const orderNo = context.merTradeNo ?? context.tradeNo ?? '-';
+  console.error(`[${fn}] 告警寫入失敗`, source, orderNo, error.code ?? '?', error.message);
 }
 
 /**
@@ -2589,9 +2611,11 @@ async function logSystemAlertOnce(
       return;
     }
 
-    await sb()
+    const full = { ...context, ...dedupe };
+    const { error: insertError } = await sb()
       .from('system_alerts')
-      .insert({ source, severity, message, context: { ...context, ...dedupe } });
+      .insert({ source, severity, message, context: full });
+    logAlertWriteError('logSystemAlertOnce', source, full, insertError);
   } catch (e) {
     console.error('[logSystemAlertOnce] failed to persist alert', e);
   }

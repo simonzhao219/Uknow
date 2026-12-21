@@ -95,15 +95,17 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 並 `revoke execute ... from anon, authenticated, public`——只由 Edge Function
 以 service_role 呼叫。金流相關函數的每個副作用各包一層 `begin…exception`
 （warning-only），單一步驟失敗只寫 `system_alerts`，不整筆回滾。例外是 statement_timeout（57014）：PL/pgSQL 的
-`others` 不含它，且接住後同語句不再受逾時保護，所以只有「之後只剩短告警」的段落接（付款第 3、4 段）；其餘照整筆回滾、重試
+`others` 不含它；接住後同語句內 statement_timeout 不再觸發，只剩 lock_timeout（經 PostgREST 每次等鎖最多 8 秒、可逐次疊加；
+純執行時間與沒設 lock_timeout 的直連無上限），所以只有「之後只剩短告警」的段落接（付款第 3、4 段）；其餘照整筆回滾、重試
 （盤點與理由見 `20261222000001` 檔頭）。
 
 **告警寫不進去時**（第 11 波 S1）：`log_system_alert` 吞掉 INSERT 例外（告警不得讓呼叫端失敗），改為 `raise warning`
-進 postgres log，訊息以 `log_system_alert：告警寫入失敗` 開頭、帶 source／severity／sqlstate 與 context（單號在其中）。
+進 postgres log，訊息以 `log_system_alert：告警寫入失敗` 開頭、帶 source／severity／sqlstate、單號（`trade_no=`，沒有則 `-`）與截斷後的 context。
+Edge 端寫不進去時留在 Edge Function log：`[logSystemAlert]`／`[logSystemAlertOnce] 告警寫入失敗`，帶 source、單號與錯誤碼（不含 context）。
 查法兩個入口語法不同（第 11 波 develop 實跑可跑）——Dashboard Logs Explorer：
 `select timestamp, event_message from postgres_logs where event_message like '%告警寫入失敗%' order by timestamp desc limit 50`；
 Supabase MCP `query_logs`：`select timestamp, event_message from logs where source = 'postgres_logs' and event_message like '%告警寫入失敗%' order by timestamp desc limit 50`。
-WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；Supabase 端設定未實證）。
+WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本機 Supabase 映像同為 warning；兩站設定未實證）。
 
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。

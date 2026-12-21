@@ -6,26 +6,36 @@
 --    raise warning（source、severity、sqlstate、單號〔trade_no／tradeNo／merTradeNo，獨立輸出〕、sqlerrm、訊息前 120 字、
 --    context 前 500 字）。
 --    為什麼：它吞掉 INSERT 例外（告警不得讓呼叫端失敗），沒有退路的告警寫不進去時完全無聲（W10-6(a) 殘餘）。
---    WARNING 達 log_min_messages 預設門檻（PG 預設 warning；Supabase 端設定為推論，晉升後現場實證），進 postgres log（查法見 supabase/README〈告警寫不進去時〉）。
+--    WARNING 達 log_min_messages 預設門檻（PG 預設 warning；本機 Supabase 映像實測為 warning；兩站設定為推論，晉升後現場實證），進 postgres log（查法見 supabase/README〈告警寫不進去時〉）。
 --    呼叫端行為不變：仍不擲錯。
---    刻意仍只接 others、不接 query_canceled（57014）：PL/pgSQL 接住 57014 後，同一頂層語句的後續語句不再受
---    statement_timeout 保護（本機 PG 16.16 實測：接住後再 pg_sleep 1.5s 照跑完）。log_system_alert 也在
---    非 handler 處被呼叫（新約換線告警、成環告警、金額不符），吞掉 57014 會讓呼叫端在無逾時下續跑；穿透則
---    由呼叫端照既有路徑整筆失敗、看得見（Edge process_failed／自癒 open_failed）。
+--    刻意仍只接 others、不接 query_canceled（57014）：PL/pgSQL 接住 57014 後，同一頂層語句內 statement_timeout
+--    不再觸發（本機 PG 16.16 實測：接住後再 pg_sleep 1.5s 照跑完）。lock_timeout 仍有效（PG 17.12 實測：接住後
+--    等鎖以 55P03 中止）；經 PostgREST 時 authenticator 為 8s，即之後每次等鎖最多 8 秒、可逐次疊加。純執行時間，
+--    以及沒設 lock_timeout 的直連，才沒有上限。以下稱「逾時只剩 lock_timeout」。
+--    log_system_alert 也在非 handler 處被呼叫（新約換線告警、成環告警、金額不符），吞掉 57014 會讓呼叫端在
+--    逾時只剩 lock_timeout 下續跑；穿透則由呼叫端照既有路徑整筆失敗、看得見（Edge process_failed／自癒 open_failed）。
 --
 -- 2. process_successful_payment：基準＝20261209000001_referral_first_award_gate（之後無重定義）。差異＝第 3 段
 --    （包 apply_referral_side_effects）與第 4 段三則告警（重複付款／無模式／停權付款）的 handler 由 `when others`
---    改為 `when query_canceled or others`；第 3 段告警 context 多帶 sqlstate。業主 2026-12-22 互動選項
+--    改為 `when query_canceled or others`；第 3 段告警 context 多帶 sqlstate、sqlerrm（人工 pg_cancel_backend
+--    同為 57014，只有 sqlerrm 分得出來）。業主 2026-12-22 互動選項
 --    「接住：付款照完成」（W11-5）。
 --    為什麼：第 3 段的設計本意是「周邊出錯不回滾付款完成」，但 57014（statement_timeout）不在 others 內，原本
 --    落在周邊時整筆付款回滾（notify／自癒重試）。改後：付款照完成，apply 整段回滾（推薦碼、推薦邊、三代、任務
 --    都不留半寫），寫 process_successful_payment warning（context.sqlstate=57014）；Edge 付款成功路徑隨即跑
---    repair_orphaned_payments 補（新語句、新計時）。SQL 自癒路徑（complete_paid_pending_order）沒有立即的 repair，
---    要等付款人下次載入個人頁——與既有 others 錯誤同一代價。
---    為何只接這兩段：依上方實測，接住 57014 後的語句沒有逾時保護。第 3、4 段之後只剩短告警與 return，不等
---    使用者層鎖；0d 新約換線、3-0 清帳本、king_round_base 之後還要跑第 3 段（取推薦人 KEY SHARE、task_progress
---    列鎖），接住會讓那些等鎖無上限，維持整筆回滾重試。apply_referral_side_effects 內層、claim_referral_king_reward
---    （W10-12：整筆回滾、會員重試）同理不動。
+--    repair_orphaned_payments 補（新語句、新計時）。
+--    已知代價（訂單已 completed，對帳與排程自癒不再碰它；repair 只在付款成功後與載入個人頁時跑）：
+--      * SQL 自癒路徑（complete_paid_pending_order）沒有立即的 repair，要等付款人下次載入個人頁。
+--      * notify 路徑在鎖競爭持續時（例：推薦人 profiles 列被長時間握住），緊接的 repair 也會逾時，同樣要等
+--        付款人下次載入個人頁；付款人不回來，推薦人就一直收不到（#579 審查，PG 17.12 實測）。
+--      * 該筆若會被首次發獎閘門擋下：apply 內寫的【獎金未發】error 隨第 3 段回滾消失，repair 用同一閘門、
+--        不列為候選，付款人回來也不會補，只留第 3 段這則告警（#579 審查實測）。
+--    既有 others 錯誤也有同樣代價；但 57014 改前是整筆回滾、推 LINE、排程自動重試，所以對 57014 是新的取捨。
+--    為何只接這兩段：接住後逾時只剩 lock_timeout。第 3、4 段之後，本函式只剩短告警與 return；呼叫端
+--    complete_paid_pending_order 其後還有一次 resolve_order_open_alerts（更新 system_alerts，可能等告警列鎖，
+--    受 lock_timeout 限制）。0d 新約換線、3-0 清帳本、king_round_base 之後還要跑第 3 段（取推薦人 KEY SHARE、
+--    task_progress 列鎖），接住會讓多次等鎖逐次疊加，維持整筆回滾重試較單純。apply_referral_side_effects
+--    內層、claim_referral_king_reward（W10-12：整筆回滾、會員重試）同理不動。
 --    其餘逐字不變；外層 handler 不動（57014 以外的路徑行為相同）。
 -- ============================================================
 
@@ -386,11 +396,11 @@ begin
   --    已經寫入的付款完成事實被回滾。月份 key 錨定付款時點。
   begin
     select public.apply_referral_side_effects(p_user_id, v_sub_id, v_paid_at) into v_side_effects;
-  -- 差異（第 11 波 S1；W10-12）：多接 query_canceled（57014）＋ context 帶 sqlstate。檔頭 §2。
+  -- 差異（第 11 波 S1；W10-12）：多接 query_canceled（57014）＋ context 帶 sqlstate、sqlerrm。檔頭 §2。
   exception when query_canceled or others then
     perform public.log_system_alert('process_successful_payment', 'warning', sqlerrm,
       jsonb_build_object('trade_no', p_trade_no, 'user_id', p_user_id, 'subscription_id', v_sub_id,
-                         'sqlstate', sqlstate));
+                         'sqlstate', sqlstate, 'sqlerrm', sqlerrm));
     raise warning 'process_successful_payment：推薦碼/獎勵處理失敗（付款本身已完成，trade_no=%）: %', p_trade_no, sqlerrm;
   end;
 
