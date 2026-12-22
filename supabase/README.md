@@ -237,8 +237,8 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 
 ### 發獎逾時（【獎金可能未發・請開 Claude 核對】）
 
-`source=process_successful_payment`、`severity=error`（第 11 波 S1；W11-9）。付款開通後，周邊整段（三代獎金、任務進度、首購推薦碼與
-推薦連結）因資料庫逾時一起回滾，付款與會籍不受影響。同 source 的 warning 是其他錯誤，不走這裡。`context` 有 `user_id`（付款人）、
+`source=process_successful_payment`、`severity=error`（第 11 波 S1；W11-9）。付款開通後，周邊整段（三代獎金、任務進度、首購推薦碼，以及
+首購或換推薦人時的推薦連結）因資料庫逾時一起回滾，付款與會籍不受影響。同 source 的 warning 是其他錯誤，不走這裡。`context` 有 `user_id`（付款人）、
 `subscription_id`、`trade_no`、`sqlstate`、`sqlerrm`（`due to statement timeout`＝逾時；`due to user request`＝有人手動取消查詢，處理相同）。
 
 1. 先查是否已補齊（notify／對帳開通後會立刻自癒一次；會員載入個人頁也會）：
@@ -251,19 +251,21 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    select generation, recipient_id, stop_reason from public.referral_award_chain('<user_id>');
    select generation, user_id, amount from public.reward_transactions
     where referee_user_id = '<user_id>' and type = 'referral_reward' and subscription_id = '<subscription_id>';
+   select referrer_user_id from public.referral_edges where referee_user_id = '<user_id>';   -- 推薦連結
    select h.first_month_key from public.referral_pair_history h
     where h.referee_user_id = '<user_id>'
       and h.referrer_user_id = (select referred_by_user_id from public.profiles where id = '<user_id>');
    ```
 
-   **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列、任務有配對紀錄。
-   `referrer_id` 為 null（沒有推薦人）時本來就沒有獎金與任務，只看推薦碼。已補齊 → 照上面主流程第 4 步核銷（告警不會自動消失）。
+   **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列、任務有配對紀錄、
+   推薦連結等於 `referrer_id`（查無列或指向別人都算缺）。`referrer_id` 為 null（沒有推薦人）時本來就沒有獎金、任務與推薦連結，只看推薦碼。已補齊 → 照上面主流程第 4 步核銷（告警不會自動消失）。
 2. **沒補齊、`gate_ok` 為 false**＝這筆會被首次發獎閘門擋下（原本的【獎金未發・請開 Claude 判定】已隨逾時回滾，所以只看得到這則）：
    自癒不會補，重新載入個人頁也沒用。**不要直接補發**，照主流程第 2 步的「無法判定」停下回報業主；裁補才走主流程第 3 步。
-   缺推薦碼看〈補建推薦碼〉、缺任務看〈補計任務進度〉。
+   缺推薦碼看〈補建推薦碼〉、缺任務看〈補計任務進度〉、**缺推薦連結看〈補寫推薦連結〉**（只被閘門擋時連結照寫，逾時才會一起沒寫；
+   漏補的話，這位會員推薦的人之後每筆付款都會被閘門擋下）。
 3. **沒補齊、`gate_ok` 為 true**：請付款人重新載入個人頁；等不到人時，回報業主同意後手動跑同一支自癒
-   `select public.repair_orphaned_payments('<user_id>');`（冪等，不會重複發）。再跑一次本小節第 1 項確認補齊才核銷；仍缺的照主流程第 2、3 步與
-   〈補計任務進度〉補。
+   `select public.repair_orphaned_payments('<user_id>');`（冪等，不會重複發）。再跑一次本小節第 1 項確認補齊才核銷；仍缺的照主流程第 2、3 步、
+   〈補建推薦碼〉〈補計任務進度〉〈補寫推薦連結〉補。
 
 以下五節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
 與查到的現況回報業主，同意後才執行**；只查詢、標處理不必等。告警去重只留第一次的 `sqlerrm`，要看當下錯誤就請會員重新載入
