@@ -159,12 +159,15 @@ export async function getUserAccessToken(client: SupabaseClient, email: string):
 export async function withRestTableFailure<T>(
   tables: string[],
   run: () => Promise<T>,
+  /** 只讓這些 HTTP 方法失敗（例：只壞寫入、讀取照常）；缺省＝全部。 */
+  methods?: string[],
 ): Promise<T> {
   const original = globalThis.fetch;
   const hit = new RegExp(`/rest/v1/(${tables.join('|')})(\\?|$)`);
   globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (hit.test(url)) {
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (hit.test(url) && (!methods || methods.includes(method))) {
       return Promise.resolve(
         new Response(JSON.stringify({ code: 'XX000', message: 'injected failure' }), {
           status: 500,

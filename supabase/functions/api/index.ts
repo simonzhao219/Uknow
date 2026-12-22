@@ -2452,10 +2452,14 @@ app.get('/payuni/result/:tradeNo', async (c) => {
 // 的另一路通知走到失敗分支時的）過期回應蓋掉。
 async function persistRawResponseBestEffort(merTradeNo: string, data: Record<string, string>) {
   try {
-    await sb().from('payment_orders')
+    const { error } = await sb().from('payment_orders')
       .update({ payuni_response: data })
       .eq('transaction_id', merTradeNo)
       .neq('status', 'completed');
+    if (error) {
+      // 不印整個 error：details 可能是「Failing row contains (…)」，會帶出整包回應。
+      console.error('[persistRawResponseBestEffort]', merTradeNo, error.code ?? '?', error.message);
+    }
   } catch (e) {
     console.error('[persistRawResponseBestEffort]', e);
   }
@@ -2533,10 +2537,28 @@ async function logSystemAlert(
   severity: 'info' | 'warning' | 'error' = 'warning',
 ) {
   try {
-    await sb().from('system_alerts').insert({ source, severity, message, context });
+    const { error } = await sb().from('system_alerts')
+      .insert({ source, severity, message, context });
+    logAlertWriteError('logSystemAlert', source, context, error);
   } catch (e) {
     console.error('[logSystemAlert] failed to persist alert', e);
   }
+}
+
+/**
+ * 告警寫不進去時的最後一道紀錄（第 11 波 S1；W11-7）：supabase-js 是回 { error }、不擲錯，
+ * 呼叫端的 catch 接不到。只印 source＋單號＋錯誤碼——context 的 raw 是 PayUni 完整回應，
+ * error.details 也可能帶出整列，兩者都不印。
+ */
+function logAlertWriteError(
+  fn: string,
+  source: string,
+  context: Record<string, unknown>,
+  error: { code?: string; message?: string } | null,
+) {
+  if (!error) return;
+  const orderNo = context.merTradeNo ?? context.tradeNo ?? '-';
+  console.error(`[${fn}] 告警寫入失敗`, source, orderNo, error.code ?? '?', error.message);
 }
 
 /**
@@ -2589,9 +2611,11 @@ async function logSystemAlertOnce(
       return;
     }
 
-    await sb()
+    const full = { ...context, ...dedupe };
+    const { error: insertError } = await sb()
       .from('system_alerts')
-      .insert({ source, severity, message, context: { ...context, ...dedupe } });
+      .insert({ source, severity, message, context: full });
+    logAlertWriteError('logSystemAlertOnce', source, full, insertError);
   } catch (e) {
     console.error('[logSystemAlertOnce] failed to persist alert', e);
   }
@@ -2622,14 +2646,31 @@ async function timingSafeEqual(a: string, b: string): Promise<boolean> {
 async function repairOrphanedPaymentsBestEffort(userId: string) {
   // supabase-js 會省略 undefined 參數＝p_user_id null，DB 端已關閉全量路徑（U6R02，第 7 波 S4）。
   if (!userId) return;
+  // 第 11 波 S1（W11-4）：supabase-js 的 rpc 錯誤是回 { error }、不擲——原本 catch 接不到，三支自癒失敗
+  // （含 statement_timeout 57014 整筆回滾）完全不留 log。只記 console（下次載入個人頁會重試；不寫
+  // system_alerts，避免每次載入都推 LINE）。
+  const logRpcError = (fn: string, error: { code?: string; message?: string } | null) => {
+    if (error) {
+      console.error('[repairOrphanedPaymentsBestEffort]', fn, error.code ?? '?', error.message);
+    }
+  };
   try {
-    await sb().rpc('repair_orphaned_payments', { p_user_id: userId });
+    logRpcError(
+      'repair_orphaned_payments',
+      (await sb().rpc('repair_orphaned_payments', { p_user_id: userId })).error,
+    );
     // 任務續約（claim）發獎的自癒：與付款路徑對稱，補回 cascade 當下失敗、
     // warning-only 沒寫成的上線續約獎勵。同樣 best-effort、冪等。
-    await sb().rpc('repair_orphaned_claim_rewards', { p_user_id: userId });
+    logRpcError(
+      'repair_orphaned_claim_rewards',
+      (await sb().rpc('repair_orphaned_claim_rewards', { p_user_id: userId })).error,
+    );
     // fresh 清空帳本的自癒：補回付款當下沖銷失敗的 ledger_reset 列，
     // 金額取失敗時的告警快照（不是現值）。同樣 best-effort、冪等。
-    await sb().rpc('repair_orphaned_forfeitures', { p_user_id: userId });
+    logRpcError(
+      'repair_orphaned_forfeitures',
+      (await sb().rpc('repair_orphaned_forfeitures', { p_user_id: userId })).error,
+    );
   } catch (e) {
     console.error('[repairOrphanedPaymentsBestEffort]', e);
   }
@@ -2736,12 +2777,21 @@ async function resolveOrderFromPayUni(
   // migration 0007），遲到的失敗結果不得覆蓋——否則會悄悄解除一位
   // 真的付了錢的使用者的自癒資格。
   if (Status !== 'SUCCESS') {
-    const { data: failedRows } = await sb().from('payment_orders')
+    const { data: failedRows, error: markFailedError } = await sb().from('payment_orders')
       .update({ status: 'failed', payuni_response: data })
       .eq('transaction_id', MerTradeNo)
       .eq('status', 'pending')
       .or('payuni_response.is.null,payuni_response->>Status.neq.SUCCESS')
       .select('id');
+    if (markFailedError) {
+      // W11-8：失敗時訂單留在 pending、回應也沒存（對帳會再撿）。同 P2-1，不印 details／raw。
+      console.error(
+        '[resolveOrderFromPayUni] 標 failed 失敗',
+        MerTradeNo,
+        markFailedError.code ?? '?',
+        markFailedError.message,
+      );
+    }
     // 第 10 波 S2（#572 審查）：真的轉成 failed 的單，先前對帳寫的例外 warning 不會再有後續——標掉。
     for (const row of failedRows ?? []) await resolveOrderOpenAlertsBestEffort(row.id);
     await alertOnPayUniRejection(data);

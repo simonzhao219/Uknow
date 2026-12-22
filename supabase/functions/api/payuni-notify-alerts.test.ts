@@ -23,6 +23,7 @@ import {
   createTestUser,
   deleteTestUsers,
   ensureEdgeFunctionEnv,
+  withRestTableFailure,
 } from './test-helpers.ts';
 
 // 與 payuni-notify.test.ts / payuni-return-status.test.ts 同一組值:三支都在
@@ -263,4 +264,108 @@ Deno.test('notify 驗章失敗：留一筆告警,但重複的壞請求不得把�
   );
 
   await client.from('system_alerts').delete().eq('source', 'payuni-notify');
+});
+
+// ── 告警本身寫不進去（第 11 波 S1；W11-7 P2-1）──────────────────────
+//
+// supabase-js 寫入失敗是回 { error }、不擲錯，catch 接不到——原本連 console 都沒有。
+// 只留 source＋單號＋錯誤碼：context 的 raw 是 PayUni 完整回應，不得整包進 log。
+
+/** 跑 fn 並收集 console.error，每次呼叫攤平成一行（物件用 inspect，才看得到有沒有夾帶 raw）。 */
+async function captureErrors(fn: () => Promise<void>): Promise<string[]> {
+  const original = console.error;
+  const lines: string[] = [];
+  console.error = (...args: unknown[]) => {
+    lines.push(args.map((a) => typeof a === 'string' ? a : Deno.inspect(a)).join(' '));
+  };
+  try {
+    await fn();
+  } finally {
+    console.error = original;
+  }
+  return lines;
+}
+
+Deno.test('logSystemAlertOnce：告警寫入回 error → 回應不變、log 帶 source 與單號、不含 raw', async () => {
+  const tradeNo = uniqueTradeNo('WFAIL1');
+  const lines = await captureErrors(() =>
+    withRestTableFailure(['system_alerts'], async () => {
+      const res = await postNotify({
+        Status: 'SUCCESS',
+        TradeNo: tradeNo,
+        TradeAmt: String(PRICE),
+        Card4No: 'RAWMARK',
+      });
+      assertEquals((await res.json()).Status, 'FAILED');
+    }, ['POST'])
+  );
+  const hit = lines.filter((l) => l.startsWith('[logSystemAlertOnce]'));
+  assertEquals(hit.length, 1, lines.join('\n'));
+  for (const part of ['resolveOrderFromPayUni', tradeNo, 'XX000', 'injected failure']) {
+    assert(hit[0].includes(part), `log 缺 ${part}：${hit[0]}`);
+  }
+  assert(!hit[0].includes('RAWMARK'), 'PayUni 原始回應不得進這行 log');
+});
+
+Deno.test('notify 開通失敗：告警與回應留存都寫不進去 → 回應不變、兩處都留 log 帶單號', async () => {
+  const client = adminClient();
+  const user = await createTestUser(client, { name: 'Alert WriteFail' });
+  const tradeNo = uniqueTradeNo('WFAIL2');
+  try {
+    await seedPendingOrder(client, user.id, tradeNo);
+    const lines = await captureErrors(() =>
+      withRestTableFailure(
+        ['system_alerts', 'payment_orders', 'rpc/process_successful_payment'],
+        async () => {
+          const res = await postNotify({
+            Status: 'SUCCESS',
+            MerTradeNo: tradeNo,
+            TradeNo: `PU-${tradeNo}`,
+            TradeAmt: String(PRICE),
+            Card4No: 'RAWMARK',
+          });
+          assertEquals((await res.json()).Status, 'FAILED');
+        },
+        ['POST', 'PATCH'],
+      )
+    );
+    const alert = lines.filter((l) => l.startsWith('[logSystemAlert]'));
+    assertEquals(alert.length, 1, lines.join('\n'));
+    assert(alert[0].includes('resolveOrderFromPayUni') && alert[0].includes(tradeNo), alert[0]);
+    const persist = lines.filter((l) => l.startsWith('[persistRawResponseBestEffort]'));
+    assertEquals(persist.length, 1, lines.join('\n'));
+    assert(persist[0].includes(tradeNo) && persist[0].includes('XX000'), persist[0]);
+    assert(![...alert, ...persist].some((l) => l.includes('RAWMARK')), '不得夾帶 PayUni 原始回應');
+  } finally {
+    await deleteTestUsers(client, [user.id]);
+  }
+});
+
+// W11-8：標 failed 的 update 同型——失敗時訂單留在 pending、回應也沒存，原本完全無聲。
+Deno.test('notify 付款失敗：訂單標 failed 寫不進去 → 回應不變、log 帶單號與錯誤碼、不含 raw', async () => {
+  const client = adminClient();
+  const user = await createTestUser(client, { name: 'Alert MarkFailed' });
+  const tradeNo = uniqueTradeNo('WFAIL3');
+  try {
+    await seedPendingOrder(client, user.id, tradeNo);
+    const lines = await captureErrors(() =>
+      withRestTableFailure(['payment_orders'], async () => {
+        const res = await postNotify({
+          Status: 'FAIL',
+          MerTradeNo: tradeNo,
+          TradeNo: `PU-${tradeNo}`,
+          Card4No: 'RAWMARK',
+        });
+        assertEquals((await res.json()).Status, 'SUCCESS', '回應不變（PayUni 不重送）');
+      }, ['PATCH'])
+    );
+    const hit = lines.filter((l) => l.startsWith('[resolveOrderFromPayUni] 標 failed 失敗'));
+    assertEquals(hit.length, 1, lines.join('\n'));
+    for (const part of [tradeNo, 'XX000', 'injected failure']) {
+      assert(hit[0].includes(part), `log 缺 ${part}：${hit[0]}`);
+    }
+    assert(!hit[0].includes('RAWMARK'), '不得夾帶 PayUni 原始回應');
+  } finally {
+    await deleteTestUsers(client, [user.id]);
+  }
 });
