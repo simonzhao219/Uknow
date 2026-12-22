@@ -596,6 +596,12 @@ PayUni 只回授權日（AuthDay）沒回時刻時，事件時點取「當日 00
 （W7-9、W7-10）。推薦連結與預設推薦人不會自癒，交 `supabase/README` 的補救手冊；新推薦人數會在該會員下一次付款時補計（月份可能晚到）。
 〔實作〕`20261125000001_payment_closeout.sql` 的 `log_referral_side_effect_failure`
 
+付款周邊整段逾時（資料庫 statement_timeout，57014）時，**付款開通照完成**，三代獎金、任務進度、首購推薦碼與推薦連結整段回滾、不留半寫，
+交自癒補（付款成功後立刻一次、會員載入個人頁時）。寫 **error** 告警（`source=process_successful_payment`，前 60 字為
+「【獎金可能未發・請開 Claude 核對】單號 … 發獎逾時，請先查是否已補」）；自癒補好後告警不自動標處理，由人工核對後核銷。這筆若會被首次發獎閘門擋下，
+自癒不補，交業主裁（W11-5、W11-9）。
+〔實作〕`20261222000001_payment_timeout_alert_lastline.sql`
+
 冪等的最後一道在資料庫：`reward_transactions` 對上表兩組鍵、`ledger_reset` 的
 `subscription_id`、提領退件退款的 `withdrawal_id` 各有唯一索引，同一事件的第二列存不進去。
 三代推薦獎勵撞索引視同已發、不告警；`ledger_reset` 撞索引走新約清帳本的 warning 告警；

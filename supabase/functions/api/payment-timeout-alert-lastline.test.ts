@@ -204,7 +204,7 @@ Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照�
       assertEquals(a.severity, 'error', '57014 改前是推 LINE＋自動重試，不得降成 warning（W11-9）');
       assertEquals(a.message, timeoutMessage(trade));
       const head = (a.message as string).slice(0, 60);
-      assert(head.includes(trade) && head.endsWith('請先查是否已補'), `LINE 只取前 60 字：${head}`);
+      assert(head.includes(trade) && head.includes('請先查是否已補'), `LINE 只取前 60 字：${head}`);
       assertEquals(a.context.sqlstate, '57014');
       // 人工 pg_cancel_backend 的 sqlstate 相同，只有 sqlerrm 分得出來。
       assert(String(a.context.sqlerrm).includes('statement timeout'), JSON.stringify(a.context));

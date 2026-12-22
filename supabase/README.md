@@ -110,7 +110,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。
 - **error**：錢或會籍需要人確認的——已付款但收斂失敗、找不到訂單、金額不符、查詢層失敗下將標 expired、PayUni 查詢正控失敗、notify／return
-  驗章失敗、SQL 側 `repair_*` 失敗、首次發獎被閘門擋下（【獎金未發・請開 Claude 判定】）、自癒後仍缺推薦碼（【推薦碼未建立・請開 Claude 補建】）、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗，以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
+  驗章失敗、SQL 側 `repair_*` 失敗、首次發獎被閘門擋下（【獎金未發・請開 Claude 判定】）、自癒後仍缺推薦碼（【推薦碼未建立・請開 Claude 補建】）、付款周邊整段逾時（【獎金可能未發・請開 Claude 核對】，見〈補發漏發獎金〉「發獎逾時」）、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗，以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
   （`payuni-merchant`：`DEF01006`、`UPP02085`、或非 SUCCESS 且無 `ResCode`，碼表在 `payuni-rejection.ts` 檔頭）與
   一小時內 ≥3 位不同使用者連續失敗（`payuni-failure-burst`）。
   排程類：對帳查詢**擲錯**全滅（`checked ≥ 2`，502）或過半（`checked ≥ 3`）——`query_all_failed`／`query_majority_failed`，
@@ -166,6 +166,8 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 可能顯示「缺漏」），以告警為準，不要因後台寫「缺漏」就直接補。該事件若當初已發過部分代數（例如只補了第 1 代），之後被擋時其餘各代
 **不另告警**，以後台推薦樹為準。
 
+另有第三種：【獎金**可能**未發・請開 Claude **核對**】＝付款周邊整段逾時（第 11 波 S1），可能已自動補好，**先走下面「發獎逾時」**，不要直接從第 2 步補。
+
 **已知限制（W9-24）**：某位有推薦碼的會員 R 的「會員資料推薦人」與推薦邊不一致時（`reason=referrer_mismatch`），R 推薦的會員（R 為第 1 代）
 與其推薦的會員（R 為第 2 代）**每一筆付款（含續約）都會被擋、逐筆推一則**，直到把 R 修成一致——依〈補寫推薦連結〉以會員資料為準補寫
 推薦邊（或依業主裁示改會員資料），修好後各筆依第 2 步判定補發。預設推薦人帳號若處於此狀態，每筆首購補綁都會被擋，優先處理。
@@ -184,8 +186,9 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 
    ```sql
    select id, created_at, message, context from public.system_alerts
-    where source in ('pay_referral_generations', 'apply_referral_side_effects', 'claim_referral_king_reward')
-      and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面〈補寫推薦連結〉〈補計任務進度〉〈補綁預設推薦人〉〈補建推薦碼〉）
+    where (source in ('pay_referral_generations', 'apply_referral_side_effects', 'claim_referral_king_reward')
+           and message like '【獎金未發%'   -- 同 source 的周邊寫入失敗另有手冊（見下面〈補寫推薦連結〉〈補計任務進度〉〈補綁預設推薦人〉〈補建推薦碼〉）
+           or source = 'process_successful_payment' and severity = 'error')   -- 發獎逾時，走本節末「發獎逾時」
       and resolved_at is null
     order by created_at desc;
    ```
@@ -231,6 +234,36 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    `select referral_reward_amount from public.reward_config where id = true`，收獎人與代數取第 2 步 `referral_award_chain`。
 
 4. 標成已處理：`update public.system_alerts set resolved_at = now() where id = <告警 id>;`
+
+### 發獎逾時（【獎金可能未發・請開 Claude 核對】）
+
+`source=process_successful_payment`、`severity=error`（第 11 波 S1；W11-9）。付款開通後，周邊整段（三代獎金、任務進度、首購推薦碼與
+推薦連結）因資料庫逾時一起回滾，付款與會籍不受影響。同 source 的 warning 是其他錯誤，不走這裡。`context` 有 `user_id`（付款人）、
+`subscription_id`、`trade_no`、`sqlstate`、`sqlerrm`（`due to statement timeout`＝逾時；`due to user request`＝有人手動取消查詢，處理相同）。
+
+1. 先查是否已補齊（notify／對帳開通後會立刻自癒一次；會員載入個人頁也會）：
+
+   ```sql
+   select public.referral_heal_gate_ok('<user_id>',
+            (select completed_at from public.payment_orders where transaction_id = '<trade_no>')) as gate_ok,
+          (select referred_by_user_id from public.profiles where id = '<user_id>') as referrer_id,
+          exists (select 1 from public.referral_codes where user_id = '<user_id>' and status = 'active') as has_code;
+   select generation, recipient_id, stop_reason from public.referral_award_chain('<user_id>');
+   select generation, user_id, amount from public.reward_transactions
+    where referee_user_id = '<user_id>' and type = 'referral_reward' and subscription_id = '<subscription_id>';
+   select h.first_month_key from public.referral_pair_history h
+    where h.referee_user_id = '<user_id>'
+      and h.referrer_user_id = (select referred_by_user_id from public.profiles where id = '<user_id>');
+   ```
+
+   **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列、任務有配對紀錄。
+   `referrer_id` 為 null（沒有推薦人）時本來就沒有獎金與任務，只看推薦碼。已補齊 → 照上面主流程第 4 步核銷（告警不會自動消失）。
+2. **沒補齊、`gate_ok` 為 false**＝這筆會被首次發獎閘門擋下（原本的【獎金未發・請開 Claude 判定】已隨逾時回滾，所以只看得到這則）：
+   自癒不會補，重新載入個人頁也沒用。**不要直接補發**，照主流程第 2 步的「無法判定」停下回報業主；裁補才走主流程第 3 步。
+   缺推薦碼看〈補建推薦碼〉、缺任務看〈補計任務進度〉。
+3. **沒補齊、`gate_ok` 為 true**：請付款人重新載入個人頁；等不到人時，回報業主同意後手動跑同一支自癒
+   `select public.repair_orphaned_payments('<user_id>');`（冪等，不會重複發）。再跑一次本小節第 1 項確認補齊才核銷；仍缺的照主流程第 2、3 步與
+   〈補計任務進度〉補。
 
 以下五節同一格式：何時看到 → 先讀哪些 context 鍵 → 步驟 → 完成後怎麼確認。**動資料的步驟（insert／update）先把要執行的 SQL
 與查到的現況回報業主，同意後才執行**；只查詢、標處理不必等。告警去重只留第一次的 `sqlerrm`，要看當下錯誤就請會員重新載入
@@ -526,7 +559,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261210000001_alert_sqlstate_timeout_reconcile_terminal` | `classify_alert_sqlstate` 多 57014「逾時或被取消」中性事實句（共用分類表，不含後續）；`resolve_order_open_alerts` 對 `expired`／`failed` 單也標對帳例外 warning |
 | `20261211000001_referral_king_claim_gate` | 任務續約領獎閘門：`claim_referral_king_reward` 發三代前過 `referral_event_gate`（事件時點＝本次領取），被擋只不發三代（續約照完成）並寫告警；`log_referral_reward_gated` 改 5 參數（`p_claim_id`），付款口徑不變 |
 | `20261212000001_payment_gated_alert_fallback` | 付款被擋告警收尾：`log_referral_reward_gated` 付款分支與 `apply_referral_side_effects` 精簡版退路改直接 insert（`log_system_alert` 吞錯，退路原本失效）；付款結尾改與任務續約同句（Q4）；`gate_error` 括號句改「可能顯示『缺漏』」 |
-| `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉）；`process_successful_payment` 第 3、4 段多接 57014（付款照完成、周邊交自癒，W11-5） |
+| `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉）；`process_successful_payment` 第 3、4 段多接 57014（付款照完成、周邊交自癒，W11-5；第 3 段逾時寫 error＋行動句，W11-9） |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
