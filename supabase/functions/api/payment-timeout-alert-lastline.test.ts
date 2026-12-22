@@ -145,12 +145,13 @@ async function sleepOnInsert(tx: Sql, table: string, cond: string) {
                    for each row execute function pg_temp.s1_sleep()`);
 }
 
-async function payUnderTimeout(tx: Sql, payer: string, trade: string) {
+async function payUnderTimeout(tx: Sql, payer: string, trade: string, payTime?: string) {
+  const response = JSON.stringify({ Status: 'SUCCESS', ...(payTime ? { PayTime: payTime } : {}) });
   // savepoint：RPC 擲錯時只回滾到這裡，交易仍可續查（斷言訊息才看得到）。
   const r = await (tx as unknown as postgres.TransactionSql).savepoint(async (sp) => {
     await sp`set local statement_timeout = '500ms'`;
     const [row] = await sp`select public.process_successful_payment(${payer}::uuid, ${trade},
-                             ${trade}, '{"Status":"SUCCESS"}'::jsonb) as out`;
+                             ${trade}, ${response}::text::jsonb) as out`;
     return row.out as { success: boolean };
   }).then(
     (out) => ({ out, code: null as string | null }),
@@ -158,6 +159,20 @@ async function payUnderTimeout(tx: Sql, payer: string, trade: string) {
   );
   await tx`set local statement_timeout = 0`;
   return r;
+}
+
+/** 第 3 段（周邊）失敗告警。 */
+async function sideEffectAlerts(tx: Sql, trade: string) {
+  return await tx`select severity, message, context from public.system_alerts
+                  where source = 'process_successful_payment' and context->>'trade_no' = ${trade}`;
+}
+
+/** W11-9：57014 的行動句（LINE 只取前 60 字：行動＋單號＋後果）；不斷言沒發，自癒可能已緊接著補上。 */
+function timeoutMessage(trade: string): string {
+  return `【獎金可能未發・請開 Claude 核對】單號 ${trade} 發獎逾時，請先查是否已補。` +
+    '會員已開通；這筆的三代獎金、任務進度與首購推薦碼、推薦連結整段沒寫成，系統可能已緊接著自動補上，' +
+    '也可能要等會員重新載入個人頁。下一步：開一個 Claude Code session，' +
+    '請它依 supabase/README〈補發漏發獎金〉的「發獎逾時」核對，不要直接補發。';
 }
 
 Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照完成、三代整段回滾、寫告警', async () => {
@@ -183,9 +198,13 @@ Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照�
           (select count(*)::int from public.reward_transactions where referee_user_id = ${payer}::uuid) as rw,
           (select count(*)::int from public.referral_codes where user_id = ${payer}::uuid) as codes`;
       assertEquals({ rw, codes }, { rw: 0, codes: 0 }, '周邊整段回滾（推薦碼、三代都不留半寫）');
-      const [a] = await tx`select severity, context from public.system_alerts
-                           where source = 'process_successful_payment' and context->>'trade_no' = ${trade}`;
-      assert(a, '要有周邊失敗告警');
+      const alerts = await sideEffectAlerts(tx, trade);
+      assertEquals(alerts.length, 1, '要有周邊失敗告警');
+      const [a] = alerts;
+      assertEquals(a.severity, 'error', '57014 改前是推 LINE＋自動重試，不得降成 warning（W11-9）');
+      assertEquals(a.message, timeoutMessage(trade));
+      const head = (a.message as string).slice(0, 60);
+      assert(head.includes(trade) && head.endsWith('請先查是否已補'), `LINE 只取前 60 字：${head}`);
       assertEquals(a.context.sqlstate, '57014');
       // 人工 pg_cancel_backend 的 sqlstate 相同，只有 sqlerrm 分得出來。
       assert(String(a.context.sqlerrm).includes('statement timeout'), JSON.stringify(a.context));
@@ -199,6 +218,109 @@ Deno.test('process_successful_payment：周邊段逾時（57014）→ 付款照�
           (select count(*)::int from public.referral_codes
             where user_id = ${payer}::uuid and status = 'active') as code2`;
       assertEquals({ gen1, code2 }, { gen1: 1, code2: 1 }, '自癒補發第 1 代、補建推薦碼');
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+Deno.test('process_successful_payment：周邊段遇其他錯誤 → 付款照完成、告警維持 warning 與原訊息', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error('S1Q9 rollback');
+  try {
+    const { payer, trade } = await referredPayer(client, sql, ids, 'S1Q9');
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      // apply 內層各段自己接 others；要讓錯誤到達第 3 段，直接換掉整支（只在本交易內）。
+      await tx.unsafe(`
+        create or replace function public.apply_referral_side_effects(
+          p_user_id uuid, p_subscription_id uuid, p_paid_at timestamptz default null)
+        returns jsonb language plpgsql security definer set search_path = public as $$
+        begin raise exception 'S1 周邊故障注入' using errcode = '23514'; end $$`);
+      const r = await payUnderTimeout(tx, payer, trade);
+      assertEquals(r.out?.success, true, `付款照完成（${r.code}）`);
+      const alerts = await sideEffectAlerts(tx, trade);
+      assertEquals(alerts.map((a) => [a.severity, a.message, a.context.sqlstate]), [
+        ['warning', 'S1 周邊故障注入', '23514'],
+      ]);
+      throw rollback;
+    }).catch((e) => {
+      if (e !== rollback) throw e;
+    });
+  } finally {
+    await sql.end();
+    await deleteTestUsers(client, ids);
+  }
+});
+
+// #579 審查 P1-1 情境 A：閘門擋下的 error 隨第 3 段回滾消失、自癒同一閘門也不補——至少要留下這則 error。
+Deno.test('process_successful_payment：被閘門擋下的付款又逾時（57014）→ 仍留一則 error、自癒不補', async () => {
+  const client = adminClient();
+  const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+  const ids: string[] = [];
+  const rollback = new Error('S1Q9b rollback');
+  try {
+    // 續約者（已有推薦碼）：沒有「推薦碼未建立」那則兜底。
+    const { referrer, payer, trade: first } = await referredPayer(client, sql, ids, 'S1Q9b');
+    await sql`select public.process_successful_payment(${payer}::uuid, ${first}, ${first},
+                '{"Status":"SUCCESS"}'::jsonb)`;
+    const top = await createTestUser(client, { name: 'S1Q9b 新上層' });
+    ids.push(top.id);
+    const trade = `S1${crypto.randomUUID().replaceAll('-', '').slice(0, 18).toUpperCase()}`;
+    await sql`insert into public.payment_orders
+                (user_id, amount, status, payment_method, transaction_id, renewal_mode)
+              values (${payer}::uuid, 1200, 'pending', 'payuni', ${trade}, 'extend')`;
+    const payTime = new Date(Date.now() - 2 * 60_000 + 8 * 3600_000).toISOString()
+      .slice(0, 19).replace('T', ' ');
+    // 付款時點之後，推薦人才換上層（changed_after／referrer_mismatch 都會被擋）。
+    await sql`update public.profiles set referred_by_user_id = ${top.id}::uuid
+              where id = ${referrer}::uuid`;
+
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Sql;
+      const gated = async () => {
+        const [{ n }] = await tx`select count(*)::int as n from public.system_alerts
+          where context->>'kind' = 'reward_gated' and context->>'trade_no' = ${trade}`;
+        return n as number;
+      };
+      const rewards = async () => {
+        const [{ n }] = await tx`select count(*)::int as n from public.reward_transactions rt
+          join public.subscriptions s on s.id = rt.subscription_id
+          where s.payment_transaction_id = ${trade}`;
+        return n as number;
+      };
+      // 對照：沒逾時時會留閘門那則 error。
+      await (tx as unknown as postgres.TransactionSql).savepoint(async () => {
+        const r = await payUnderTimeout(tx, payer, trade, payTime);
+        assertEquals(r.out?.success, true);
+        assertEquals([await gated(), await rewards()], [1, 0], '前置：這筆會被閘門擋下');
+        throw rollback;
+      }).catch((e) => {
+        if (e !== rollback) throw e;
+      });
+
+      // 閘門告警寫完之後（3d 任務計數）才睡。
+      await sleepOnInsert(
+        tx,
+        'referral_pair_history',
+        `new.referee_user_id = '${payer}'::uuid`,
+      );
+      const r = await payUnderTimeout(tx, payer, trade, payTime);
+      assertEquals(r.out?.success, true, `付款照完成（${r.code}）`);
+      assertEquals(await gated(), 0, '閘門那則隨第 3 段回滾');
+      await tx`drop trigger s1_sleep on public.referral_pair_history`;
+      await tx`select public.repair_orphaned_payments(${payer}::uuid)`;
+      assertEquals(await rewards(), 0, '自癒用同一閘門，不補');
+      const alerts = await sideEffectAlerts(tx, trade);
+      assertEquals(alerts.map((a) => [a.severity, a.message]), [
+        ['error', timeoutMessage(trade)],
+      ]);
       throw rollback;
     }).catch((e) => {
       if (e !== rollback) throw e;
