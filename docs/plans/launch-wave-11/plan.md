@@ -59,8 +59,8 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 87358675） | 複核中 |
-| S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 已審 afd9f7d8（P1 1）；複核 87358675 中 |
+| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
+| S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -72,6 +72,13 @@
 | 12/22 03:46 | S1 交 **#579**（ready、CI 綠、head afd9f7d8）：migration 只重定義 `log_system_alert`、`process_successful_payment`。已知代價：SQL 自癒路徑遇第 3 段 57014 要等付款人下次載入個人頁才補獎金，告警為 warning 不推 LINE。未驗：WARNING 是否進 postgres log（晉升後實證）、W11-4 console.error 無自動測試。派獨立審查 | 等審查 → 合 develop → 等 R10 交件後晉升 |
 | 12/22 04:25 | #579 獨立審查：先不合併（P1 1）。S1 修完 P2／nit（head 63e0a7b5，紅 80cfc78b／綠 63e0a7b5）。主 session 定 **W11-7、W11-8** | 業主裁 P1-1、在場時代跑兩站查詢（`log_min_messages`、付款失敗單狀態分布）→ S1 改 → 複核 → 合 |
 | 12/22 11:22 | 業主裁 **W11-9**。S1 完成（紅 b9783bca／綠 87358675，CI 全綠）。S1 查出付款失敗標 failed 的 42703 是 PostgREST v14.1～14.3 的問題、14.4 起正常（S1 本機實測），線上版本未確認。請審查員複核 `afd9f7d8..87358675`。兩站唯讀查詢因核准視窗被 worker 重啟關掉、未跑 | 等複核 → 合 #579；業主在場時代跑兩站查詢（不擋合併） |
+| 12/22 11:45 | #579 複核可合併（87358675；P2-4 手冊漏查推薦連結，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7935735651)）→ S1 補 README（673bca23，主 session 核對差異只有文件＋統計檔）→ 合併 **486fa80c**。晉升時帶 migration `20261222000001` | 確認 develop 部署；等 R10 交件 → 晉升；業主在場時代跑兩站查詢（PostgREST 版本、`log_min_messages`、付款失敗單狀態分布） |
+
+## 9. 第 12 波候選（本波新增）
+
+- notify／return 在訂單處理失敗時把整包 PayUni 解密回應 `JSON.stringify` 進 Edge log（W11-8）：評估收斂成單號＋狀態。
+- 自癒補好後自動核銷「發獎逾時」告警：本波依 W10-10 口徑不做，視實際推播量再議。
+- 本波未收的其餘候選見 §A-1。
 
 ---
 
