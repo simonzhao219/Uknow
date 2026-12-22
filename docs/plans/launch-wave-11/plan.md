@@ -28,8 +28,9 @@
 | W11-4 | S1 Q3：Edge `repairOrphanedPaymentsBestEffort` 的 rpc `{error}` 不擲錯、三支 repair 失敗不留 log | 主 session 定：本 PR 補 `console.error`（不寫 `system_alerts`，避免每次載入個人頁推 LINE） |
 | W11-5 | S1 Q1（AskUserQuestion，業主 2026-12-22）：`process_successful_payment` 第 3 段（包 `apply_referral_side_effects`）與第 4 段三則告警遇 57014 | **接住：付款照完成**——四個 handler 改 `when query_canceled or others`，獎金交 `repair_orphaned_payments` 自癒補、寫告警（被推翻：維持整筆回滾）。改變付款成敗結果，獨立審查、晉升後才上正式站。其餘各處照 S1 盤點表②刻意不接（含 claim 三處，維持 W10-12；依 S1 實測：接住 57014 後同頂層語句再無逾時保護，越早接越可能無上限等鎖） |
 | W11-6 | S1 Q2（AskUserQuestion，業主 2026-12-22）：#573／#574 兩處直接 insert 退路的 raise warning 補 sqlstate | **不補，只改 `log_system_alert`**（被推翻：補、多重定義 `claim_referral_king_reward`／`apply_referral_side_effects`） |
-| W11-7 | #579 獨立審查（P0 0／P1 1／P2 3／nit 4，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7924623607)） | 主 session 定：P2-1～3、nit 1～4 同 PR 修，改完請審查員複核差異。**W11-5 的理由更正**：接住 57014 後 `statement_timeout` 不再觸發，但 `lock_timeout` 仍有效（每次等鎖最多 8 秒），不是「無上限等鎖」；分類結論不變。**P1-1 待業主裁**：第 3 段 57014 告警是否由 warning 改 error（推 LINE）＋行動句——審查實測鎖競爭持續時自癒也逾時、首次發獎閘門的 error 會隨回滾消失 |
+| W11-7 | #579 獨立審查（P0 0／P1 1／P2 3／nit 4，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7924623607)） | 主 session 定：P2-1～3、nit 1～4 同 PR 修，改完請審查員複核差異。**W11-5 的理由更正**：接住 57014 後 `statement_timeout` 不再觸發，但 `lock_timeout` 仍有效（每次等鎖最多 8 秒），不是「無上限等鎖」；分類結論不變。P1-1（業主裁見 W11-9）：第 3 段 57014 告警是否由 warning 改 error（推 LINE）＋行動句——審查實測鎖競爭持續時自癒也逾時、首次發獎閘門的 error 會隨回滾消失 |
 | W11-8 | S1 同類掃描第四處：Edge 付款失敗標 `failed` 的 update 沒接 `error`；notify／return 把整包 PayUni 解密回應寫進 Edge log | 主 session 定：前者本 PR 補 `console.error`，線上是否中招（PostgREST 42703）待業主在場代跑查詢；後者列第 12 波候選 |
+| W11-9 | #579 審查 P1-1：第 3 段接住 57014 後的告警等級（業主 2026-12-22 對話中就 1A／1B 答「照你建議」） | **1A 推 LINE**：57014 時改 error＋行動句，README〈補發漏發獎金〉加「發獎逾時」處理步驟；自癒補好後不自動標處理（沿 W10-10）（被推翻：維持 warning） |
 
 ## 1. 時程
 
@@ -58,8 +59,8 @@
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
-| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 63e0a7b5） | 審後修正中 |
-| S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 已審 afd9f7d8（P1 1），待複核 |
+| S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 87358675） | 複核中 |
+| S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 已審 afd9f7d8（P1 1）；複核 87358675 中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -70,6 +71,7 @@
 | 12/22 | S1 盤點表：①只有 `process_successful_payment` 第 3、4 段該接；其餘刻意不接；Edge 發現 repair 錯誤無 log。主 session 定 **W11-4**；業主裁 **W11-5**（接住）、**W11-6**（不補 sqlstate）。S1 開 **#579**。代跑 develop postgres_logs 查法（MCP `from logs where source='postgres_logs'` 可跑、0 列）；statement_timeout 引用第 10 波 12/19 代跑結果 | 等 S1 補綠 → 派獨立審查 |
 | 12/22 03:46 | S1 交 **#579**（ready、CI 綠、head afd9f7d8）：migration 只重定義 `log_system_alert`、`process_successful_payment`。已知代價：SQL 自癒路徑遇第 3 段 57014 要等付款人下次載入個人頁才補獎金，告警為 warning 不推 LINE。未驗：WARNING 是否進 postgres log（晉升後實證）、W11-4 console.error 無自動測試。派獨立審查 | 等審查 → 合 develop → 等 R10 交件後晉升 |
 | 12/22 04:25 | #579 獨立審查：先不合併（P1 1）。S1 修完 P2／nit（head 63e0a7b5，紅 80cfc78b／綠 63e0a7b5）。主 session 定 **W11-7、W11-8** | 業主裁 P1-1、在場時代跑兩站查詢（`log_min_messages`、付款失敗單狀態分布）→ S1 改 → 複核 → 合 |
+| 12/22 11:22 | 業主裁 **W11-9**。S1 完成（紅 b9783bca／綠 87358675，CI 全綠）。S1 查出付款失敗標 failed 的 42703 是 PostgREST v14.1～14.3 的問題、14.4 起正常（S1 本機實測），線上版本未確認。請審查員複核 `afd9f7d8..87358675`。兩站唯讀查詢因核准視窗被 worker 重啟關掉、未跑 | 等複核 → 合 #579；業主在場時代跑兩站查詢（不擋合併） |
 
 ---
 
