@@ -234,3 +234,14 @@ describe('PaymentResult 付款資訊', () => {
     expect(view.textContent).not.toContain('台新國際商業銀行');
   });
 });
+
+describe('PaymentResult 付款嘗試紀錄', () => {
+  it('進入結果頁就清掉未完成的付款嘗試，回結帳頁不會再出現提示', async () => {
+    localStorage.setItem('uknow:checkout-attempt', '{"userId":"u1"}');
+    h.searchParams = new URLSearchParams({ tradeNo: 'UK20260502TEST', status: 'FAIL' });
+    h.apiRequestJson.mockResolvedValue(resultResponse('failed', null));
+    render(<PaymentResult />);
+    await act(async () => {});
+    expect(localStorage.getItem('uknow:checkout-attempt')).toBeNull();
+  });
+});

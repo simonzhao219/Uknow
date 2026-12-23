@@ -1596,3 +1596,83 @@ describe('PaymentCheckout 續費身分與建單拒絕', () => {
     expect(dialog.textContent).toContain('您的推薦人維持 王小明');
   });
 });
+
+// 付款可觀測性（docs/uknow-software-specification.md §6）：送往統一金流前記 submit；紀錄失敗不得擋付款。
+describe('PaymentCheckout 付款事件', () => {
+  const TRADE = '20261223172100ABC123';
+  let order: string[] = [];
+  let bodies: string[] = [];
+
+  function setup(beacon: (body: string) => boolean) {
+    order = [];
+    bodies = [];
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token', user: { id: 'u1' } } } });
+    Object.defineProperty(navigator, 'sendBeacon', {
+      configurable: true,
+      value: (_url: string, body: string) => {
+        order.push('beacon');
+        bodies.push(body);
+        return beacon(body);
+      },
+    });
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {
+      order.push('form.submit');
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        String(url).includes('/payuni/prepare')
+          ? ({
+              ok: true,
+              status: 200,
+              json: async () => ({
+                success: true,
+                data: { apiUrl: 'https://gateway.test/', MerID: 'M', tradeNo: TRADE },
+              }),
+            } as Response)
+          : ({ ok: false, status: 503, json: async () => ({}) } as Response),
+      ),
+    );
+    seedPendingUser({ registrationStep: 1 });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'sendBeacon');
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token' } } });
+  });
+
+  async function pay() {
+    renderPage();
+    const btn = await screen.findByTestId('payuni-pay-button');
+    await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(btn);
+    await waitFor(() => expect(order).toContain('form.submit'));
+  }
+
+  it('送出表單前先送 submit 事件，並記下這位會員的付款嘗試', async () => {
+    setup(() => true);
+    await pay();
+    expect(order).toEqual(['beacon', 'form.submit']);
+    expect(JSON.parse(bodies[0])).toEqual({ tradeNo: TRADE, step: 'submit' });
+    expect(JSON.parse(localStorage.getItem('uknow:checkout-attempt') ?? 'null')).toMatchObject({
+      userId: 'u1',
+      tradeNo: TRADE,
+    });
+  });
+
+  it('beacon 與 localStorage 都擲錯時，付款表單照樣送出、沒有錯誤提示', async () => {
+    setup(() => {
+      throw new Error('blocked');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    await pay();
+    expect(order).toEqual(['beacon', 'form.submit']);
+    expect(setItem).toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalledWith(expect.anything(), 'error');
+  });
+});
