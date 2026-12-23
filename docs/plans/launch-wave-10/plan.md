@@ -73,6 +73,8 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
+| 第二次晉升 | 主 session | — | develop→main | #577 ✅ adb9900 | 正式站部署完成（Edge v256） |
+| R10 | `session_01MQovbE7uVgerGXRF3qMNSR` | Opus | `docs/wave10-review` | — | 審查中 |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
 | S3 | `session_01MQovbActRP5tiBYWEqKY5A` | Opus | `fix/payment-gated-alert-fallback` | #574（紅 75146cae／綠 c3799f13，migration `20261212000001`） | ✅ 6b2a534 | 收工（下一次晉升上正式站） |
 | S3 審 | `session_01MQovbCbshfwBS2eTHYNFmm` | Opus | — | 審 #574 | 收工（P0 0／P1 0／P2 0／nit 2） |
