@@ -237,3 +237,27 @@ Deno.test('payment_checkout_events：訂單刪除時事件一併刪除', async (
     assertEquals(await eventsOf(client, order.id), []);
   });
 });
+
+Deno.test('checkout-event：沒帶 Content-Length 的超大內容 → 超過上限就停止讀取，回 204', async () => {
+  let pulled = 0;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled++;
+      if (pulled > 200) controller.close();
+      else controller.enqueue(new Uint8Array(1024).fill(120));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const res = await app.request('/api/payuni/checkout-event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', 'x-forwarded-for': uniqueIp() },
+    body,
+  });
+  assertEquals(res.status, 204);
+  assertEquals(await res.text(), '');
+  assert(cancelled, '超過上限要取消讀取');
+  assert(pulled < 10, `讀了 ${pulled} 段才停`);
+});

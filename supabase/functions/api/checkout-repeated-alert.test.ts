@@ -258,3 +258,18 @@ Deno.test('重複建單告警：付款完成後自動標處理（notify 與 DB �
     assertEquals((await alertsOf(other)).map((a) => a.open), [true]);
   });
 });
+
+Deno.test('重複建單告警：早已開通的舊單又收到通知 → 不得關掉之後才發生的告警', async () => {
+  await withMember('Repeat Stale Notify', async (ctx) => {
+    const paid = await prepare(ctx);
+    const [order] = await ctx.sql`update public.payment_orders
+      set payuni_response = ${
+      ctx.sql.json({ Status: 'SUCCESS', MerTradeNo: paid, TradeAmt: '1200' })
+    } where transaction_id = ${paid} returning id`;
+    await ctx.sql`select public.complete_paid_pending_order(${order.id}::uuid)`;
+    await ctx.sql`insert into public.system_alerts (source, severity, message, context)
+      values (${SOURCE}, 'error', '開通之後才發生', ${ctx.sql.json({ user_id: ctx.userId })})`;
+    await ctx.sql`select public.resolve_order_open_alerts(${order.id}::uuid)`;
+    assertEquals((await alertsOf(ctx)).map((a) => a.open), [true]);
+  });
+});
