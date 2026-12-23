@@ -223,9 +223,14 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    ```
 
 3. 沒有就依同一冪等鍵補一列（點數取 context 的 `amount`）。冪等唯一索引保證自癒與人工任一方先寫，另一方撞索引、
-   不會重複發。最後一行是前置條件：**插入 0 列＝業主已裁不補**，停手；業主改裁要補，先照〈裁「不補」〉撤回再跑：
+   不會重複發。**整段一次貼上執行**：先鎖付款人（與裁決同一把鎖）再檢查，裁決正在進行時才不會兩邊都成立；鎖與插入不可併成同一句。
+   INSERT 最後一行是前置條件：**插入 0 列＝業主已裁不補**，停手；業主改裁要補，先照〈裁「不補」〉撤回再跑。
+   報 `55P03`（等鎖逾時）或 `40P01`（互鎖）＝沒寫入，`rollback;` 後整段重跑：
 
    ```sql
+   begin isolation level read committed;
+   set local lock_timeout = '3s';
+   select id from public.profiles where id = '<referee>' for update;
    insert into public.reward_transactions
      (user_id, type, amount, generation, referee_user_id, subscription_id, source_claim_id,
       description, referee_name, referee_referrer_name)
@@ -234,6 +239,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
            (select name from public.profiles where id = '<referee>'),
            <第 1 代填 null；第 2、3 代填第 1 代推薦人的姓名>
     where not public.referral_reward_ruled_no_pay('<subscription_id>', null);
+   commit;
    ```
 
    任務續約路徑改成 `subscription_id` 填 null、`source_claim_id` 填 context 的 `claim_id`，最後一行改 `(null, '<claim_id>')`。
