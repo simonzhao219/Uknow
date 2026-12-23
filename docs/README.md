@@ -129,6 +129,9 @@ journey-full 是 PayUni **sandbox** 模式，sandbox 商店狀態會直接擋晉
 核對商店設定（電子發票、刷卡額度）再重跑；只有「403 Forbidden」一行的是閘道層擋下，隔約 90 分鐘經業主授權重跑一次，再紅就停、
 交業主向 PayUni 查證（journey summary 會印 runner IP 與時間，#554）。
 
+**開晉升 PR 前先清兩件事**（第 10 波審查）：(1) 查 open issue 與 develop 最近一次排程 journey，同一個 commit 有紅就先判讀、結論寫進晉升 PR，
+journey-full 綠不能代替判讀；(2) 審查留言逐個主張回覆，一則留言有兩個主張就回兩個，問業主的選項要寫出它會不會推翻業主的其他決定。
+
 **雲端 session 的執行環境須知**（寫進每個派工 prompt 的共用開頭；第 1–6 波累積）：
 - `create_session` 一律帶 `source_url`（本 repo）與 `source_revision=develop`；沒帶的 session 沒有 repo，只能封存。
 - 容器沒有 deno：`npm install -g deno` 可裝（deno.land 被網路政策擋，npm registry 與 jsr.io 通）。動
@@ -148,6 +151,10 @@ journey-full 是 PayUni **sandbox** 模式，sandbox 商店狀態會直接擋晉
 - 新的 `docs/plans/<slug>/` 若要隨 PR 先合併，開 PR 前就加 `plans-keep` 註解，否則 `check-plans-scaffold` 紅。
 - **裁決編號只由主 session 發**（第 4 波審查 P2-16）：執行 session 拿到的業主授權記成「業主 YYYY-MM-DD HH:MM 互動選項：原話」，
   不自編 `W<n>-x`——第 4 波有執行 session 自稱的 W4-21 與 plan 的 W4-21 撞號，`grep` 會指到兩件事。
+- **業主可能直接在執行 session 回答互動選項**（W9-14、W9-21）：以業主在該 session 的親口選擇為準，執行 session 回報、主 session 更正裁決表並註明來源；
+  主 session 轉述裁決時附上「業主在哪個 session、幾點答的」。
+- **晉升前空檔可開「有完成才上」的工項**（W9-17、W9-20）；動核心付款函式（`process_successful_payment`、`apply_referral_side_effects` 等）的 PR 一律晉升後才合（W9-25）。
+- **前端瘦身**：改 lazy 載入只降 entry、不降總 JS；要降總量得換套件用法（例：motion 改 LazyMotion，W9-18）。
 - **紅綠燈 hash 以 PR 內文為準**（第 4 波審查 P2-17）：rebase 會改寫 hash，執行 session 每次 rebase 後更新 PR 內文的表；
   主 session 的 plan §8 只記 PR 號，不抄 hash。
 - 合併後 GitHub 會自動刪 head 分支：再推前 `git fetch --prune` 並從 develop 重建，否則 `--force-with-lease` 報 stale info。
