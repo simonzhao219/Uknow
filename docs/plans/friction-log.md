@@ -3717,7 +3717,7 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
 
 處置：本 PR（`feature/referral-first-award-gate`）收；CI 取消紅燈 run 的行為整併進〈慣例〉「雲端 session 的執行環境須知」時一併註記。
 
-## 2026-12-13｜漏網（流程、環境）｜第 9 波審查（`docs/plans/launch-wave-9/review.md`）
+## 2026-12-13｜漏網（流程、環境）｜第 9 波審查（`git show d7a66f07:docs/plans/launch-wave-9/review.md`）
 
 - **業主在執行 session 直接答選項**（流程）：W9-14（S4 規劃 r3）、W9-21 Q2（S9）業主都在執行 session 的互動選項親答，後者與主 session 2 分鐘前轉述的裁決相反。
   兩次都由執行 session 回報、主 session 更正裁決表並註明來源，沒有錯誤施工。教訓：**以業主在該 session 的親口選擇為準**；主 session 轉述裁決時附上
@@ -3745,3 +3745,23 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   輸入若來自同一個可能出錯的子交易，豁免條件必須排除錯誤值（這裡＝`gate_error` 一律擋），且要有一案專門注入該輸入的故障。
 
 處置：本 PR（`feature/referral-king-claim-gate`）記；雲端 DB 測試作法待整併進〈慣例〉。
+
+## 2026-12-23｜漏網（流程、環境）｜第 10 波審查（`docs/plans/launch-wave-10/review.md`）
+
+- **排程 journey 紅在待晉升的同一個 commit，晉升前沒人判讀**（漏網，流程）：12/19 20:40 UTC 的 Journey Scheduled（run 50537119665，develop `17af5c46`）紅 2 條、
+  自動開了 #576；同一個 commit 隔天以 #577 晉升，#577 內文與第 10 波 plan §8 都沒提，#576 到 12/23 仍開著。R10 事後判讀與產品改動無關
+  （登入第一步 check-email 超過 5 秒沒回，第 5 章中斷、少一筆首購，第 10 章餘額因此少 100P），但晉升當下沒有人知道這件事。
+  **可複用原則**：開晉升 PR 前查一次 `issues?state=open` 與 develop 最近一次排程 journey；同 commit 有紅就先判讀、寫進晉升 PR，journey-full 綠不能代替判讀。
+- **一條審查留言有兩個主張，只回了一個**（漏網，流程）：#571 Copilot 同一則留言說「暫時錯誤消失後會自動補發」與「可能在已裁定不補後發獎」，
+  回覆與後來給業主的 Q4 只處理前者。R10 在本機 Postgres 實測後者成立（R10 P2-1）。**可複用原則**：採納或駁回審查留言時逐個主張回；
+  問業主的選項要寫出「選這個之後，業主另一個決定會不會被系統推翻」。
+- **現場量測卡在 Supabase 核准視窗**（環境，第 8、9 波同型）：第二次晉升 24 小時現場原定 12/23 02:20（台北），核准視窗逾時，拖到 22:10（部署後約 44 小時）才補量，
+  期間沒有備援；付款連線事件是業主回報影片、第 11 波主 session 先查出來的，不是這次量測抓到的。排定的查詢要落在業主在場的時段，逾時就當天改約、寫進 plan §8。
+- **plan §8 的進度列接到檔尾**（流程）：第 10 波 plan 12/19 10:01 起的列都附加在 §D 之後，§8 標題下只有開局三列，照章節讀會以為波次停在開局。
+  附加進度前先確認插在 §8 表格最後一列。
+- **`-f body=@檔` 第三次**（環境）：#563 合併時內文也是 `@/tmp/claude-0/pr.md`，W9-22 覆蓋率口徑證據只留在 `vitest.config.ts` 註解與 plan；R9 只列了 #555、#562。
+- **雲端容器可用內建 Postgres 16 重放全部 migration**（環境，省時做法）：不必起 supabase stack。`/usr/lib/postgresql/16/bin/initdb` 起一個 cluster，
+  先建 `anon`／`authenticated`／`service_role` 等角色與 `auth`／`storage`／`cron` 的替身表和函式，再逐支 `psql -1 -f`。R10 跑 `20261212000001` 以前全部 migration，
+  只有 `20261025000001_find_auth_user_by_email` 因替身 `auth.users` 缺 `invited_at` 欄失敗。適合驗純 SQL 函式行為；RLS、PostgREST、GRANT 仍以 CI api-tests 為準。
+
+處置：本 PR（`docs/wave10-review`）記；前兩條原則已寫進〈慣例〉。
