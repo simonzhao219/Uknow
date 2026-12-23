@@ -66,7 +66,8 @@
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
 | S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 開局準備 → 等業主親打 `/tdd-implement payment-observability` |
-| S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | — | 規劃已核准（修改 7 點），施工中 |
+| S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
+| S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -84,9 +85,11 @@
 | 12/23 19:25 | **付款連線事件：會員已付款成功**（19:22 建單、19:23:17 完成，NT$1,200，會籍開通、無重複扣款）。與 17:21～17:27 失敗的 5 筆同一會員帳號；業主確認是**同一支手機改連 Wi-Fi**。差別只剩網路（失敗 5 筆同一個台灣大哥大 IP → 成功走中華電信）與時間（晚 2 小時），手機、帳號、瀏覽器版本、Edge 版本皆同。業主以測試帳號開付款頁：Android／中華、Android／台灣大、iPhone Safari／中華、iPhone Safari／台灣大皆可開（台灣大測試走的 IP 與會員不同）；另有 19:20 iPhone LINE 內建瀏覽器建單 1 次，結果未回報。**判斷（推論，未證實）**：最可能是會員當時的行動網路連不到統一金流，不排除統一金流短暫異常。影片裡的錯誤頁＝付款網址不帶訂單資料開啟時的正常回應（容器 GET `/api/upp` → 302 `MethodNotAllowedHttpException`），多半是載入途中改用 Safari 開啟造成，不是卡住的原因 | 業主寄信請統一金流查 5 筆與該 IP 是否被擋；會員可關 Wi-Fi 開 `/api/upp` 測現在通不通 |
 | 12/23 19:50 | 業主裁 **W11-11**（1A 2A 3A 4A，「記錄並照建議進行」）；開 S2、S3 | S2：業主在該 session 親打 `/tdd-implement payment-observability`；S3：先交規劃 |
 | 12/23 19:40 | S2 已帶入規劃檔並推分支（62e71433），主 session 核對內容一致後從 #578 移除重複資料夾。S3 交規劃 → 主 session 核准附 7 點：只留「Edge 部署煙霧通過後」與每日一次兩個自動觸發、dispatch 失敗不影響部署、secrets 只給探測 step、判準定案前不開 `CHECKOUT_PROBE_ENABLED` | S2 等業主親打；S3 交 PR → 獨立 Opus 審查；業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` 兩個 GitHub Secrets |
+| 12/23 21:00 | S3 #580 獨立審查先不合併（P1 2：判準太寬、`context.route` 遮蔽 CORS 失敗，[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7992148488)）→ 修完複核可合併（[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7993480391)）→ 合併 **36d9c1a5**。未驗：正式站付款頁內容、統一金流／Cloudflare 是否擋 runner、workflow 實跑。部署後自動觸發要等晉升 main 才生效；每日排程與手動從 develop 生效，受開關控制 | 業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` → 手動跑，摘要有「付款頁有打開」且 `card_field=True` 才設 `CHECKOUT_PROBE_ENABLED=true`；開後主 session 代跑查 `system_alerts`。S2 仍等業主啟動 |
 
 ## 9. 第 12 波候選（本波新增）
 
+- 付款頁探測：排隊中的 Re-run 會被 `seconds_to_wait` 略過，罕見情況 30 分鐘內可到 4 筆、多一則重複建單告警（#580 複核 P2）；改成只略過 `run_attempt == 1` 的 run。
 - notify／return 在訂單處理失敗時把整包 PayUni 解密回應 `JSON.stringify` 進 Edge log（W11-8）：評估收斂成單號＋狀態。
 - 自癒補好後自動核銷「發獎逾時」告警：本波依 W10-10 口徑不做，視實際推播量再議。
 - 本波未收的其餘候選見 §A-1。
