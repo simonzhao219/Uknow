@@ -193,6 +193,35 @@ Deno.test('重複建單告警：告警查詢一直不回應 → prepare 在時�
   });
 });
 
+Deno.test('重複建單告警：只有去重查詢卡住 → 告警仍寫入，prepare 不被拖住', async () => {
+  await withMember('Repeat Dedupe Hang', async (ctx) => {
+    await prepare(ctx);
+    await prepare(ctx);
+    const original = globalThis.fetch;
+    let hung = 0;
+    globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      if (!url.includes('/rest/v1/system_alerts') || method !== 'GET') return original(input, init);
+      hung++;
+      return new Promise((_, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) reject(signal.reason);
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      });
+    }) as typeof fetch;
+    const started = Date.now();
+    try {
+      await prepare(ctx);
+    } finally {
+      globalThis.fetch = original;
+    }
+    assert(hung > 0, '前置：第 3 次建單確實走到去重查詢');
+    assert(Date.now() - started < 5000, `prepare 被告警拖住 ${Date.now() - started}ms`);
+    assertEquals((await alertsOf(ctx)).length, 1);
+  });
+});
+
 Deno.test('重複建單告警：付款完成後自動標處理（notify 與 DB 自癒兩條路），別人的不動', async () => {
   await withMember('Repeat Other', async (other) => {
     for (let i = 0; i < 3; i++) await prepare(other);

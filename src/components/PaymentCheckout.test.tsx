@@ -1792,6 +1792,39 @@ describe('PaymentCheckout 付款提示', () => {
     expect(screen.getByTestId('payment-help').textContent).toMatch(NO_REPAY);
   });
 
+  it('還在確認會員狀態時不出提示框（可能已付款、即將導走），確認完才出', async () => {
+    setup();
+    seedAttempt();
+    const respond = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (...args: Parameters<typeof fetch>) => {
+        await gate;
+        return respond(...args);
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText('正在確認您的會員狀態…')).toBeTruthy();
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.getByTestId('payment-help').textContent).toMatch(NETWORK);
+    release();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+  });
+
+  it('續約資訊背景重抓失敗但畫面沒有任何提示時，提示框照出', async () => {
+    setup();
+    seedPendingUser({ registrationStep: 3, subscriptionEndDate: recentEnd });
+    setSubscription(RENEWAL, false, { lastFetchFailed: true });
+    seedAttempt();
+    renderPage();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    expect(screen.queryByTestId('backfill-progress-stale')).toBeNull();
+  });
+
   it('出現「付款已完成，開通處理中」時收起提示框，不互相矛盾', async () => {
     setup({
       prepare: {
