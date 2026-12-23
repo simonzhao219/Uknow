@@ -1,1 +1,2 @@
-{"branch": "HEAD", "ended": "2026-12-23T14:21:36+00:00", "fired": {"model-effort-advisor/opus-tier": 1}, "passed": {"bash-guard": 47, "check-output-filter": 47}, "session": "e3694ff8f697", "started": "2026-12-23T14:13:52+00:00"}
+{"branch": "HEAD", "ended": "2026-12-23T14:23:54+00:00", "fired": {"model-effort-advisor/opus-tier": 1}, "passed": {"bash-guard": 51, "check-output-filter": 51, "deletion-residue-check": 1, "model-effort-advisor": 1}, "session": "e3694ff8f697", "started": "2026-12-23T14:13:52+00:00"}
+{"branch": "docs/wave10-review", "ended": "2026-12-23T14:29:56+00:00", "fired": {}, "passed": {"bash-guard": 6, "check-output-filter": 6, "deletion-residue-check": 2, "model-effort-advisor": 2}, "session": "59e945340bc0", "started": "2026-12-23T14:24:25+00:00"}
