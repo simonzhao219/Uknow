@@ -74,7 +74,7 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 |---|---|---|---|---|---|
 | 晉升 | 主 session | — | develop→main | #571 ✅ d839ad9 | 正式站部署完成（Edge v252→v254，線上 sha d839ad9） |
 | 第二次晉升 | 主 session | — | develop→main | #577 ✅ adb9900 | 正式站部署完成（Edge v256） |
-| R10 | `session_01MQovbE7uVgerGXRF3qMNSR` | Opus | `docs/wave10-review` | — | 審查中 |
+| R10 | `session_01MQovbE7uVgerGXRF3qMNSR` | Opus | `docs/wave10-review` | #581 | P0 0／P1 0／P2 2／nit 6 |
 | S1 | `session_01MQovbC14gpXy5QFQZQqZec` | Opus | `feature/referral-king-claim-gate` | #573（紅 6d551db4／綠 292eff57，migration `20261211000001`） | ✅ 1a5c806 | 收工（下一次晉升上正式站） |
 | S3 | `session_01MQovbActRP5tiBYWEqKY5A` | Opus | `fix/payment-gated-alert-fallback` | #574（紅 75146cae／綠 c3799f13，migration `20261212000001`） | ✅ 6b2a534 | 收工（下一次晉升上正式站） |
 | S3 審 | `session_01MQovbCbshfwBS2eTHYNFmm` | Opus | — | 審 #574 | 收工（P0 0／P1 0／P2 0／nit 2） |
@@ -88,6 +88,32 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 | 12/15 | 主 session 開局：讀交接、第 9 波 plan／R9、〈慣例〉；#564（11925da）、#563（be8cf81）已在 develop；main 9569f5f。向業主提 W10-1～3 | 等業主作答 |
 | 12/19 | 業主裁 **W10-1～3**；主 session 定 W10-4、5（#552 已合 d7a66f0）。本檔擴寫、落 `dispatch-prompts.md` | 開晉升 PR、S1、S2 |
 | 12/19 09:53 | 本波紀錄 **#570**（draft）；晉升 **#571** 開出（develop 凍結）；開 S1（Opus）、S2（Sonnet），tag `uknow-wave-10` | 等 #571 journey-full；等 S1 規劃審完、S2 回報 |
+| 12/19 10:01 | S2 交 **#572**（draft）：migration `20261210000001` 只重定義 `classify_alert_sqlstate`、`resolve_order_open_alerts`（不動核心付款函式，不另派審查）；Edge 對帳段 expired 寫入後／resolveFn FAILED 後補收斂。待主 session 代跑 statement_timeout 查詢 | 業主在場時代跑 |
+| 12/19 10:03 | S1 規劃＋審查完成（r1 P0 0／P1 7／P2 15，已修進 r2）：claim 發三代前呼叫 `referral_event_gate(claimer, now(), …)`，被擋續約照延展、只擋錢＋error 告警；同類掃描無其他未過閘門的發錢路徑。待業主裁 Q1～Q5、代跑 plan §2.5 五題 | 業主裁 |
+| 12/19 10:20 | **#571** journey-full、ci-ok 綠。Copilot 兩點主 session 定 **W10-6**（不擋）→ 以 merge commit 合併 **d839ad9**（develop 仍凍結到正式站部署完）。#570 Copilot 三點（fetch 順序、S1 事件時點＝`claimed_at`、本次晉升也做上線後現場）照改 | 4a 核對 migration → 業主核准 `production` |
+| 12/19 13:05 | 業主裁 **W10-7**。主 session 代跑 statement_timeout（正式站＝develop：service_role 無設定、authenticator 8s／lock 8s、authenticated 8s、anon 3s、postgres 直連 2min）回 S2。4a：正式站已套用 `20261209000001`、Edge v252 未變；production 部署等核准 2h40m。S1 交 **#573**；開 S1 獨立審查（Opus）。S1 plan §2.5 五題代跑因工具核准逾時未跑 | 業主核准 `production`；業主在場時代跑 §2.5 |
+| 12/19 13:14 | #573 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861413985)）→ 主 session 定 **W10-8** | 晉升部署核准後合 #572、#573 |
+| 12/19 13:16 | S1 依 Copilot 改 #573 告警（任務續約與精簡版退路改直接 insert `system_alerts`、告警句配 Q4；紅 c4d68330／綠 03202320）→ 派審查員複核差異。付款路徑同型（`apply_referral_side_effects` 退路經 `log_system_alert` 不觸發）併入 W10-6(a) 候選 | 等複核；等業主核准 `production` |
+| 12/19 13:22 | S2 補 README timeout（8s，標推論；head f43b0219）。主 session 審 #572：收斂與註解 OK；**P2** `classify_alert_sqlstate` 57014 句共用於 `log_referral_reward_failure`，「下一輪自動重試」在人工補發路徑不成立 → 退 S2 改中性句、行動句留在會重試的呼叫端 | 等 S2；等業主核准 `production` |
+| 12/19 13:25 | #573 複核可合併（head 3fbec6fc api-tests 綠）→ 主 session 定 **W10-9** | 晉升部署核准後合 #573；問業主付款路徑告警收尾是否本波做 |
+| 12/19 13:36 | S2 修完 P2（e2434512）、S1 改 §8.3 用詞（3fbec6fc），兩支都 CI 綠、ready | 業主核准 `production` → develop 解凍 → 合 #572、#573 |
+| 12/19 16:05 | 業主核准 `production`：deploy run 50431154380 success，Edge v252→v253（secrets）→**v254**，探測「線上函式已是 d839ad9」→ **晉升完成、develop 解凍**；W9-16 窗口隨 #564 上 main 關閉 | — |
+| 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
+| 12/19 16:58 | S1 rebase #573（e002c8f5，紅 0e8b4ace／綠 79548139；Copilot 組 3d72b909／a46a9326；migration 111 支依序）CI 綠 → 合併 **1a5c806**。本波 S1、S2 全數進 develop | 業主裁 W10-9；24～48 小時後上線後現場；下一次晉升帶 #572、#573 |
+| 12/19 17:05 | 業主裁 **W10-10**：付款告警收尾本波做、P2-2 維持人工核銷 → 開 S3 | 等 S3 PR → 獨立審查 → 合 → 下一次晉升 |
+| 12/19 17:38 | S3 交 **#574**：付款分支與精簡版退路改直接 insert、Q4 結尾與任務續約逐字同、gate_error 措辭兩口徑一起改（偏離，記 PR）；同類掃描只有兩處有退路。派獨立審查 | 等審查 → 合 → 開下一次晉升 |
+| 12/19 17:45 | #574 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/574#issuecomment-7864806344)）→ 合併 **6b2a534**。nit 1（測試註解參數名）接受；nit 2（README〈補發漏發獎金〉第 2 步未接上「gate_error 顯示缺漏也以告警為準」）主 session 以 ≤10 行文件修補在本 PR 補一行。本波 S1～S3 全數進 develop | 開下一次晉升 PR（#572、#573、#574） |
+| 12/19 19:03 | README 一行修補拆成 **#575** 合併（17af5c4）。業主裁 **W10-11**；排 12/20 16:10 台北回查（send_later） | 量現場 → 第二次晉升 |
+| 12/20 16:10 | 第一次晉升 24 小時現場（12/19 08:06～12/20 08:06 UTC）：Edge 全 2xx／304、postgres ERROR／FATAL 0、新增／未處理告警 0、`reward_gated` 0、排程 53 輪全成功、無新訂單 → 無異常 | 開第二次晉升 |
+| 12/21 | 4a：正式站 ≥20261209 只有 `…09000001`，缺 `…10`、`…11`、`…12`；develop 四次部署皆 success → 開第二次晉升 **#577**（#572～#575），develop 凍結 | journey-full 綠 → 合併 → 業主核准 `production` |
+| 12/21 | #577 journey-full、ci-ok 綠（12/20 18:50 UTC）→ 合併 **adb9900**。4a 合併後：正式站已套用 `20261210000001`～`20261212000001`；Edge 仍 v254；deploy run 50865819232 等業主核准 `production` | 業主核准 → 核對 sha／edgeVersion → develop 解凍 |
+| 12/22 02:16 | 業主核准 `production`：deploy run 50865819232 success，Edge v254→**v256**，探測「線上函式已是 adb9900」→ **第二次晉升完成、develop 解凍** | 24～48 小時現場 → R10 → 第 11 波交接 |
+| 12/22 | 業主裁 **W10-13**。寫第 11 波交接 `launch-wave-11/plan.md`；排 12/23 02:20 台北回查（send_later） | 現場 → R10 |
+| 12/22 02:40 | 業主裁 **W10-14** → 代開第 11 波主 session `session_01MQovbEBts3DkFPVKmwS8Pz`（Opus，tag `uknow-wave-11`） | 第 10 波收尾照 W10-13 |
+| 12/23 22:10 | **第二次晉升現場**（原定 12/23 02:20，Supabase 核准視窗逾時，延後補量）。24 小時窗口（12/21 18:16～12/22 18:16 UTC）：Edge 200×74／304×28／204×21、零 4xx／5xx、postgres ERROR／FATAL 0。至 12/23 14:00 UTC：Edge 仍零 4xx／5xx、ERROR 0、排程 93 輪全成功、新增／未處理告警 0、`reward_gated` 0、新訂閱 1 | 開 R10 |
+| 12/23 22:10 | **觀察項：連續未付成的付款單——已由第 11 波查清，非本波回歸**。12/23 09:21～11:20 UTC 兩個帳號各連建 5 筆 pending。`509a536e`＝同一位會員，改連 Wi-Fi 後 11:22 付成、已開通；`d0db989f`＝業主測試帳號（第 11 波主 session 核對五筆時間並經業主確認）。本 session 獨立核對：`/payuni/prepare` 十次皆 200、這十筆零回呼、12:07～14:07 對帳未判任何一筆已付款、無告警；本波對 `index.ts` 的差異不含建單路徑、無產品前端改動。原因推論為會員當時行動網路連不到統一金流（未證實），可觀測性由第 11 波 S2／S3 處理（W11-10～12） | — |
+| 12/23 22:20 | 第 11 波交接檔 `launch-wave-11/plan.md` 自本分支移除：第 11 波主 session 已擴寫並由 #578 維護（§A 起保留交接原文），避免兩支 PR 同檔衝突；原文 `git show 9365e9af:docs/plans/launch-wave-11/plan.md`。開 **R10**（Opus，`docs/wave10-review`） | R10 交件 → 補遺轉第 11 波 → 合 #570 結案 |
+| 12/23 22:35 | R10 交 **#581**：P0 0／P1 0／P2 2／nit 6。**P2-1** 業主裁「不補」並核銷後，自癒在推薦資料恢復一致時仍會發三代（R10 本機實測；正式站 0 筆）→ 待業主裁。**P2-2（主 session 缺失）** #577 的 head 17af5c46 在 12/19 20:40 UTC 有一次排程 journey 紅（run 50537119665、#576），晉升前沒看到也沒記；補判讀：2 failed／146 passed，第 5 章登入送出 email 後步驟 2 逾時未出現，第 10 章餘額不符是缺了那筆首購的連帶結果；同 commit 於 12/20 18:50 UTC journey-full 全綠 → 單次環境慢，check-email 為何慢無證據。#576 留言後關閉。本檔 §8 自 12/19 10:01 起誤接在 §D 之後的列搬回 | 業主裁 P2-1 → 轉第 11 波；合 #581、#570 |
 
 ---
 
@@ -132,28 +158,3 @@ PayUni sandbox 403 擋 journey-full 時照 W8-21 先例（隔約 90 分鐘、經
 - 業主可能直接在執行 session 回答互動選項（W9-14、W9-21 Q2）：以業主在該 session 的親口選擇為準，主 session 更正裁決表並註明來源。
 - 晉升前空檔可開「有完成才上」的工項（W9-17、W9-20）；動核心付款函式的 PR 一律晉升後才合（W9-25）。
 - 前端瘦身：lazy 化只降 entry、不降總 raw；真正減總量要換套件用法（LazyMotion，W9-18）。
-| 12/19 10:01 | S2 交 **#572**（draft）：migration `20261210000001` 只重定義 `classify_alert_sqlstate`、`resolve_order_open_alerts`（不動核心付款函式，不另派審查）；Edge 對帳段 expired 寫入後／resolveFn FAILED 後補收斂。待主 session 代跑 statement_timeout 查詢 | 業主在場時代跑 |
-| 12/19 10:03 | S1 規劃＋審查完成（r1 P0 0／P1 7／P2 15，已修進 r2）：claim 發三代前呼叫 `referral_event_gate(claimer, now(), …)`，被擋續約照延展、只擋錢＋error 告警；同類掃描無其他未過閘門的發錢路徑。待業主裁 Q1～Q5、代跑 plan §2.5 五題 | 業主裁 |
-| 12/19 10:20 | **#571** journey-full、ci-ok 綠。Copilot 兩點主 session 定 **W10-6**（不擋）→ 以 merge commit 合併 **d839ad9**（develop 仍凍結到正式站部署完）。#570 Copilot 三點（fetch 順序、S1 事件時點＝`claimed_at`、本次晉升也做上線後現場）照改 | 4a 核對 migration → 業主核准 `production` |
-| 12/19 13:05 | 業主裁 **W10-7**。主 session 代跑 statement_timeout（正式站＝develop：service_role 無設定、authenticator 8s／lock 8s、authenticated 8s、anon 3s、postgres 直連 2min）回 S2。4a：正式站已套用 `20261209000001`、Edge v252 未變；production 部署等核准 2h40m。S1 交 **#573**；開 S1 獨立審查（Opus）。S1 plan §2.5 五題代跑因工具核准逾時未跑 | 業主核准 `production`；業主在場時代跑 §2.5 |
-| 12/19 13:14 | #573 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/573#issuecomment-7861413985)）→ 主 session 定 **W10-8** | 晉升部署核准後合 #572、#573 |
-| 12/19 13:16 | S1 依 Copilot 改 #573 告警（任務續約與精簡版退路改直接 insert `system_alerts`、告警句配 Q4；紅 c4d68330／綠 03202320）→ 派審查員複核差異。付款路徑同型（`apply_referral_side_effects` 退路經 `log_system_alert` 不觸發）併入 W10-6(a) 候選 | 等複核；等業主核准 `production` |
-| 12/19 13:22 | S2 補 README timeout（8s，標推論；head f43b0219）。主 session 審 #572：收斂與註解 OK；**P2** `classify_alert_sqlstate` 57014 句共用於 `log_referral_reward_failure`，「下一輪自動重試」在人工補發路徑不成立 → 退 S2 改中性句、行動句留在會重試的呼叫端 | 等 S2；等業主核准 `production` |
-| 12/19 13:25 | #573 複核可合併（head 3fbec6fc api-tests 綠）→ 主 session 定 **W10-9** | 晉升部署核准後合 #573；問業主付款路徑告警收尾是否本波做 |
-| 12/19 13:36 | S2 修完 P2（e2434512）、S1 改 §8.3 用詞（3fbec6fc），兩支都 CI 綠、ready | 業主核准 `production` → develop 解凍 → 合 #572、#573 |
-| 12/19 16:05 | 業主核准 `production`：deploy run 50431154380 success，Edge v252→v253（secrets）→**v254**，探測「線上函式已是 d839ad9」→ **晉升完成、develop 解凍**；W9-16 窗口隨 #564 上 main 關閉 | — |
-| 12/19 晉升後 | 合 **#572**（afcc114）。正式站資料題：#564 P1-2 (b) 近 30 天已完成付款 23 筆照現況重判全 ok（0 筆會被擋）；`reward_gated` 告警 0、近一日【推薦碼未建立】0。S1 §2.5：(a) 未領 1＝no_referrer、(b) 已領 0 → **Q3 免裁**、(c) mismatch 4／有推薦碼 0／有被推薦會員 0 | S1 rebase #573 → 合；24～48 小時後量上線後現場；業主裁付款告警收尾（W10-9） |
-| 12/19 16:58 | S1 rebase #573（e002c8f5，紅 0e8b4ace／綠 79548139；Copilot 組 3d72b909／a46a9326；migration 111 支依序）CI 綠 → 合併 **1a5c806**。本波 S1、S2 全數進 develop | 業主裁 W10-9；24～48 小時後上線後現場；下一次晉升帶 #572、#573 |
-| 12/19 17:05 | 業主裁 **W10-10**：付款告警收尾本波做、P2-2 維持人工核銷 → 開 S3 | 等 S3 PR → 獨立審查 → 合 → 下一次晉升 |
-| 12/19 17:38 | S3 交 **#574**：付款分支與精簡版退路改直接 insert、Q4 結尾與任務續約逐字同、gate_error 措辭兩口徑一起改（偏離，記 PR）；同類掃描只有兩處有退路。派獨立審查 | 等審查 → 合 → 開下一次晉升 |
-| 12/19 17:45 | #574 獨立審查可合併（[留言](https://github.com/simonzhao219/Uknow/pull/574#issuecomment-7864806344)）→ 合併 **6b2a534**。nit 1（測試註解參數名）接受；nit 2（README〈補發漏發獎金〉第 2 步未接上「gate_error 顯示缺漏也以告警為準」）主 session 以 ≤10 行文件修補在本 PR 補一行。本波 S1～S3 全數進 develop | 開下一次晉升 PR（#572、#573、#574） |
-| 12/19 19:03 | README 一行修補拆成 **#575** 合併（17af5c4）。業主裁 **W10-11**；排 12/20 16:10 台北回查（send_later） | 量現場 → 第二次晉升 |
-| 12/20 16:10 | 第一次晉升 24 小時現場（12/19 08:06～12/20 08:06 UTC）：Edge 全 2xx／304、postgres ERROR／FATAL 0、新增／未處理告警 0、`reward_gated` 0、排程 53 輪全成功、無新訂單 → 無異常 | 開第二次晉升 |
-| 12/21 | 4a：正式站 ≥20261209 只有 `…09000001`，缺 `…10`、`…11`、`…12`；develop 四次部署皆 success → 開第二次晉升 **#577**（#572～#575），develop 凍結 | journey-full 綠 → 合併 → 業主核准 `production` |
-| 12/21 | #577 journey-full、ci-ok 綠（12/20 18:50 UTC）→ 合併 **adb9900**。4a 合併後：正式站已套用 `20261210000001`～`20261212000001`；Edge 仍 v254；deploy run 50865819232 等業主核准 `production` | 業主核准 → 核對 sha／edgeVersion → develop 解凍 |
-| 12/22 02:16 | 業主核准 `production`：deploy run 50865819232 success，Edge v254→**v256**，探測「線上函式已是 adb9900」→ **第二次晉升完成、develop 解凍** | 24～48 小時現場 → R10 → 第 11 波交接 |
-| 12/22 | 業主裁 **W10-13**。寫第 11 波交接 `launch-wave-11/plan.md`；排 12/23 02:20 台北回查（send_later） | 現場 → R10 |
-| 12/22 02:40 | 業主裁 **W10-14** → 代開第 11 波主 session `session_01MQovbEBts3DkFPVKmwS8Pz`（Opus，tag `uknow-wave-11`） | 第 10 波收尾照 W10-13 |
-| 12/23 22:10 | **第二次晉升現場**（原定 12/23 02:20，Supabase 核准視窗逾時，延後補量）。24 小時窗口（12/21 18:16～12/22 18:16 UTC）：Edge 200×74／304×28／204×21、零 4xx／5xx、postgres ERROR／FATAL 0。至 12/23 14:00 UTC：Edge 仍零 4xx／5xx、ERROR 0、排程 93 輪全成功、新增／未處理告警 0、`reward_gated` 0、新訂閱 1 | 開 R10 |
-| 12/23 22:10 | **觀察項：連續未付成的付款單——已由第 11 波查清，非本波回歸**。12/23 09:21～11:20 UTC 兩個帳號各連建 5 筆 pending。`509a536e`＝同一位會員，改連 Wi-Fi 後 11:22 付成、已開通；`d0db989f`＝業主測試帳號（推論：建單時間與第 11 波 plan §8 記的業主測試時點 18:49／19:20 台北相符）。本 session 獨立核對：`/payuni/prepare` 十次皆 200、這十筆零回呼、12:07～14:07 對帳未判任何一筆已付款、無告警；本波對 `index.ts` 的差異不含建單路徑、無產品前端改動。原因推論為會員當時行動網路連不到統一金流（未證實），可觀測性由第 11 波 S2／S3 處理（W11-10～12） | — |
-| 12/23 22:20 | 第 11 波交接檔 `launch-wave-11/plan.md` 自本分支移除：第 11 波主 session 已擴寫並由 #578 維護（§A 起保留交接原文），避免兩支 PR 同檔衝突；原文 `git show 9365e9af:docs/plans/launch-wave-11/plan.md`。開 **R10**（Opus，`docs/wave10-review`） | R10 交件 → 補遺轉第 11 波 → 合 #570 結案 |
