@@ -1,5 +1,7 @@
 # 付款可觀測性 實作進度
 
+<!-- plans-keep: 第 11 波 S2 施工中的規劃（人審留痕、跨 session 接手）；S2 的 PR 合併前由 /tdd-implement 收尾刪除 -->
+
 <!-- 外部記憶:每個紅綠循環結束即更新。全新 session 的 rehydrate 起點
      ——寫給「完全沒有對話記憶的下一個 session」看,不要寫只有當下
      session 才懂的簡稱。 -->
