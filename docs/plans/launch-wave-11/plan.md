@@ -39,6 +39,7 @@
 | W11-16 | 晉升時點（業主 2026-12-24 對話答「三題都照你的建議」，本題建議＝1A） | **1A 等統一金流測試環境維護（12/24～1/4）結束後再晉升**，#579、#580、S2 一次上，`journey-full` 用真 sandbox 跑（取代 W11-11 1A 的「R10 先交件就不互等」；被推翻：提早上、改模擬付款） |
 | W11-17 | 服務條款版本（同上，建議＝2A） | **2A** 版本改 v4、日期填晉升當天；業主先給律師看過（文字、是否屬第十七條非重大變更、是否要通知既有會員）。**律師回覆前不晉升這一句**（被推翻：版本號不改直接上） |
 | W11-18 | S4 後台顯示（同上，建議＝3A） | **3A** 後台推薦樹對已裁事件顯示「已裁不補」、不計入獎金缺漏；會員看不到（被推翻：只寫手冊） |
+| W11-19 | 第 11 波何時結束（業主 2026-12-24 對話：「我希望儘快結束 11 波，然後會由 Claude project 這邊去繼續 12 波」「不用特別等，所以你就是看怎麼結束吧」） | **現在結案**：開發已交件，S2／S4 的審查收尾、1/4 後晉升、晉升後審查轉第 12 波，交接在 `../launch-wave-12/plan.md` |
 
 **主 session 定（續）**
 
@@ -79,8 +80,10 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
-| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 五階段完成、自審 P1 2 已修，準備開 PR |
-| S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | — | 規劃已核准，施工中（晉升後才合） |
+| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | #583（head 1c9779bf） | 交件，CI 綠；審查與合併轉第 12 波 |
+| S2 審 | `session_01MQovbDZgXDvvbPFf9SbhvQ` | Opus | — | 審 #583 | 審查中，轉第 12 波 |
+| S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | #582（head e793d844） | 交件（draft，等 #583 合併後補註解）；晉升後才合，轉第 12 波 |
+| S4 審 | `session_01MQovbEwmLmiSESjKvs15Bq` | Opus | — | 審 #582 | 審查中，轉第 12 波 |
 | S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
 | S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
@@ -104,6 +107,7 @@
 | 12/23 21:10 | 業主裁 **W11-12**，主 session 通知 S2 開工 | 等 S2 交 PR → 派獨立 Opus 審查 |
 | 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）業主已裁 W10-15 → S4。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～4 綠；業主裁 **W11-13**；主 session 定 **W11-14**、開 S4 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
 | 12/24 05:05 | S4 規劃核准（裁決獨立成表、以事件為鍵；補充 7 點）。業主裁 **W11-16～18**，已通知 S2、S4 | S2 交 PR → 獨立審查；業主把條款那句給律師看；5:15 查統一金流查詢是否恢復 |
+| 12/24 05:50 | S2 交 #583、S4 交 #582，派兩個獨立審查。05:07 那輪對帳仍 10 筆全失敗，代碼變 `DEF01005`（告警 20f7e1ed）。業主裁 **W11-19** → **第 11 波結案** | 第 12 波依 `../launch-wave-12/plan.md` §2 接手 |
 
 ## 9. 第 12 波候選（本波新增）
 
