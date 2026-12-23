@@ -415,7 +415,7 @@ describe('ReferralAuditSheet 獨立審查補強', () => {
 
   it('已裁不補只列標示，不寫應給、需要核對、自動補發或回報業主', async () => {
     const ruled = {
-      result: 'ruled_no_pay' as string as 'missing',
+      result: 'ruled_no_pay' as const,
       actualId: null,
       actualName: null,
       actualAmount: null,

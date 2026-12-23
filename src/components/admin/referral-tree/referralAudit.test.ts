@@ -86,8 +86,7 @@ describe('resultLabel', () => {
   });
 
   it('已裁不補用中性標示，不是警告', () => {
-    const ruled = 'ruled_no_pay' as string as Parameters<typeof resultLabel>[0];
-    expect(resultLabel(ruled, null)).toEqual({ text: '已裁不補', tone: 'neutral' });
+    expect(resultLabel('ruled_no_pay', null)).toEqual({ text: '已裁不補', tone: 'neutral' });
   });
 
   it('無法判定時帶出原因', () => {

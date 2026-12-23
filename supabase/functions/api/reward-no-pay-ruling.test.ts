@@ -598,6 +598,25 @@ Deno.test('rule_reward_no_pay：同會員另一筆付款正在開通 → 等鎖�
     }
   }));
 
+Deno.test('rule_reward_no_pay：告警列被占住 → 等鎖逾時的訊息提到告警、不寫入', () =>
+  withDb(async (c) => {
+    const { x, trade, alert } = await gatedPayment(c, 'NP30');
+    const other = connect();
+    try {
+      await c.sql.begin(async (t) => {
+        const tx = t as unknown as Sql;
+        await tx`select 1 from public.system_alerts where id = ${alert}::uuid for update`;
+        const e = await errorOf(rule(other, alert, trade));
+        assertEquals(e?.code, '55P03');
+        assertMatch(e!.message, /會員或告警.*沒有寫入.*稍後重跑/);
+      });
+      assertEquals((await rulings(c.sql, x)).length, 0);
+      assertEquals((await gatedAlerts(c.sql, x))[0].resolved_at, null);
+    } finally {
+      await other.end();
+    }
+  }));
+
 Deno.test('rule_reward_no_pay：裁決先取鎖、同會員新付款在後 → 新付款照發自己的三代', () =>
   withDb(async (c) => {
     const { r1, r2, r3, x, trade, sub, alert } = await gatedPayment(c, 'NP20');
