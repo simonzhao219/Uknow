@@ -77,6 +77,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write # 只用於部署後 dispatch 付款頁探測
     # main → production 環境：在 repo Settings → Environments 為
     # production 設 required reviewer，部署會停在等待核准。
     # 「main 收到 push = 正式站部署，不可逆的東西都在這一步」值得一道人工閘。
@@ -301,6 +302,23 @@ jobs:
           if [ "$default_referrer" != "ok" ]; then
             echo "::warning::${DEPLOY_BRANCH} 的預設推薦人狀態是 ${default_referrer}——未填推薦碼的首購不會自動綁定。處置見 docs/supabase-setup-checklist.md 步驟 6。"
           fi
+
+      # 正式站部署且煙霧測試通過後，觸發付款頁探測（checkout-probe.yml）。
+      # continue-on-error：探測觸發失敗不代表部署失敗，不得讓部署變紅、開 issue 或推部署失敗。
+      - name: 觸發正式站付款頁探測
+        id: dispatch-probe
+        if: env.DEPLOY_BRANCH == 'main' && vars.CHECKOUT_PROBE_ENABLED == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run checkout-probe.yml -f source=deploy -f expect_sha="$DEPLOY_SHA"
+
+      - name: 付款頁探測觸發失敗時註記
+        if: steps.dispatch-probe.outcome == 'failure'
+        run: |
+          echo "::warning::付款頁探測沒有觸發成功（部署本身不受影響）；可到 Actions → Checkout Probe 手動跑"
+          echo "- ⚠️ 付款頁探測沒有觸發成功（部署不受影響），請手動跑 Checkout Probe" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 失敗時開 issue
         if: failure()

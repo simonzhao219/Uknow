@@ -505,6 +505,31 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
   - `scheduled_job_runs`：端點有沒有做完。判準以這張為準：pg_cron 完成列 24 小時 ≥ 23 列，相鄰間隔 ≤ 70 分鐘，`trigger='github'` 補跑為 0，`abandoned` 為 0。
   - `net._http_response`：非 200 為 0（只保留約 6 小時）。
 
+## 付款頁探測
+
+`.github/workflows/checkout-probe.yml`＋`scripts/probe-checkout.py`：用專用測試帳號在正式站走
+「登入 → 結帳頁 → 按付款 → 統一金流付款頁有打開」。觸發：正式站 Edge 部署後、每天 09:17（台北）、手動。
+
+- **永遠不付款**：到付款頁就停，不填卡號、不送出。測試帳號也**永遠不要手動付款**。
+- **綠燈的意思**：只代表「登入到付款頁這條路徑沒壞」。GitHub 的機器在美國，**抓不到單一會員的網路問題**
+  （例如某家行動網路連不到統一金流）。
+- **訂單副作用**：每次建一筆不付款的訂單，4 天後對帳標過期。兩次探測相隔至少 31 分鐘、每次最多 2 筆，
+  所以不會觸發「同一會員 30 分鐘 3 單」告警；手動用同一帳號測試仍可能觸發，測試帳號只給探測用。
+- **啟用**（手機瀏覽器可做）：
+  1. 準備專用帳號：完成 Email 驗證與基本資料、不付款；密碼不與別處共用。
+  2. repo → Settings → Secrets and variables → Actions → 新增 secrets `CHECKOUT_PROBE_EMAIL`、`CHECKOUT_PROBE_PASSWORD`。
+  3. Actions → Checkout Probe → Run workflow 手動跑一次，看摘要的「付款頁內容命中」。
+  4. 通過後在同一頁的 Variables 新增 `CHECKOUT_PROBE_ENABLED` = `true`。
+- **停用**：把 `CHECKOUT_PROBE_ENABLED` 改成 `false`（手動觸發仍可用）。
+
+| LINE 標題 | 意思 | 做什麼 |
+|---|---|---|
+| 付款頁探測無法執行（P2） | 帳密或測試帳號狀態有問題 | 照訊息修測試帳號或 Secrets |
+| 正式站登入或結帳頁失敗（P1） | 網站、登入、結帳頁、建單或前端版本有問題 | 開 Claude Code 查 |
+| 正式站按付款後統一金流頁沒打開（P1） | 已重試一次仍失敗 | 先用手機自己開一次付款頁；打得開多半是 GitHub 的機器被擋，打不開請開 Claude Code |
+
+手動觸發不推 LINE。GitHub 排程可能延遲或被丟棄。
+
 ## Edge Function
 
 單一函數 `functions/api/index.ts`（Deno + Hono，掛在 `/api` basePath）。
