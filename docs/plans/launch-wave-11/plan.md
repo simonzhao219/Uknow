@@ -73,9 +73,11 @@
 | 12/22 04:25 | #579 獨立審查：先不合併（P1 1）。S1 修完 P2／nit（head 63e0a7b5，紅 80cfc78b／綠 63e0a7b5）。主 session 定 **W11-7、W11-8** | 業主裁 P1-1、在場時代跑兩站查詢（`log_min_messages`、付款失敗單狀態分布）→ S1 改 → 複核 → 合 |
 | 12/22 11:22 | 業主裁 **W11-9**。S1 完成（紅 b9783bca／綠 87358675，CI 全綠）。S1 查出付款失敗標 failed 的 42703 是 PostgREST v14.1～14.3 的問題、14.4 起正常（S1 本機實測），線上版本未確認。請審查員複核 `afd9f7d8..87358675`。兩站唯讀查詢因核准視窗被 worker 重啟關掉、未跑 | 等複核 → 合 #579；業主在場時代跑兩站查詢（不擋合併） |
 | 12/22 11:45 | #579 複核可合併（87358675；P2-4 手冊漏查推薦連結，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7935735651)）→ S1 補 README（673bca23，主 session 核對差異只有文件＋統計檔）→ 合併 **486fa80c**。晉升時帶 migration `20261222000001` | 確認 develop 部署；等 R10 交件 → 晉升；業主在場時代跑兩站查詢（PostgREST 版本、`log_min_messages`、付款失敗單狀態分布） |
+| 12/23 18:45 | develop 部署 #579 成功（run 50966929513，migration 已套、`/health` sha 相符）。**正式站唯讀查詢完成**：PostgREST **14.5**（不在 42703 有問題的 14.1～14.3）、`log_min_messages`＝warning（WARNING 會進 postgres log）、`payment_orders` completed 53／expired 9／failed 5／pending 5，failed 全有回應內容。develop 那邊未查。**付款連線事件**（業主回報影片）：同一會員 12/23 17:21～17:27 建單 5 次皆 200（iPhone Safari／Google App、台灣大哥大同一 IP），無 return／notify；18:07 對帳 5 筆皆 notFound、正控正常。最近一次付款成功是 12/15，其後另有 12/16 一位會員建單 1 次未付。12/08 → 現行 main 的付款頁與送 PayUni 內容無差異；容器以假資料 POST `/api/upp` 皆 1.2 秒內 200（不證明真訂單可開）。原因未定 | 等業主以任一裝置測真訂單能否開付款頁，或向 PayUni 查 5 筆；原因確定後把 §9 付款可觀測性四項交業主裁 |
 
 ## 9. 第 12 波候選（本波新增）
 
+- 付款可觀測性（12/23 連線事件，待業主裁）：①記錄送出付款、離站、中途返回（含瀏覽器與電信）；②同一人短時間多次建單無結果推 LINE；③付款頁卡住提示，須在送出前就顯示（影片中 iPhone 送出後倒數停住，Chromium 模擬則會續跳，iOS 未實測）；④客服排查卡與給 PayUni 的訊息範本。
 - notify／return 在訂單處理失敗時把整包 PayUni 解密回應 `JSON.stringify` 進 Edge log（W11-8）：評估收斂成單號＋狀態。
 - 自癒補好後自動核銷「發獎逾時」告警：本波依 W10-10 口徑不做，視實際推播量再議。
 - 本波未收的其餘候選見 §A-1。
