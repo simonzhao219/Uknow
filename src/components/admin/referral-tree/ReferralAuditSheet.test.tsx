@@ -413,6 +413,31 @@ describe('ReferralAuditSheet 獨立審查補強', () => {
     expect(sec2.getByText('這類缺漏不會自動補發，請回報。')).toBeTruthy();
   });
 
+  it('已裁不補只列標示，不寫應給、需要核對、自動補發或回報業主', async () => {
+    const ruled = {
+      result: 'ruled_no_pay' as string as 'missing',
+      actualId: null,
+      actualName: null,
+      actualAmount: null,
+    };
+    renderSheet(
+      loaders({
+        loadPayments: vi.fn(async () => ({
+          total: 1,
+          items: [item([gen(1, ruled), gen(2, ruled), gen(3, ruled)])],
+        })),
+      }),
+    );
+    const sec = within(await screen.findByRole('region', { name: '付款與三代獎金' }));
+    const badges = await sec.findAllByText('已裁不補');
+    expect(badges).toHaveLength(3);
+    expect(badges[0].closest('[data-slot="badge"]')?.querySelector('svg')).toBeTruthy();
+    expect(sec.queryByText(/應給/)).toBeNull();
+    expect(sec.queryByText('需要核對')).toBeNull();
+    expect(sec.queryByText(/自動補發/)).toBeNull();
+    expect(sec.queryByText('請停下回報業主，勿依現況補發')).toBeNull();
+  });
+
   it('無法判定時寫依現況鏈的人僅供參考，不寫應給', async () => {
     renderSheet(
       loaders({

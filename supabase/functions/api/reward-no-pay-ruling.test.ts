@@ -654,3 +654,73 @@ Deno.test('referral_reward_rulings：anon／authenticated 讀表與執行函式 
          'referral_reward_ruled_no_pay')`;
     assertEquals([f.ok, f.svc, f.n], [true, true, 4]);
   }));
+
+// ------------------------------------------------------------
+// 8. 後台推薦樹：已裁不補不算缺漏（W11-18）
+// ------------------------------------------------------------
+
+/** 後台對某事件三代的判定。 */
+async function auditResults(sql: Sql, user: string, ev: { sub?: string; claim?: string }) {
+  const [r] = await sql`select public.admin_referral_payment_audit(${user}::uuid) as out`;
+  const item = (r.out.items as {
+    subscription_id: string | null;
+    claim_id: string | null;
+    generations: { result: string; reason: string | null }[];
+  }[]).find((i) => (ev.sub ? i.subscription_id === ev.sub : i.claim_id === ev.claim))!;
+  return item.generations.map((g) => g.reason ? `${g.result}:${g.reason}` : g.result);
+}
+
+async function missingCount(sql: Sql, user: string) {
+  const [r] = await sql`
+    select public.admin_referral_payment_anomalies(${user}::uuid, null) as out`;
+  return r.out.missing_count as number;
+}
+
+const RULED = Array(3).fill('ruled_no_pay');
+const MISSING = Array(3).fill('missing');
+
+Deno.test('admin_referral_payment_audit：已裁不補 → 不算缺漏；同會員沒裁的缺漏照報；撤回後恢復', () =>
+  withDb(async (c) => {
+    const { r1, r2, x, trade, sub, alert } = await gatedPayment(c, 'NP21');
+    const other = await pay(c, x); // 同樣被擋、沒有裁
+    const { ruling_id } = await rule(c.sql, alert, trade);
+    const undetermined = Array(3).fill('undeterminable:referrer_mismatch');
+    assertEquals(await auditResults(c.sql, x, { sub }), RULED, '閘門仍擋著也顯示已裁');
+    assertEquals(await auditResults(c.sql, x, { sub: other.sub }), undetermined);
+
+    await restoreEdge(c.sql, r1, r2);
+    assertEquals(await auditResults(c.sql, x, { sub }), RULED);
+    assertEquals(await auditResults(c.sql, x, { sub: other.sub }), MISSING, '真缺漏不得被遮掉');
+    assertEquals(await missingCount(c.sql, x), 3);
+
+    await c.sql`select public.revoke_reward_no_pay(${ruling_id as string}::uuid, ${trade}, '改裁')`;
+    assertEquals(await auditResults(c.sql, x, { sub }), MISSING);
+    assertEquals(await missingCount(c.sql, x), 6);
+  }));
+
+Deno.test('admin_referral_payment_audit：任務續約已裁不補 → 不算缺漏', () =>
+  withDb(async (c) => {
+    const { r1, r2, x, claim, alert } = await gatedClaim(c, 'NP22');
+    await rule(c.sql, alert, claim);
+    await restoreEdge(c.sql, r1, r2);
+    assertEquals(await auditResults(c.sql, x, { claim }), RULED);
+    assertEquals(await missingCount(c.sql, x), 0);
+  }));
+
+Deno.test('admin_referral_payment_audit：已裁但該代已有獎金或本來沒有收獎人 → 照原判定', () =>
+  withDb(async (c) => {
+    const { r1, r2, r3, x, trade, sub, alert } = await gatedPayment(c, 'NP23');
+    await rule(c.sql, alert, trade);
+    await restoreEdge(c.sql, r1, r2);
+    await dropEdge(c.sql, r2);
+    await c.sql`update public.profiles set referred_by_user_id = null where id = ${r2}::uuid`;
+    await c
+      .sql`update public.profiles set referred_by_changed_at = null, referred_by_written_at = null
+                where id = ${r2}::uuid`;
+    await c.sql`
+      insert into public.reward_transactions
+        (user_id, type, amount, generation, referee_user_id, subscription_id, description)
+      values (${r1}::uuid, 'referral_reward', 100, 1, ${x}::uuid, ${sub}::uuid, '測試：手動')`;
+    assert(r3);
+    assertEquals(await auditResults(c.sql, x, { sub }), ['paid', 'ruled_no_pay', 'not_applicable']);
+  }));
