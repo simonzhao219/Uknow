@@ -240,9 +240,18 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
            <第 1 代填 null；第 2、3 代填第 1 代推薦人的姓名>
     where not public.referral_reward_ruled_no_pay('<subscription_id>', null);
    commit;
+   -- 補好了沒，看這段結果
+   select r.ruled_no_pay, rt.generation, rt.user_id, rt.amount
+     from (select public.referral_reward_ruled_no_pay('<subscription_id>', null) as ruled_no_pay) r
+     left join public.reward_transactions rt
+       on rt.referee_user_id = '<referee>' and rt.type = 'referral_reward' and rt.subscription_id = '<subscription_id>'
+    order by rt.generation;
    ```
 
-   任務續約路徑改成 `subscription_id` 填 null、`source_claim_id` 填 context 的 `claim_id`，最後一行改 `(null, '<claim_id>')`。
+   **最後的查詢看到該代的列才算補好**，不要只看 INSERT 的回報（有些工具不顯示插入幾列）。`ruled_no_pay` 為 true 又沒有該代的列＝已裁不補，沒有入帳。
+
+   任務續約路徑改成 `subscription_id` 填 null、`source_claim_id` 填 context 的 `claim_id`，INSERT 最後一行與查詢裡的裁決判斷都改
+   `(null, '<claim_id>')`，查詢的 `rt.subscription_id = '<subscription_id>'` 改 `rt.source_claim_id = '<claim_id>'`。
    被擋告警（`kind=reward_gated`）的 context 沒有 `amount`／`generation`／`beneficiary`：點數取
    `select referral_reward_amount from public.reward_config where id = true`，收獎人與代數取第 2 步 `referral_award_chain`。
 
@@ -254,6 +263,11 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 業主裁不補時照這裡做（第 11 波 S4；W10-15）。系統以事件為單位記下裁決，之後推薦資料怎麼變，自癒都不發這筆的三代獎金；
 推薦碼、推薦連結、任務計數、推薦王照常補，同一會員的其他付款與任務續約不受影響。只收兩種告警：【獎金未發・請開 Claude **判定**】，
 以及「發獎逾時」中閘門目前仍不放行的。【獎金未發・請開 Claude **補發**】是系統發放失敗、屬於應發，會被拒絕。
+
+**已知限制**：已有部分代數入帳的事件不能裁不補；推薦資料修好後，其餘各代仍會自動補。遇到就停下回報業主。
+
+**執行前提**：確認正式站 migration、Edge、前端都已換到含 `20261225000002` 的版本，後台先重新整理，才可執行 `rule_reward_no_pay`。
+舊版後台不認得「已裁不補」，打開該會員的付款明細會壞掉。
 
 1. 先預覽（唯讀），把會員、付款時間、金額、被擋原因、已發獎金回報業主：
 
@@ -269,7 +283,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    select public.rule_reward_no_pay('<告警 id>', '<identifier>', '<業主裁決日期與原因>');
    ```
 
-   對不上、已有獎金入帳、或不是可裁的告警都會報錯，**什麼都不寫**。「正被其他作業使用」（`55P03`）＝付款或自癒正在跑，同樣沒寫入，稍後重跑。
+   對不上、已有獎金入帳、或不是可裁的告警都會報錯，**什麼都不寫**。「正被其他作業使用」（`55P03`）＝付款、自癒或標處理正在跑，同樣沒寫入，稍後重跑。
    成功時同事件的【判定】告警一併標處理；重複執行回 `already_ruled: true`。「發獎逾時」告警**不會**被標掉，任務、推薦碼、推薦連結核對完再照第 4 步核銷。
    以前只標處理、沒記裁決的，用同一則告警 id 補記即可。
 
@@ -305,7 +319,7 @@ select public.revoke_reward_no_pay(
       and h.referrer_user_id = (select referred_by_user_id from public.profiles where id = '<user_id>');
    ```
 
-   **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列、任務有配對紀錄、
+   **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列（或已裁不補：`referral_reward_ruled_no_pay('<subscription_id>', null)` 為 true）、任務有配對紀錄、
    推薦連結等於 `referrer_id`（查無列或指向別人都算缺）。`referrer_id` 為 null（沒有推薦人）時本來就沒有獎金、任務與推薦連結，只看推薦碼。已補齊 → 照上面主流程第 4 步核銷（告警不會自動消失）。
 2. **沒補齊、`gate_ok` 為 false**＝這筆會被首次發獎閘門擋下（原本的【獎金未發・請開 Claude 判定】已隨逾時回滾，所以只看得到這則）：
    自癒不會補，重新載入個人頁也沒用。**不要直接補發**，照主流程第 2 步的「無法判定」停下回報業主；裁補才走主流程第 3 步，
@@ -775,6 +789,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261224000001_payment_checkout_events` | 付款頁事件表與 90 天清理；`resolve_order_open_alerts` 的 `completed` 分支多標該會員的 `checkout_repeated_no_result` |
 | `20261225000001_reward_no_pay_ruling` | 業主裁「不補」由系統記住（W10-15）：`referral_reward_rulings` 與裁決／撤回／預覽函式；`pay_referral_generations`、`log_referral_reward_gated`、兩支自癒遇裁決不發三代、其餘照補 |
 | `20261225000002_admin_reward_ruled_no_pay` | 後台推薦樹對已裁不補的事件回 `ruled_no_pay`（顯示「已裁不補」），不計入獎金缺漏；撤回後恢復原判定（W11-18） |
+| `20261225000003_reward_ruling_lock_message` | `rule_reward_no_pay` 等鎖逾時的訊息改成「會員或告警的資料」，行為不變 |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
