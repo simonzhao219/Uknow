@@ -87,3 +87,21 @@ repo 是 public：不寫會員個資、IP、測試帳號的 Email 或密碼。
 規劃內容：作法、觸發時機、失敗分類與 LINE 文案、業主要做的步驟、測試、回滾、未驗項。
 自動測試與 workflow 檢查（`check-workflows.py`、`check-test-names.py`）要過。完成後主 session 派獨立 Opus 審查。
 ```
+
+---
+
+## S4. 系統記住「不補」＋R10 小項（Opus，`fix/reward-no-pay-ruling`）
+
+```text
+工項 S4（W10-15、W11-14）。動發獎：**先規劃、送主 session 審過才動工**；合併前獨立 Opus 審查；依 W9-25 要等下一次晉升之後才合。
+先讀（develop）：`docs/plans/launch-wave-10/review.md` §1.3 P2-1、§1.3 nit、§6.3；`docs/plans/launch-wave-10/plan.md` §0 W10-7、W10-10、W10-15；`supabase/README.md`〈補發漏發獎金〉與〈已知限制（W9-24）〉；規格書 §8.3、§9.3。函式以目前生效的最新定義為準（同名函式會被後面 migration 重定義，含 `20261222000001`）。
+(A) W10-15：業主對被擋下的發獎裁「不補」後，系統要記住，自癒不得再發該事件的三代獎金。
+  - 只擋該付款事件／該次任務續約的三代獎金寫入。`repair_orphaned_payments` 不可整筆排除：推薦碼、推薦連結、任務計數、推薦王照常補；`repair_orphaned_claim_rewards` 只補獎金，可直接排除。
+  - 規劃要答：裁決存在哪（R10 建議告警 context 的 `ruling=no_pay`；評估告警被清理、重複告警、`gate_error` 與 `referrer_mismatch` 同一事件多則時會不會失效）、業主怎麼操作（手冊 SQL，要防打錯單號、可撤回、留紀錄）、同一會員其他付款不受影響、既有已核銷告警預設視為什麼、並發時自癒與裁決誰先、57014 行為維持 W11-5。
+  - 一般「標記已處理」不等於「不補」，兩者不可混為一談。
+(B) README：W9-24「修好後各筆依第 2 步判定補發」改為「修好後自癒會重判，通過才自動補發；仍被時間條件擋住的不會補；已裁不補的不會補發」；客服口徑一致。規格書 §8.3 同步。
+(C) 小項：R10 nit 1、2（對帳段註解與重複收斂呼叫）、journey 失敗訊息加 check-email 耗時與狀態碼、測試註解 `p_only_full` 應為 `onlyFull`。逐項先核實仍存在。`index.ts` 與 S2（`feature/payment-observability`）會撞，S2 合併後再 rebase 做這部分。
+測試：Deno DB 測試紅燈先行，至少涵蓋 R10 實測的情境（裁不補 → 推薦人續約使連結恢復一致 → 自癒不發三代、其餘照補）、任務續約同型、撤回裁決後可補、未裁的照舊自動補。
+任何會改變「誰拿到多少錢」而裁決沒寫到的分歧，回報主 session 請業主裁，不要自己定。
+正式站目前 0 筆被擋，不急；正確優先。
+```

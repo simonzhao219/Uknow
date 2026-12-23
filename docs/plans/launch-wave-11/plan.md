@@ -34,6 +34,13 @@
 | W11-10 | 付款可觀測性四項的時程（業主 2026-12-23 對話中選「排進第 11 波」） | **排進第 11 波**：①記錄付款卡在哪一步 ②多次付款沒結果推 LINE ③付款前先顯示怎麼辦 ④客服排查卡（被推翻：留到第 12 波）。規劃書在 `git show origin/feature/payment-observability:docs/plans/payment-observability/plan.md`（S2 收尾時刪，之後從該分支歷史取） |
 | W11-11 | 付款可觀測性規劃 Q1～Q3 與測試帳號部署後驗證（業主 2026-12-23 對話中就 1A／2A／3A／4A 答「記錄並照建議進行」） | **1A** 與 #579 同一次晉升，R10 先交件則不互等（被推翻：一律分兩次）；**2A** LINE 沿用既有排程（被推翻：後端直接推）；**3A** 電信業者由客服問，附 7 天內查 log 的方法（被推翻：記 IP 反查）；**4A** 測試帳號部署後驗證排進本波＝S3，獨立小 PR，Sonnet 施工＋Opus 審查，正式站每次部署後＋每日一次（被推翻：只手動） |
 | W11-12 | S2 啟動方式（業主 2026-12-23 對話中就「要授權我這次例外，代您啟動 S2 施工嗎」答：「授權你代替我執行必要的施工」） | **例外一次**：業主授權主 session 代為啟動 S2，視同業主親打 `/tdd-implement payment-observability`。只限 S2 照已核准規劃施工；規劃有誤仍停手請裁，合併前獨立審查、晉升與正式站核准照舊由業主決定。日後其他工項仍要業主親打 |
+| W11-13 | 付款步驟紀錄的個資告知（業主 2026-12-24 對話中就 2A／2B 答「照你的建議。」，建議項＝2A） | **2A** 上正式站前在服務條款第十二條補一句：「為排查付款問題，UKNOW 會記錄您進入付款流程的步驟時間及瀏覽器資訊，並於 90 日後刪除。」由 S2 同一 PR 更新（被推翻：2B 不記瀏覽器資訊） |
+
+**主 session 定（續）**
+
+| # | 題 | 定案 |
+|---|---|---|
+| W11-14 | W10-15（系統記住「不補」）與 R10 §6.3 其餘 | 開 **S4**（Opus＋獨立審查）：先交規劃給主 session 再施工；併 README W9-24 措辭、對帳段與 journey 小項。動發獎函式，依 W9-25 晉升後才合。付款說明維持在付款鈕下方（S2 規劃 §4 不改；業主 12/24 04:37 在 S2 session 授權改測試捲動步驟） |
 
 ## 1. 時程
 
@@ -53,7 +60,7 @@
 | S1 金流 57014 盤點＋告警最後防線（W10-12、W10-6(a)） | `/fix-bug`，`fix/payment-path-timeout-and-alert-lastline` | Opus＋獨立審查 | 新 migration（重定義盤點①類函式、`log_system_alert`）、Deno DB 測試、`supabase/README.md` 告警章節 |
 | S2 付款可觀測性（W11-10） | `/tdd-implement`，`feature/payment-observability` | Opus＋獨立審查 | `PaymentCheckout.tsx`、`PaymentResult.tsx`、`index.ts`、新 migration（重定義 `resolve_order_open_alerts`）、`supabase/README.md`、規格書 §6／§15 |
 | S3 正式站付款頁部署後驗證（W11-11 4A） | 對話內規劃 → 主 session 審 → 施工，`fix/post-deploy-checkout-check` | Sonnet＋獨立 Opus 審查 | `.github/workflows/deploy-smoke.yml`（或新 workflow）、`e2e/` 或 `scripts/` 探測腳本、`supabase/README.md` |
-| R10 補修 | 待 R10 交件 | 待定 | 待定 |
+| S4 系統記住「不補」＋R10 小項（W10-15、W11-14） | 對話內規劃 → 主 session 審 → `/fix-bug` 施工，`fix/reward-no-pay-ruling` | Opus＋獨立審查 | 新 migration（`repair_orphaned_payments`、`repair_orphaned_claim_rewards` 等）、`supabase/README.md`〈補發漏發獎金〉、規格書 §8.3、`index.ts` 對帳段（S2 合併後 rebase） |
 | R11 | 審查 session | Opus | 本波晉升後開；兼 `launch-wave-10/` 退場（R10 §6.2） |
 
 ## 4. 晉升清單（主 session）
@@ -88,7 +95,7 @@
 | 12/23 19:40 | S2 已帶入規劃檔並推分支（62e71433），主 session 核對內容一致後從 #578 移除重複資料夾。S3 交規劃 → 主 session 核准附 7 點：只留「Edge 部署煙霧通過後」與每日一次兩個自動觸發、dispatch 失敗不影響部署、secrets 只給探測 step、判準定案前不開 `CHECKOUT_PROBE_ENABLED` | S2 等業主親打；S3 交 PR → 獨立 Opus 審查；業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` 兩個 GitHub Secrets |
 | 12/23 21:00 | S3 #580 獨立審查先不合併（P1 2：判準太寬、`context.route` 遮蔽 CORS 失敗，[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7992148488)）→ 修完複核可合併（[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7993480391)）→ 合併 **36d9c1a5**。未驗：正式站付款頁內容、統一金流／Cloudflare 是否擋 runner、workflow 實跑。部署後自動觸發要等晉升 main 才生效；每日排程與手動從 develop 生效，受開關控制 | 業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` → 手動跑，摘要有「付款頁有打開」且 `card_field=True` 才設 `CHECKOUT_PROBE_ENABLED=true`；開後主 session 代跑查 `system_alerts`。S2 仍等業主啟動 |
 | 12/23 21:10 | 業主裁 **W11-12**，主 session 通知 S2 開工 | 等 S2 交 PR → 派獨立 Opus 審查 |
-| 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）待第 10 波主 session 轉業主裁，裁前不派工。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～3 綠，階段 4 等業主在該 session 授權改測試捲動步驟；服務條款第十二條未列付款步驟時間與瀏覽器資訊，待業主裁 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
+| 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）業主已裁 W10-15 → S4。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～4 綠；業主裁 **W11-13**；主 session 定 **W11-14**、開 S4 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
 
 ## 9. 第 12 波候選（本波新增）
 
