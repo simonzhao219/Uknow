@@ -93,3 +93,37 @@ Feature: Payment checkout
     When I visit "/payment/checkout"
     Then I should see the text "帳號已停權"
     And the pay button is not shown
+
+  # 提示只給「按過付款、沒完成又回到這頁」的人；其他時候這頁不多出任何內容、
+  # 也不多出間距（業主 2026-12-24）。
+  Scenario: The checkout page shows no payment help before paying
+    Given I am logged in with registration step 1
+    When I visit "/payment/checkout"
+    Then the pay button is ready
+    And no payment help should take up space
+
+  Scenario: Coming back from a PayUni page without a result shows the warning
+    Given I am logged in with registration step 1
+    And PayUni opens but never reports a result for trade number "20261223172100ABC123"
+    When I use a 360 by 640 phone screen
+    And I visit "/payment/checkout"
+    And I click pay
+    And the PayUni page has opened
+    And I visit "/payment/checkout"
+    Then the payment help should show "付款頁沒有打開嗎？"
+    And the payment help should show "請換另一個網路（Wi-Fi 或行動網路），再重新付款。"
+    And the payment help should show "付款沒有成功嗎？"
+    And the payment help should show "請先不要再付款，聯絡 LINE 官方帳號 @uknow。"
+    And the checkout events for "20261223172100ABC123" should include "submit" then "back"
+    When I scroll the pay button into view
+    Then the whole payment help and the pay button should fit on the screen together
+
+  Scenario: A declined payment does not leave the warning behind
+    Given I am logged in with registration step 1
+    And PayUni will report a failed payment for trade number "20261223172100DEF456"
+    When I visit "/payment/checkout"
+    And I click pay
+    Then I should see the payment result "failed"
+    When I visit "/payment/checkout"
+    Then the pay button is ready
+    And no payment help should take up space

@@ -8,6 +8,7 @@ import { UserContext } from '../App';
 import { useDataCache } from '../contexts/DataCacheContext';
 import { useNotification } from './notifications/NotificationContext';
 import { LINE_OFFICIAL_ACCOUNT_URL } from '../utils/constants';
+import { clearCheckoutAttempt } from '../utils/checkoutTrace';
 import { openExternalLink } from '../utils/externalLink';
 import { formatTwDate, twDayPlusDays, twDayPlusYears } from '../utils/twDate';
 import type { PayuniResultRenewal } from '@contract';
@@ -86,6 +87,9 @@ export function PaymentResult() {
   // 絕不落回 45 秒逾時錯誤（補繳中間筆的 expired 是正常終態）。
   const [resultFetchFailed, setResultFetchFailed] = useState(false);
   const [bridgeAttempts, setBridgeAttempts] = useState(0);
+
+  // 走到結果頁＝這次付款嘗試已有下文，回結帳頁不該再問「付款頁沒有打開嗎？」。
+  useEffect(() => clearCheckoutAttempt(), []);
 
   // 背景抓訂單明細（付款人、卡片資訊、金額），純粹用來豐富成功/失敗畫面的顯示內容，
   // 不影響狀態判斷——狀態已經由 statusParam 或下面的 fallback 查詢決定。

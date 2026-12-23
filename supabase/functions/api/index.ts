@@ -37,6 +37,7 @@ import { positiveControlDbDeps, runPositiveControl } from './payuni-positive-con
 import { extractPayUniTrades, pickSameTrade, withQueryPayTime } from './payuni-query-result.ts';
 import { createReferralInviteHandlers, type ReferralInviteDeps } from './referral-invite.ts';
 import { adminAuthorizer, createAdminReferralTreeHandlers } from './admin-referral-tree.ts';
+import { alertRepeatedCheckout, makeCheckoutEventHandler } from './checkout-events.ts';
 import { deriveNodeStatus } from './node-status.ts';
 import { selectAllPages, selectInChunks } from './paging.ts';
 import {
@@ -2349,6 +2350,9 @@ app.post('/payuni/prepare', async (c) => {
   // renewal_mode 記錄使用者選的續費模式，process_successful_payment
   // 依它決定效期錨點——效期在付款當下才決定，不信任前端傳日期）。
 
+  // 付款可觀測性：同一會員短時間多次建單都沒結果 → 告警。不擲錯、有時限，不影響本次付款。
+  await alertRepeatedCheckout(client, user.id, tradeNo);
+
   return c.json({
     success: true,
     data: {
@@ -2364,6 +2368,11 @@ app.post('/payuni/prepare', async (c) => {
     },
   });
 });
+
+// ============================================================
+// POST /payuni/checkout-event（結帳頁 sendBeacon；不需登入、一律 204，見 checkout-events.ts）
+// ============================================================
+app.post('/payuni/checkout-event', makeCheckoutEventHandler({ client: sb, clientIp, rateLimit }));
 
 // ============================================================
 // GET /payuni/result/:tradeNo

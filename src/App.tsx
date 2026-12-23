@@ -184,8 +184,8 @@ function AppContent() {
     fetchProfile,
     clearInflight,
     // 「登出清所有本機狀態」盤點（R3 §6，2026-11）。已清：DataCache（含 sessionStorage）、
-    // 首頁清單快取、localStorage 的 withdrawalBankData／pendingUser／user／pendingSession、
-    // 完善資料草稿（sessionStorage）、首繪提示（hook 自己清）、邀請 token（僅 SIGNED_OUT）。
+    // 首頁清單快取、localStorage 的 withdrawalBankData／pendingUser／user／pendingSession／
+    // 付款嘗試（uknow:checkout-attempt）、完善資料草稿（sessionStorage）、首繪提示（hook 自己清）、邀請 token（僅 SIGNED_OUT）。
     // 刻意保留：待用推薦碼與邀請 token（訪客帶進來的）、首頁檢視／推薦網路排序／QR 分頁／
     // 公告已讀（與帳號無關的偏好）、OTP 續填情境與到期時間（只有 email，且屬登入前流程）。
     // adminCache 只在記憶體、隨 AdminConsole 卸載。新增帳號相關的 storage 鍵時加進

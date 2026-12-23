@@ -25,6 +25,12 @@ describe('clearAccountLocalState', () => {
     }
   });
 
+  it('清掉未完成的付款嘗試，下一位使用者不會看到提示', () => {
+    localStorage.setItem('uknow:checkout-attempt', '{"userId":"u1"}');
+    clearAccountLocalState();
+    expect(localStorage.getItem('uknow:checkout-attempt')).toBeNull();
+  });
+
   it('不清與帳號無關的偏好與訪客帶進來的推薦碼', () => {
     localStorage.setItem('homeViewMode', 'photo');
     localStorage.setItem('pending_referral_code', 'ABC123');

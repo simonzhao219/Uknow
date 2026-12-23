@@ -114,3 +114,71 @@ def logged_in_suspended_step1(context):
 @then("the pay button is not shown")
 def pay_button_not_shown(page):
     expect(page.get_by_test_id("payuni-pay-button")).to_have_count(0)
+
+
+@given(parsers.parse('PayUni opens but never reports a result for trade number "{trade_no}"'))
+def payuni_never_reports(api_mock, trade_no):
+    api_mock.mock_prepare_with_stuck_gateway(trade_no)
+
+
+@when("I use a 360 by 640 phone screen")
+def small_phone_screen(page):
+    page.set_viewport_size({"width": 360, "height": 640})
+
+
+@when("I scroll the pay button into view")
+def scroll_to_pay_button(payment_checkout_page):
+    # scroll_into_view_if_needed 在鈕已可見時不會捲，量到的會是首屏；這裡要真的捲過去。
+    payment_checkout_page.pay_button().evaluate("el => el.scrollIntoView({ block: 'center', behavior: 'instant' })")
+
+
+@when("the PayUni page has opened")
+def payuni_page_opened(page):
+    expect(page.get_by_text("gateway stub")).to_be_visible(timeout=10_000)
+
+
+@then(parsers.parse('the payment help should show "{text}"'))
+def payment_help_shows(payment_checkout_page, text):
+    expect(payment_checkout_page.payment_help()).to_contain_text(text, timeout=5_000)
+
+
+@then("the pay button is ready")
+def pay_button_ready(payment_checkout_page):
+    # 狀態確認完鈕才可按；提示框也是那之後才會出現，太早量會恆真。
+    expect(payment_checkout_page.pay_button()).to_be_enabled(timeout=10_000)
+
+
+@then("no payment help should take up space")
+def no_payment_help(payment_checkout_page):
+    expect(payment_checkout_page.payment_help()).to_be_empty()
+    gap = payment_checkout_page.pay_button().evaluate(
+        """button => {
+          const help = document.querySelector('[data-testid="payment-help"]');
+          const next = help.nextElementSibling.getBoundingClientRect().top;
+          return next - button.getBoundingClientRect().bottom;
+        }"""
+    )
+    assert abs(gap - 12) < 1, f"space under the pay button changed: {gap}px"
+
+
+@then("the whole payment help and the pay button should fit on the screen together")
+def help_and_button_fit(page, payment_checkout_page):
+    button = payment_checkout_page.pay_button().bounding_box()
+    help_box = payment_checkout_page.payment_help().bounding_box()
+    assert button is not None and help_box is not None
+    height = page.viewport_size["height"]
+    assert button["y"] >= 0, f"pay button is above the viewport: {button}"
+    assert help_box["y"] + help_box["height"] <= height, (
+        f"payment help is cut off: bottom={help_box['y'] + help_box['height']} > {height}"
+    )
+
+
+@then(parsers.parse('the checkout events for "{trade_no}" should include "{first}" then "{second}"'))
+def checkout_events_include(page, api_mock, trade_no, first, second):
+    for _ in range(50):
+        steps = [step for trade, step in api_mock.checkout_events if trade == trade_no]
+        if first in steps and second in steps:
+            break
+        page.wait_for_timeout(100)
+    assert first in steps and second in steps, f"recorded: {api_mock.checkout_events}"
+    assert steps.index(first) < steps.index(second), f"wrong order: {steps}"

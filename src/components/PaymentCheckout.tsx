@@ -48,11 +48,31 @@ import {
   isRegistrationLocked,
 } from '../utils/registrationFlow';
 import { useSubscription } from '../hooks/useSubscription';
+import { useCheckoutAttempt } from '../hooks/useCheckoutAttempt';
 import { useRetryFocus } from '../hooks/useRetryFocus';
 import { LoadErrorCallout } from './common/LoadErrorCallout';
-import { StatusCallout } from './ui/status-callout';
+import { StatusCallout, statusCalloutVariants } from './ui/status-callout';
+import { cn } from './ui/utils';
 import { BreakableEmail } from './common/BreakableEmail';
 import { LINE_OFFICIAL_ACCOUNT_HANDLE, PROFILE_LOCKED_FIELDS } from '../utils/constants';
+
+/** 按過付款、沒完成又回到這頁時的提示：兩組問答放同一框（業主 2026-12-24）。 */
+function UnfinishedPaymentHelp() {
+  return (
+    <div className={cn(statusCalloutVariants({ variant: 'warning' }), 'block space-y-3')}>
+      <div className="space-y-1">
+        <p className="font-medium">付款頁沒有打開嗎？</p>
+        <p className="text-sm">請換另一個網路（Wi-Fi 或行動網路），再重新付款。</p>
+      </div>
+      <div className="space-y-1 border-t border-warning-border pt-3">
+        <p className="font-medium">付款沒有成功嗎？</p>
+        <p className="text-sm">
+          請先不要再付款，聯絡 LINE 官方帳號 {LINE_OFFICIAL_ACCOUNT_HANDLE}。
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function PaymentCheckout() {
   console.log('PaymentCheckout: Component rendering');
@@ -105,6 +125,10 @@ export function PaymentCheckout() {
   // 續約者的個資極少變動：預設摺疊成一行摘要，點開才看明細（首購維持全展開）。
   const [profileExpanded, setProfileExpanded] = useState(false);
 
+  // 付款嘗試只認目前登入的會員（session 的 uid）；讀到 session 前是 null，不判斷。
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const { hasUnfinishedAttempt, beginAttempt } = useCheckoutAttempt(accountId);
+
   const { setUser, ingestProfile } = useContext(UserContext);
   const funnelLogout = useFunnelLogout();
   const navigate = useNavigate();
@@ -122,6 +146,18 @@ export function PaymentCheckout() {
   } = useSubscription();
   const renewal = subscriptionData?.renewal ?? null;
   const hasPendingWithdrawal = subscriptionData?.hasPendingWithdrawal ?? false;
+
+  // 付過補繳的人背景重抓失敗：畫面上的進度可能已過期，要明講（下方警示與付款提示框共用）。
+  const showStaleBackfillNotice = !!renewal?.hasPaidAnyBackfill && renewalFetchFailed;
+
+  // 付款提示框：有未完成的嘗試才顯示。畫面上已有其他提示時讓位，免得與「付款已完成，開通處理中」
+  // 互相矛盾；確認會員狀態期間也先不出（可能已付款、即將導走）。
+  const hasOtherNotice =
+    checkoutNotice !== null ||
+    suspensionPending ||
+    serverProfileUnconfirmed ||
+    (!!pendingUser?.subscriptionEndDate && (!renewal || showStaleBackfillNotice));
+  const showUnfinishedNotice = hasUnfinishedAttempt && !hasOtherNotice;
 
   // ✅ 新增：定期檢查用戶狀態（每 5 秒）
   useEffect(() => {
@@ -245,6 +281,7 @@ export function PaymentCheckout() {
           navigate('/login', { replace: true });
           return;
         }
+        setAccountId(session.user?.id ?? null);
 
         try {
           const result = await fetchProfileForSession(session, {
@@ -337,6 +374,7 @@ export function PaymentCheckout() {
           }, 500);
           return;
         }
+        setAccountId(session.user?.id ?? null);
         // 快照沒有停權欄位（W5-5）：背景以 /profile 確認，回來前付款鈕停用；
         // 暫時讀不到就不擋（後端 prepare 的 403 兜底）。
         confirmServerProfile(session, !!userData.subscriptionEndDate);
@@ -765,6 +803,7 @@ export function PaymentCheckout() {
 
         document.body.appendChild(form);
         console.log('PaymentCheckout: Submitting form to PayUni:', result.data.mode);
+        beginAttempt(session.user?.id, result.data.tradeNo);
         form.submit(); // 提交後會跳轉到 PayUni
       } else {
         showToast(
@@ -1050,7 +1089,7 @@ export function PaymentCheckout() {
 
               {/* plan §4 第 4 列：曾有資料、本次背景重整失敗。已付過補繳時
                   不得靜默降級——畫面上的進度可能已過期，明講並給重試。 */}
-              {renewal?.hasPaidAnyBackfill && renewalFetchFailed && (
+              {showStaleBackfillNotice && (
                 <StatusCallout
                   data-testid="backfill-progress-stale"
                   variant="warning"
@@ -1357,6 +1396,15 @@ export function PaymentCheckout() {
                 </>
               )}
             </Button>
+
+            {/* 外層常駐、只換內容，讀屏才會念；空的時候用 sr-only 脫離版面，平常不多出間距。 */}
+            <div
+              aria-live="polite"
+              data-testid="payment-help"
+              className={showUnfinishedNotice ? undefined : 'sr-only'}
+            >
+              {showUnfinishedNotice && <UnfinishedPaymentHelp />}
+            </div>
 
             {suspensionPending && (
               <p className="text-sm text-center text-muted-foreground" role="status">

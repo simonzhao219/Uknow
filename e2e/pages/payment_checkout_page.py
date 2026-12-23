@@ -28,5 +28,8 @@ class PaymentCheckoutPage(BasePage):
     def pay_button(self):
         return self.page.get_by_test_id("payuni-pay-button")
 
+    def payment_help(self):
+        return self.page.get_by_test_id("payment-help")
+
     def lock_countdown(self):
         return self.page.get_by_test_id("lock-countdown")

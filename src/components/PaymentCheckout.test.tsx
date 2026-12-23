@@ -1596,3 +1596,257 @@ describe('PaymentCheckout 續費身分與建單拒絕', () => {
     expect(dialog.textContent).toContain('您的推薦人維持 王小明');
   });
 });
+
+// 付款可觀測性（docs/uknow-software-specification.md §6）：送往統一金流前記 submit；紀錄失敗不得擋付款。
+describe('PaymentCheckout 付款事件', () => {
+  const TRADE = '20261223172100ABC123';
+  let order: string[] = [];
+  let bodies: string[] = [];
+
+  function setup(beacon: (body: string) => boolean) {
+    order = [];
+    bodies = [];
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token', user: { id: 'u1' } } } });
+    Object.defineProperty(navigator, 'sendBeacon', {
+      configurable: true,
+      value: (_url: string, body: string) => {
+        order.push('beacon');
+        bodies.push(body);
+        return beacon(body);
+      },
+    });
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {
+      order.push('form.submit');
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        String(url).includes('/payuni/prepare')
+          ? ({
+              ok: true,
+              status: 200,
+              json: async () => ({
+                success: true,
+                data: { apiUrl: 'https://gateway.test/', MerID: 'M', tradeNo: TRADE },
+              }),
+            } as Response)
+          : ({ ok: false, status: 503, json: async () => ({}) } as Response),
+      ),
+    );
+    seedPendingUser({ registrationStep: 1 });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'sendBeacon');
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token' } } });
+  });
+
+  async function pay() {
+    renderPage();
+    const btn = await screen.findByTestId('payuni-pay-button');
+    await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(btn);
+    await waitFor(() => expect(order).toContain('form.submit'));
+  }
+
+  it('送出表單前先送 submit 事件，並記下這位會員的付款嘗試', async () => {
+    setup(() => true);
+    await pay();
+    expect(order).toEqual(['beacon', 'form.submit']);
+    expect(JSON.parse(bodies[0])).toEqual({ tradeNo: TRADE, step: 'submit' });
+    expect(JSON.parse(localStorage.getItem('uknow:checkout-attempt') ?? 'null')).toMatchObject({
+      userId: 'u1',
+      tradeNo: TRADE,
+    });
+  });
+
+  it('beacon 與 localStorage 都擲錯時，付款表單照樣送出、沒有錯誤提示', async () => {
+    setup(() => {
+      throw new Error('blocked');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    await pay();
+    expect(order).toEqual(['beacon', 'form.submit']);
+    expect(setItem).toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalledWith(expect.anything(), 'error');
+  });
+});
+
+// 按過付款、沒完成又回到這頁時怎麼辦（規格書 §6）。其他時候這頁不多出任何內容（業主 2026-12-24）。
+describe('PaymentCheckout 付款提示', () => {
+  const TRADE = '20261223172100ABC123';
+  const TITLE = '付款頁沒有打開嗎？';
+  const QA = [
+    TITLE,
+    '請換另一個網路（Wi-Fi 或行動網路），再重新付款。',
+    '付款沒有成功嗎？',
+    '請先不要再付款，聯絡 LINE 官方帳號 @uknow。',
+  ];
+
+  /** /profile 回 200（profile）或失敗；prepare 的回應可自訂。 */
+  function setup({ profileOk = true, prepare }: { profileOk?: boolean; prepare?: unknown } = {}) {
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token', user: { id: 'u1' } } } });
+    const profile = {
+      name: '測試使用者',
+      birthDate: '1990-01-01',
+      nationalId: 'A123456789',
+      phone: '0912345678',
+      email: 'user@example.invalid',
+      registrationStep: 1,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('/payuni/prepare') && prepare) return prepare as Response;
+        return {
+          ok: profileOk,
+          status: profileOk ? 200 : 503,
+          json: async () => (profileOk ? profile : {}),
+        } as Response;
+      }),
+    );
+    seedPendingUser({ registrationStep: 1 });
+  }
+
+  function seedAttempt(userId = 'u1') {
+    localStorage.setItem(
+      'uknow:checkout-attempt',
+      JSON.stringify({ userId, tradeNo: TRADE, at: Date.now() }),
+    );
+  }
+
+  async function ready() {
+    renderPage();
+    const btn = await screen.findByTestId('payuni-pay-button');
+    await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false));
+    return btn;
+  }
+
+  afterEach(() => {
+    getSessionMock.impl = () =>
+      Promise.resolve({ data: { session: { access_token: 'test-token' } } });
+  });
+
+  /** 沒有提示：讀屏用的常駐容器是空的，而且不佔版面。 */
+  function expectNoHelp() {
+    const help = screen.getByTestId('payment-help');
+    expect(help.childNodes).toHaveLength(0);
+    expect(help.className).toBe('sr-only');
+    for (const text of QA) expect(screen.queryByText(text)).toBeNull();
+  }
+
+  it('平常不出現任何提示，也不佔版面', async () => {
+    setup();
+    await ready();
+    expectNoHelp();
+  });
+
+  it('有未完成的付款嘗試時，付款鈕下方一個提示框放兩組問答，付款鈕仍可按', async () => {
+    setup();
+    seedAttempt();
+    const btn = await ready();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    const help = screen.getByTestId('payment-help');
+    expect(help.children).toHaveLength(1);
+    expect(help.textContent).toBe(QA.join(''));
+    expect(help.querySelector('svg')).toBeNull();
+    expect(help.classList.contains('sr-only')).toBe(false);
+    expect(btn.nextElementSibling).toBe(help);
+    expect(btn.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('別的會員留下的嘗試不出提示框', async () => {
+    setup();
+    seedAttempt('someone-else');
+    await ready();
+    expectNoHelp();
+  });
+
+  it('由上一頁快取還原時在同一個常駐區塊內換成提示框，讀屏才會念', async () => {
+    setup();
+    await ready();
+    const help = screen.getByTestId('payment-help');
+    expect(help.getAttribute('aria-live')).toBe('polite');
+    seedAttempt();
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    expect(screen.getByTestId('payment-help')).toBe(help);
+    // 播報交給外層；內層再有 role="status" 會被念兩次。
+    expect(help.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('會員狀態讀取失敗的提示存在時不出提示框', async () => {
+    setup({ profileOk: false });
+    seedAttempt();
+    await ready();
+    expect(await screen.findByText('暫時無法確認會員狀態')).toBeTruthy();
+    expectNoHelp();
+  });
+
+  it('續約資訊載入失敗的提示存在時不出提示框', async () => {
+    setup();
+    seedPendingUser({ registrationStep: 3, subscriptionEndDate: recentEnd });
+    setSubscription(null, false, { lastFetchFailed: true });
+    seedAttempt();
+    await ready();
+    expect(screen.getByTestId('renewal-info-retry')).toBeTruthy();
+    expectNoHelp();
+  });
+
+  it('還在確認會員狀態時不出提示框（可能已付款、即將導走），確認完才出', async () => {
+    setup();
+    seedAttempt();
+    const respond = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (...args: Parameters<typeof fetch>) => {
+        await gate;
+        return respond(...args);
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText('正在確認您的會員狀態…')).toBeTruthy();
+    expectNoHelp();
+    release();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+  });
+
+  it('續約資訊背景重抓失敗但畫面沒有任何提示時，提示框照出', async () => {
+    setup();
+    seedPendingUser({ registrationStep: 3, subscriptionEndDate: recentEnd });
+    setSubscription(RENEWAL, false, { lastFetchFailed: true });
+    seedAttempt();
+    renderPage();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    expect(screen.queryByTestId('backfill-progress-stale')).toBeNull();
+  });
+
+  it('出現「付款已完成，開通處理中」時收起提示框，不互相矛盾', async () => {
+    setup({
+      prepare: {
+        ok: false,
+        status: 409,
+        json: async () => ({
+          success: false,
+          error: { code: 'PAYMENT_PENDING_ACTIVATION', message: 'x' },
+        }),
+      },
+    });
+    seedAttempt();
+    const btn = await ready();
+    expect(await screen.findByText(TITLE)).toBeTruthy();
+    fireEvent.click(btn);
+    expect(await screen.findByText(/付款已完成，開通處理中/)).toBeTruthy();
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+});
