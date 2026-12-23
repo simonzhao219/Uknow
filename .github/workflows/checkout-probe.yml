@@ -1,0 +1,97 @@
+name: Checkout Probe
+
+# ============================================================================
+# 正式站付款頁探測：用專用測試帳號走「登入 → 結帳頁 → 按付款 → 統一金流付款頁
+# 有打開」，失敗推 LINE。**永遠不付款**。分類、判準與限制見
+# scripts/probe-checkout.py 與 supabase/README.md〈付款頁探測〉。
+#
+# 與 deploy-smoke 的 PayUni 閘門探測分開放：那支只送假表單看端點擋不擋（秒級、
+# 不需帳密）；這支要瀏覽器與帳密、分鐘級、還要控制建單間隔（規則 8a）。
+#
+# 觸發：main 的 deploy-supabase 煙霧測試通過後 dispatch（source=deploy，帶該次
+# commit sha）、每日一次、手動。
+#
+# 頻率依據：每天一次（09:17 台北）加上每次正式站部署後。每次探測在正式站建
+# 一筆不付款的訂單（4 天後對帳標過期）、打一次統一金流付款頁，成本落在測試
+# 帳號的訂單雜訊與 LINE 訊號疲勞，不是 runner（public repo 免費）；付款路徑
+# 壞掉最慢一天內會叫。
+#
+# 開關：repo variable CHECKOUT_PROBE_ENABLED=true 才會自動跑（手動不受限）。
+#
+# ⚠️ repo 是 public：帳密只給「跑探測」那一步，log 不印帳號、單號、頁面內容，
+# 不上傳 artifact。不得加 pull_request 觸發。
+# ============================================================================
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 觸發來源（deploy＝部署後自動觸發；manual 不推 LINE）
+        type: choice
+        options: [manual, deploy]
+        default: manual
+      expect_sha:
+        description: 正式站前端應該是哪個 commit（留空＝不比對）
+        required: false
+        default: ''
+
+# 排隊、不取消進行中：兩次探測的建單間隔靠「讀上一次 run 的結束時間」控制。
+concurrency:
+  group: checkout-probe
+  cancel-in-progress: false
+
+# ⚠️ 刻意不設 workflow 層 permissions（規則 3）。
+
+jobs:
+  checkout-probe:
+    if: inputs.source == 'manual' || vars.CHECKOUT_PROBE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # 各 step 有自己的上限（先以 failure 收場、推得出 LINE）：等間隔 40＋探測 25＋安裝。
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read # 讀上一次探測的結束時間
+    # image 版本由 scripts/check-playwright-image.py 綁 e2e/requirements.txt 的 pin。
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.2-noble
+      options: --ipc=host
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 安裝 Playwright
+        timeout-minutes: 5
+        run: pip install "$(grep '^playwright==' e2e/requirements.txt)"
+
+      - name: 等待與上一次探測的建單間隔
+        id: wait
+        timeout-minutes: 40
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/probe-checkout.py wait
+
+      - name: 跑付款頁探測（不付款）
+        id: probe
+        timeout-minutes: 25
+        if: steps.wait.outputs.skip != 'true'
+        env:
+          CHECKOUT_PROBE_EMAIL: ${{ secrets.CHECKOUT_PROBE_EMAIL }}
+          CHECKOUT_PROBE_PASSWORD: ${{ secrets.CHECKOUT_PROBE_PASSWORD }}
+          MANUAL: ${{ inputs.source == 'manual' }}
+          EXPECT_SHA: ${{ inputs.expect_sha }}
+        run: python3 scripts/probe-checkout.py probe
+
+      # 手動觸發不推（人正在看）。逾時、取消、安裝失敗等沒有輸出，走預設文案。
+      # 排隊中被較新的一次取代的 run 不會啟動任何 step，不推（README 有寫）。
+      - name: 失敗時推送 LINE 告警
+        if: (failure() || cancelled()) && inputs.source != 'manual'
+        continue-on-error: true
+        uses: ./.github/actions/notify
+        with:
+          level: ${{ steps.probe.outputs.level || 'P2' }}
+          title: ${{ steps.probe.outputs.title || '付款頁探測無法執行' }}
+          body: ${{ steps.probe.outputs.body || '探測逾時、被取消或沒有跑到，詳見 run' }}
+          run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          line_channel_token: ${{ secrets.LINE_CHANNEL_TOKEN }}
+          line_to: ${{ secrets.LINE_ALERT_TO }}

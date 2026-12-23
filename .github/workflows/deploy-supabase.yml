@@ -342,3 +342,28 @@ jobs:
           run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           line_channel_token: ${{ secrets.LINE_CHANNEL_TOKEN }}
           line_to: ${{ secrets.LINE_ALERT_TO }}
+
+  # 正式站部署（含煙霧測試）成功後觸發付款頁探測（checkout-probe.yml）。獨立 job：
+  # actions: write 不給部署 job；continue-on-error：觸發失敗不代表部署失敗。
+  dispatch-checkout-probe:
+    needs: deploy-edge-function
+    if: github.event.workflow_run.head_branch == 'main' && vars.CHECKOUT_PROBE_ENABLED == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: 觸發正式站付款頁探測
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh workflow run checkout-probe.yml --repo "$GITHUB_REPOSITORY" -f source=deploy -f expect_sha="$DEPLOY_SHA"
+
+      - name: 觸發失敗時註記
+        if: failure()
+        run: |
+          echo "::warning::付款頁探測沒有觸發成功（部署本身不受影響）；可到 Actions → Checkout Probe 手動跑"
+          echo "- ⚠️ 付款頁探測沒有觸發成功（部署不受影響），請手動跑 Checkout Probe" >> "$GITHUB_STEP_SUMMARY"
