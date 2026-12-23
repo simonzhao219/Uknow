@@ -3765,3 +3765,17 @@ expired 前依訂單號寫 warning，確認未付款不告警（`status='expired
   只有 `20261025000001_find_auth_user_by_email` 因替身 `auth.users` 缺 `invited_at` 欄失敗。適合驗純 SQL 函式行為；RLS、PostgREST、GRANT 仍以 CI api-tests 為準。
 
 處置：本 PR（`docs/wave10-review`）記；前兩條原則已寫進〈慣例〉。
+
+## 2026-12-24｜漏網（測試、環境）｜第 11 波 S2 付款可觀測性
+
+- **`scroll_into_view_if_needed` 不等於「捲到那裡」**（測試陷阱）：元素已在畫面內時它不捲，量到的是首屏；步驟名稱寫「捲到付款鈕」卻沒捲，
+  斷言在量別的東西。要驗「捲到 X 時 Y 也在畫面內」用 `scrollIntoView({ block: 'center' })`。
+- **多步 best-effort 共用一個逾時，會讓「查不到就照寫」失效**（審查抓到）：前一步用完預算，後一步拿到的是已取消的 signal，寫入根本送不出去；
+  快速回錯的測試是綠的。**可複用原則**：備援路徑要有自己的時限，並補一案「前一步卡住」而不只是「前一步回錯」。
+- **`<p>` 的全域字級蓋掉元件字級**（UI）：`globals.css` 對 `p` 設 16px，放進 `StatusCallout` description 會比同類提示大一級；傳多段文字用 `<span className="block">`。
+- **只改 `supabase/README.md` 的 PR 不跑手冊契約測試**（漏網，未修）：`ci.yml` 的 `code` filter 排除 `**/*.md`，`api-tests` 會略過，
+  所以改壞小節標題或手冊 SQL 要到下一個程式 PR 才紅（`checkout-runbook.test.ts`、`payment-closeout-runbook.unit.test.ts` 同型）。整併時評估把 `supabase/README.md` 列為例外。
+- **雲端跑 Deno DB 測試的補充**（環境）：ECR／ghcr 映像被網路政策擋，改拉 Docker Hub 再補 tag；只起 db、auth、PostgREST 三個容器時，
+  邀請信、證件照與刊登照片（缺寄信與 storage 服務）及 `listings GRANT` 會紅，全套仍以 CI `api-tests` 為準。容器重啟後 IP 會換，反向代理要重指。
+- **PreToolUse hook 會在非 push 指令時 rebase**（環境）：讀檔指令也可能觸發，本機 hash 隨之改變；紅綠燈 hash 等送 PR 前再定稿。
+
