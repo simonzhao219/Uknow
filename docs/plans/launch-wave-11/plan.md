@@ -88,10 +88,12 @@
 | 12/23 19:40 | S2 已帶入規劃檔並推分支（62e71433），主 session 核對內容一致後從 #578 移除重複資料夾。S3 交規劃 → 主 session 核准附 7 點：只留「Edge 部署煙霧通過後」與每日一次兩個自動觸發、dispatch 失敗不影響部署、secrets 只給探測 step、判準定案前不開 `CHECKOUT_PROBE_ENABLED` | S2 等業主親打；S3 交 PR → 獨立 Opus 審查；業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` 兩個 GitHub Secrets |
 | 12/23 21:00 | S3 #580 獨立審查先不合併（P1 2：判準太寬、`context.route` 遮蔽 CORS 失敗，[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7992148488)）→ 修完複核可合併（[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7993480391)）→ 合併 **36d9c1a5**。未驗：正式站付款頁內容、統一金流／Cloudflare 是否擋 runner、workflow 實跑。部署後自動觸發要等晉升 main 才生效；每日排程與手動從 develop 生效，受開關控制 | 業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` → 手動跑，摘要有「付款頁有打開」且 `card_field=True` 才設 `CHECKOUT_PROBE_ENABLED=true`；開後主 session 代跑查 `system_alerts`。S2 仍等業主啟動 |
 | 12/23 21:10 | 業主裁 **W11-12**，主 session 通知 S2 開工 | 等 S2 交 PR → 派獨立 Opus 審查 |
+| 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）待第 10 波主 session 轉業主裁，裁前不派工。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～3 綠，階段 4 等業主在該 session 授權改測試捲動步驟；服務條款第十二條未列付款步驟時間與瀏覽器資訊，待業主裁 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
 
 ## 9. 第 12 波候選（本波新增）
 
 - 付款頁探測：排隊中的 Re-run 會被 `seconds_to_wait` 略過，罕見情況 30 分鐘內可到 4 筆、多一則重複建單告警（#580 複核 P2）；改成只略過 `run_attempt == 1` 的 run。
+- 服務條款寫個資「利用之地區僅在中華民國境內」，資料庫所在地區未核對（S2 查核時發現，既有問題）。
 - notify／return 在訂單處理失敗時把整包 PayUni 解密回應 `JSON.stringify` 進 Edge log（W11-8）：評估收斂成單號＋狀態。
 - 自癒補好後自動核銷「發獎逾時」告警：本波依 W10-10 口徑不做，視實際推播量再議。
 - 本波未收的其餘候選見 §A-1。
