@@ -37,6 +37,7 @@ import { positiveControlDbDeps, runPositiveControl } from './payuni-positive-con
 import { extractPayUniTrades, pickSameTrade, withQueryPayTime } from './payuni-query-result.ts';
 import { createReferralInviteHandlers, type ReferralInviteDeps } from './referral-invite.ts';
 import { adminAuthorizer, createAdminReferralTreeHandlers } from './admin-referral-tree.ts';
+import { makeCheckoutEventHandler } from './checkout-events.ts';
 import { deriveNodeStatus } from './node-status.ts';
 import { selectAllPages, selectInChunks } from './paging.ts';
 import {
@@ -2364,6 +2365,11 @@ app.post('/payuni/prepare', async (c) => {
     },
   });
 });
+
+// ============================================================
+// POST /payuni/checkout-event（結帳頁 sendBeacon；不需登入、一律 204，見 checkout-events.ts）
+// ============================================================
+app.post('/payuni/checkout-event', makeCheckoutEventHandler({ client: sb, clientIp, rateLimit }));
 
 // ============================================================
 // GET /payuni/result/:tradeNo
