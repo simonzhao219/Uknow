@@ -116,9 +116,14 @@ begin
         and context->>'kind' = 'reconcile_exception'
         and context->>'tradeNo' = v_trade_no)
       -- 差異（第 11 波 S2）：該會員付款完成，「多次建單沒結果」就解決了。以會員比對，不是以單號——
-      -- 告警記的是寫入當下那張單，實際付成的可能是另一張。
+      -- 告警記的是寫入當下那張單，實際付成的可能是另一張。這張單開通之後才寫的告警不算：舊單的通知
+      -- 會重送，不得關掉後來的事。開通時點看訂閱建立時間；completed_at 是付款時點（可能只有日期）。
       or (source = 'checkout_repeated_no_result'
-        and context->>'user_id' = v_user_id::text)
+        and context->>'user_id' = v_user_id::text
+        and not exists (
+          select 1 from public.subscriptions s
+          where s.source_payment_order_id = p_order_id
+            and s.created_at < system_alerts.created_at))
     );
   get diagnostics v_n = row_count;
   return v_n;

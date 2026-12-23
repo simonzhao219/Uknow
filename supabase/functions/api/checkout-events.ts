@@ -29,8 +29,27 @@ export interface CheckoutEventDeps {
   rateLimit: (key: string, max: number, windowSeconds: number) => Promise<boolean>;
 }
 
+/** 邊讀邊數，超過上限就停：端點不需登入，不能先把任意大的內容整包讀進記憶體。超過回 null。 */
+async function readLimitedBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get('content-length') ?? 0) > BODY_MAX_BYTES) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > BODY_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 function parseEvent(raw: string): { tradeNo: string; step: string } | null {
-  if (new TextEncoder().encode(raw).length > BODY_MAX_BYTES) return null;
   let body: any;
   try {
     body = JSON.parse(raw);
@@ -44,8 +63,8 @@ function parseEvent(raw: string): { tradeNo: string; step: string } | null {
 }
 
 async function recordEvent(c: any, deps: CheckoutEventDeps): Promise<void> {
-  if (Number(c.req.header('content-length') ?? 0) > BODY_MAX_BYTES) return;
-  const event = parseEvent(await c.req.text());
+  const raw = await readLimitedBody(c.req.raw);
+  const event = raw === null ? null : parseEvent(raw);
   if (!event) return;
 
   const allowed = await deps.rateLimit(
