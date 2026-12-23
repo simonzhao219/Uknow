@@ -204,8 +204,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    任務續約的 `gate_error` 告警若 `context.recipients` 為 null，代表當時收獎人查詢本身出錯（閘門一律擋）：先以 `referral_award_chain` 重查，第 1 代為 null（領取者沒有推薦人）就無錢可補，直接第 4 步核銷；
    裁「照現況補」才走第 3 步。
    **`reason=gate_error` 的【判定】告警一律視同「無法判定」停下回報業主**——後台此時可能顯示「缺漏」而非「無法判定」，不要依後台字面直接補（見本節開頭）。
-   後台顯示「缺漏」也可能是業主已裁不補的那筆：先查 `select * from public.referral_reward_rulings where referee_user_id = '<referee>' and revoked_at is null;`，
-   對得上這筆就停手，不補。
+   顯示**「已裁不補」**的是業主裁過的，停手，不補。
    不是無法判定，才以 `referral_award_chain` 回的收獎人為準（`beneficiary` 只是第 1 代；第 2、3 代不要自己沿
    `referral_edges` 找——chain 與發獎函式同一套讀法與成環停發條件）：
 
@@ -769,6 +768,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉）；`process_successful_payment` 第 3、4 段多接 57014（付款照完成、周邊交自癒，W11-5；第 3 段逾時寫 error＋行動句，W11-9） |
 | `20261224000001_payment_checkout_events` | 付款頁事件表與 90 天清理；`resolve_order_open_alerts` 的 `completed` 分支多標該會員的 `checkout_repeated_no_result` |
 | `20261225000001_reward_no_pay_ruling` | 業主裁「不補」由系統記住（W10-15）：`referral_reward_rulings` 與裁決／撤回／預覽函式；`pay_referral_generations`、`log_referral_reward_gated`、兩支自癒遇裁決不發三代、其餘照補 |
+| `20261225000002_admin_reward_ruled_no_pay` | 後台推薦樹對已裁不補的事件回 `ruled_no_pay`（顯示「已裁不補」），不計入獎金缺漏；撤回後恢復原判定（W11-18） |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。

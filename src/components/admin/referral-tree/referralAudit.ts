@@ -70,6 +70,7 @@ const RESULT_TEXT: Record<AdminReferralGeneration['result'], Label> = {
   recipient_mismatch: { text: '收獎人不符', tone: 'warning' },
   cycle_stopped: { text: '成環停發', tone: 'warning' },
   undeterminable: { text: '無法判定', tone: 'muted' },
+  ruled_no_pay: { text: '已裁不補', tone: 'neutral' },
 };
 
 const REASON_TEXT: Record<NonNullable<AdminReferralGeneration['reason']>, string> = {

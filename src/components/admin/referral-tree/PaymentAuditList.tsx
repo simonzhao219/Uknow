@@ -23,6 +23,7 @@ const RESULT_ICON = {
   undeterminable: CircleHelp,
   not_applicable: MinusCircle,
   cycle_stopped: MinusCircle,
+  ruled_no_pay: MinusCircle,
 } as const;
 
 function GenerationRow({ g }: { g: AdminReferralGeneration }) {
