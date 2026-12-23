@@ -41,7 +41,7 @@
 | W11-18 | S4 後台顯示（同上，建議＝3A） | **3A** 後台推薦樹對已裁事件顯示「已裁不補」、不計入獎金缺漏；會員看不到（被推翻：只寫手冊） |
 | W11-19 | 第 11 波何時結束（業主 2026-12-24 對話：「我希望儘快結束 11 波，然後會由 Claude project 這邊去繼續 12 波」「不用特別等，所以你就是看怎麼結束吧」） | **現在結案**：開發已交件，S2／S4 的審查收尾、1/4 後晉升、晉升後審查轉第 12 波，交接在 `../launch-wave-12/plan.md` |
 | W11-20 | 服務條款（業主 2026-12-24 對話：「服務條款的部分完全不需要改，就是維持沒有改之前的樣子就好。」；知道條款不會列出後，另裁「瀏覽器資訊還是記錄一下。」） | **條款一字不改**，不等律師、不改版本；付款步驟時間與瀏覽器資訊**照樣記錄 90 天**。取捨：條款沒有告知這項紀錄，業主知情；日後要補隨時可加（取代 W11-13、W11-17） |
-| W11-21 | 付款頁提示（業主同日對話，看過實際頁面截圖後定） | **平常畫面完全不變**，拿掉固定小字；只有「按過付款但沒完成又回到這頁」才在付款鈕**下方**顯示**一個框、兩組問答**：「付款頁沒有打開嗎？→ 請換另一個網路（Wi-Fi 或行動網路），再重新付款。」「付款沒有成功嗎？→ 請先不要再付款，聯絡 LINE 官方帳號 @uknow。」（被推翻：框放鈕上方、分兩框） |
+| W11-21 | 付款頁提示（業主同日對話，看過實際頁面截圖後定） | **平常畫面完全不變**，拿掉固定小字；只有「按過付款但沒完成又回到這頁」才在付款鈕**下方**顯示**一個框、兩組問答**：「付款頁沒有打開嗎？→ 請換另一個網路（Wi-Fi 或行動網路），再重新付款。」「付款沒有成功嗎？→ 請先不要再付款，聯絡 LINE 官方帳號 @uknow。」（被推翻：框放鈕上方、分兩框、第二組問句補「已收到刷卡通知」） |
 
 **主 session 定（續）**
 
@@ -82,10 +82,10 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
-| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | #583（head 1c9779bf） | 交件，CI 綠；審查與合併轉第 12 波 |
-| S2 審 | `session_01MQovbDZgXDvvbPFf9SbhvQ` | Opus | — | 審 #583 | 審查中，轉第 12 波 |
+| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | #583（head 626eb900） | ✅ 6033ef1b 收工 |
+| S2 審 | `session_01MQovbDZgXDvvbPFf9SbhvQ` | Opus | — | 審 #583 | 收工（1c9779bf → 626eb900 可合併） |
 | S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | #582（head e793d844） | 交件（draft，等 #583 合併後補註解）；晉升後才合，轉第 12 波 |
-| S4 審 | `session_01MQovbEwmLmiSESjKvs15Bq` | Opus | — | 審 #582 | 審查中，轉第 12 波 |
+| S4 審 | `session_01MQovbEwmLmiSESjKvs15Bq` | Opus | — | 審 #582 | 1a029279 可合併（晉升後）；待看 rebase 後的註解差異 |
 | S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
 | S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
