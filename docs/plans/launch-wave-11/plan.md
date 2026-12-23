@@ -33,6 +33,7 @@
 | W11-9 | #579 審查 P1-1：第 3 段接住 57014 後的告警等級（業主 2026-12-22 對話中就 1A／1B 答「照你建議」） | **1A 推 LINE**：57014 時改 error＋行動句，README〈補發漏發獎金〉加「發獎逾時」處理步驟；自癒補好後不自動標處理（沿 W10-10）（被推翻：維持 warning） |
 | W11-10 | 付款可觀測性四項的時程（業主 2026-12-23 對話中選「排進第 11 波」） | **排進第 11 波**：①記錄付款卡在哪一步 ②多次付款沒結果推 LINE ③付款前先顯示怎麼辦 ④客服排查卡（被推翻：留到第 12 波）。規劃書在 `git show origin/feature/payment-observability:docs/plans/payment-observability/plan.md`（S2 收尾時刪，之後從該分支歷史取） |
 | W11-11 | 付款可觀測性規劃 Q1～Q3 與測試帳號部署後驗證（業主 2026-12-23 對話中就 1A／2A／3A／4A 答「記錄並照建議進行」） | **1A** 與 #579 同一次晉升，R10 先交件則不互等（被推翻：一律分兩次）；**2A** LINE 沿用既有排程（被推翻：後端直接推）；**3A** 電信業者由客服問，附 7 天內查 log 的方法（被推翻：記 IP 反查）；**4A** 測試帳號部署後驗證排進本波＝S3，獨立小 PR，Sonnet 施工＋Opus 審查，正式站每次部署後＋每日一次（被推翻：只手動） |
+| W11-12 | S2 啟動方式（業主 2026-12-23 對話中就「要授權我這次例外，代您啟動 S2 施工嗎」答：「授權你代替我執行必要的施工」） | **例外一次**：業主授權主 session 代為啟動 S2，視同業主親打 `/tdd-implement payment-observability`。只限 S2 照已核准規劃施工；規劃有誤仍停手請裁，合併前獨立審查、晉升與正式站核准照舊由業主決定。日後其他工項仍要業主親打 |
 
 ## 1. 時程
 
@@ -65,7 +66,7 @@
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
-| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 開局準備 → 等業主親打 `/tdd-implement payment-observability` |
+| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 施工中（W11-12 授權代為啟動） |
 | S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
 | S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
@@ -86,6 +87,7 @@
 | 12/23 19:50 | 業主裁 **W11-11**（1A 2A 3A 4A，「記錄並照建議進行」）；開 S2、S3 | S2：業主在該 session 親打 `/tdd-implement payment-observability`；S3：先交規劃 |
 | 12/23 19:40 | S2 已帶入規劃檔並推分支（62e71433），主 session 核對內容一致後從 #578 移除重複資料夾。S3 交規劃 → 主 session 核准附 7 點：只留「Edge 部署煙霧通過後」與每日一次兩個自動觸發、dispatch 失敗不影響部署、secrets 只給探測 step、判準定案前不開 `CHECKOUT_PROBE_ENABLED` | S2 等業主親打；S3 交 PR → 獨立 Opus 審查；業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` 兩個 GitHub Secrets |
 | 12/23 21:00 | S3 #580 獨立審查先不合併（P1 2：判準太寬、`context.route` 遮蔽 CORS 失敗，[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7992148488)）→ 修完複核可合併（[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7993480391)）→ 合併 **36d9c1a5**。未驗：正式站付款頁內容、統一金流／Cloudflare 是否擋 runner、workflow 實跑。部署後自動觸發要等晉升 main 才生效；每日排程與手動從 develop 生效，受開關控制 | 業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` → 手動跑，摘要有「付款頁有打開」且 `card_field=True` 才設 `CHECKOUT_PROBE_ENABLED=true`；開後主 session 代跑查 `system_alerts`。S2 仍等業主啟動 |
+| 12/23 21:10 | 業主裁 **W11-12**，主 session 通知 S2 開工 | 等 S2 交 PR → 派獨立 Opus 審查 |
 
 ## 9. 第 12 波候選（本波新增）
 

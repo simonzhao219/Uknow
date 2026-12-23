@@ -55,7 +55,7 @@
 ## S2. 付款可觀測性（Opus，`/tdd-implement payment-observability`，`feature/payment-observability`）
 
 ```text
-工項 S2（W11-10、W11-11）。規劃已審、業主已裁，但**施工要等業主在你這個 session 親打 `/tdd-implement payment-observability`**——那是人審鎖，主 session 轉述不算。
+工項 S2（W11-10、W11-11）。規劃已審、業主已裁，但**施工要等業主在你這個 session 親打 `/tdd-implement payment-observability`**——那是人審鎖，主 session 轉述不算。**（已由 W11-12 例外授權代為啟動，見 plan.md §0；不必再等。）**
 開局只做準備，做完就停下等業主：
 1. `git checkout -B feature/payment-observability origin/develop`
 2. `git checkout origin/claude/uknow-wave-11-lead -- docs/plans/payment-observability`，獨立 commit `docs: 帶入付款可觀測性規劃書` 後 push（之後規劃檔以你的分支為準；主 session 會從 #578 移除同一資料夾，避免合併後殘留）
