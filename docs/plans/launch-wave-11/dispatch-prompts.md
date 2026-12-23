@@ -49,3 +49,41 @@
 要求：新 migration（基準寫在檔頭、逐行最小差異；重定義幾支就列幾支）；有 migration 的 rebase 後跑 `check-migration-versions.py`。同類掃描要涵蓋 Edge 端（`supabase/functions/api/` 對帳段遇 DB 57014 的處理）。不確定的根因／行為標「推論」與證據等級（R8 §4.1）。
 流程：`git checkout -B fix/payment-path-timeout-and-alert-lastline origin/develop`；/fix-bug 在對話內規劃＋自審一輪，**盤點表先 send_message 給主 session**（可能有要業主裁的）再施工；摘要寫進 PR 內文；完成 send_message 主 session（主 session 會派獨立審查）。
 ```
+
+---
+
+## S2. 付款可觀測性（Opus，`/tdd-implement payment-observability`，`feature/payment-observability`）
+
+```text
+工項 S2（W11-10、W11-11）。規劃已審、業主已裁，但**施工要等業主在你這個 session 親打 `/tdd-implement payment-observability`**——那是人審鎖，主 session 轉述不算。
+開局只做準備，做完就停下等業主：
+1. `git checkout -B feature/payment-observability origin/develop`
+2. `git checkout origin/claude/uknow-wave-11-lead -- docs/plans/payment-observability`，獨立 commit `docs: 帶入付款可觀測性規劃書` 後 push（之後規劃檔以你的分支為準；主 session 會從 #578 移除同一資料夾，避免合併後殘留）
+3. `npm ci`、裝 deno；讀 plan.md、review.md、progress.md 與規劃點名的檔
+4. 回覆業主一句：準備好了，請在這裡輸入 `/tdd-implement payment-observability`
+業主打了之後：照 plan §5 五階段、一支 PR。規劃有誤走逃生口（停手、send_message 主 session），不私改規劃。
+本工項**會動產品前端碼**（共用開頭的「不動前端」不適用），總 JS raw 只餘約 46 kB，超出先回報。
+動付款頁：送給統一金流的內容、建單、對帳、發獎一律不改；新增程式擲錯不得擋住付款。
+統一金流測試環境 12/24～1/4 維護，develop 驗不到測試付款頁，PR 內文列為未驗項。
+repo 是 public：不寫會員個資、IP、測試帳號的 Email 或密碼。
+完成 send_message 主 session（PR 號、紅綠燈 hash、偏離、未驗項），主 session 派獨立 Opus 審查後合併。
+```
+
+---
+
+## S3. 正式站付款頁部署後驗證（Sonnet，`fix/post-deploy-checkout-check`）
+
+```text
+工項 S3（W11-11 4A）。用業主的測試帳號，在正式站每次部署後＋每日一次，自動走「登入 → 結帳頁 → 按付款 → 統一金流付款頁有打開」，失敗推 LINE。
+**先規劃、不施工**：讀完現況後把規劃用 send_message 給主 session，主 session 審過才動工。不用 Plan Mode 工具，不落規劃檔。
+先讀：`.claude/rules/github-actions.md`（命名、頻率依據註記）、`.github/workflows/deploy-smoke.yml`（PayUni 閘門探測、LINE 告警、重試）、`deploy-supabase.yml`、`reconcile-payments.yml`、`e2e/`、`src/components/PaymentCheckout.tsx`、`supabase/README.md` 告警章節。
+硬條件：
+- **永遠不付款**：到統一金流付款頁就停，不填卡號、不送出。
+- 只對正式站的測試帳號；Email 與密碼只放 GitHub Secrets（由業主設定，列出 secret 名稱與手機可做的步驟），不寫進 repo、log、截圖、artifact。repo 是 public，log 人人可看：不印 token、表單內容、帳號。
+- 登入密碼失敗、測試帳號已有會籍等「探測本身壞了」要和「付款頁打不開」分開報，訊息說明該做什麼。
+- 每次會建一筆不付款的訂單：查清楚對對帳、過期、統計、後台清單、S2 的 `checkout_repeated_no_result` 告警（同一會員 30 分鐘 3 單）的影響，提出測試帳號不觸發該告警的作法。
+- GitHub runner 在美國，和台灣行動網路不同：綠燈只證明「登入到付款頁這條路徑沒壞」，抓不到 12/23 那種單一會員網路問題，文件要寫明。先評估統一金流會不會擋 runner（sandbox 曾間歇 403），避免誤報。
+- 與既有 smoke 的閘門探測有無重疊、放同一支還是新 workflow，照規則 8 判。
+規劃內容：作法、觸發時機、失敗分類與 LINE 文案、業主要做的步驟、測試、回滾、未驗項。
+自動測試與 workflow 檢查（`check-workflows.py`、`check-test-names.py`）要過。完成後主 session 派獨立 Opus 審查。
+```
