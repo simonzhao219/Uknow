@@ -36,6 +36,9 @@
 | W11-12 | S2 啟動方式（業主 2026-12-23 對話中就「要授權我這次例外，代您啟動 S2 施工嗎」答：「授權你代替我執行必要的施工」） | **例外一次**：業主授權主 session 代為啟動 S2，視同業主親打 `/tdd-implement payment-observability`。只限 S2 照已核准規劃施工；規劃有誤仍停手請裁，合併前獨立審查、晉升與正式站核准照舊由業主決定。日後其他工項仍要業主親打 |
 | W11-13 | 付款步驟紀錄的個資告知（業主 2026-12-24 對話中就 2A／2B 答「照你的建議。」，建議項＝2A） | **2A** 上正式站前在服務條款第十二條補一句：「為排查付款問題，UKNOW 會記錄您進入付款流程的步驟時間及瀏覽器資訊，並於 90 日後刪除。」由 S2 同一 PR 更新（被推翻：2B 不記瀏覽器資訊） |
 | W11-15 | 使用者看得到的改動（業主 2026-12-24 對話：「這次修改會改變使用者看到的東西嗎？如果會的話一定要讓我知道。」） | **固定規則**：任何會員、訪客或後台看得到的改動（文字、畫面、流程、通知、點數顯示），執行 session 在 PR 內文列「使用者看得到的改變」（沒有就寫「無」）並附改動前後畫面；主 session 合併前告知業主，晉升前再列一次總表 |
+| W11-16 | 晉升時點（業主 2026-12-24 對話答「三題都照你的建議」，本題建議＝1A） | **1A 等統一金流測試環境維護（12/24～1/4）結束後再晉升**，#579、#580、S2 一次上，`journey-full` 用真 sandbox 跑（取代 W11-11 1A 的「R10 先交件就不互等」；被推翻：提早上、改模擬付款） |
+| W11-17 | 服務條款版本（同上，建議＝2A） | **2A** 版本改 v4、日期填晉升當天；業主先給律師看過（文字、是否屬第十七條非重大變更、是否要通知既有會員）。**律師回覆前不晉升這一句**（被推翻：版本號不改直接上） |
+| W11-18 | S4 後台顯示（同上，建議＝3A） | **3A** 後台推薦樹對已裁事件顯示「已裁不補」、不計入獎金缺漏；會員看不到（被推翻：只寫手冊） |
 
 **主 session 定（續）**
 
@@ -68,13 +71,16 @@
 
 沿用第 10 波 §4（`git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/plan.md`，#570 合併後在 develop）：4a 人工核對（W6-38）；正式站 Edge 版本**不得**在核准前改變（核准前 v256）。動核心付款函式的 PR 一律晉升後才合（W9-25）；晉升 PR 開著時 develop 凍結（W10-3），**解凍條件**＝晉升 PR 合併 → 業主核准 `production` → deploy run success → 正式站 `/health` 的 sha 與 edgeVersion 核對無誤（合併本身不解凍）；Copilot 對晉升 PR 的 high 發現讀碼核實再定（W10-6、W10-12）；執行 session 審查後又改碼要請審查員複核差異（W10-9）。
 
+**本波晉升前另要核對**：①統一金流測試環境已恢復（官網公告＋sandbox 端點不再 403）②待晉升 commit 的排程 journey 結果與未關 issue 已判讀（R10 P2-2）③律師對服務條款那一句的回覆已收到，`src/content/termsOfService.ts` 版本行改 v4、日期＝晉升當天（W11-17）④向業主列「使用者看得到的改變」總表（W11-15）。
+
 ## 7. 執行 session 名冊（主 session 維護）
 
 | ID | session | 模型 | 分支 | PR | 狀態 |
 |---|---|---|---|---|---|
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
-| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 施工中（W11-12 授權代為啟動） |
+| S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 五階段完成、自審 P1 2 已修，準備開 PR |
+| S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | — | 規劃已核准，施工中（晉升後才合） |
 | S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
 | S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
@@ -97,6 +103,7 @@
 | 12/23 21:00 | S3 #580 獨立審查先不合併（P1 2：判準太寬、`context.route` 遮蔽 CORS 失敗，[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7992148488)）→ 修完複核可合併（[留言](https://github.com/simonzhao219/uknow/pull/580#issuecomment-7993480391)）→ 合併 **36d9c1a5**。未驗：正式站付款頁內容、統一金流／Cloudflare 是否擋 runner、workflow 實跑。部署後自動觸發要等晉升 main 才生效；每日排程與手動從 develop 生效，受開關控制 | 業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` → 手動跑，摘要有「付款頁有打開」且 `card_field=True` 才設 `CHECKOUT_PROBE_ENABLED=true`；開後主 session 代跑查 `system_alerts`。S2 仍等業主啟動 |
 | 12/23 21:10 | 業主裁 **W11-12**，主 session 通知 S2 開工 | 等 S2 交 PR → 派獨立 Opus 審查 |
 | 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）業主已裁 W10-15 → S4。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～4 綠；業主裁 **W11-13**；主 session 定 **W11-14**、開 S4 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
+| 12/24 05:05 | S4 規劃核准（裁決獨立成表、以事件為鍵；補充 7 點）。業主裁 **W11-16～18**，已通知 S2、S4 | S2 交 PR → 獨立審查；業主把條款那句給律師看；5:15 查統一金流查詢是否恢復 |
 
 ## 9. 第 12 波候選（本波新增）
 
