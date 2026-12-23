@@ -28,7 +28,8 @@ on:
     inputs:
       source:
         description: 觸發來源（deploy＝部署後自動觸發；manual 不推 LINE）
-        required: false
+        type: choice
+        options: [manual, deploy]
         default: manual
       expect_sha:
         description: 正式站前端應該是哪個 commit（留空＝不比對）
@@ -46,8 +47,8 @@ jobs:
   checkout-probe:
     if: inputs.source == 'manual' || vars.CHECKOUT_PROBE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    # 等間隔最多 35 分＋等前端版本最多 10 分＋探測兩次嘗試約 10 分。
-    timeout-minutes: 60
+    # 各 step 有自己的上限（先以 failure 收場、推得出 LINE）：等間隔 40＋探測 25＋安裝。
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read # 讀上一次探測的結束時間
@@ -60,16 +61,19 @@ jobs:
         uses: actions/checkout@v4
 
       - name: 安裝 Playwright
+        timeout-minutes: 5
         run: pip install "$(grep '^playwright==' e2e/requirements.txt)"
 
       - name: 等待與上一次探測的建單間隔
         id: wait
+        timeout-minutes: 40
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/probe-checkout.py wait
 
       - name: 跑付款頁探測（不付款）
         id: probe
+        timeout-minutes: 25
         if: steps.wait.outputs.skip != 'true'
         env:
           CHECKOUT_PROBE_EMAIL: ${{ secrets.CHECKOUT_PROBE_EMAIL }}
@@ -78,15 +82,16 @@ jobs:
           EXPECT_SHA: ${{ inputs.expect_sha }}
         run: python3 scripts/probe-checkout.py probe
 
-      # 手動觸發不推（人正在看）。探測 step 之外的失敗（安裝等）沒有輸出，走預設文案。
+      # 手動觸發不推（人正在看）。逾時、取消、安裝失敗等沒有輸出，走預設文案。
+      # 排隊中被較新的一次取代的 run 不會啟動任何 step，不推（README 有寫）。
       - name: 失敗時推送 LINE 告警
-        if: failure() && inputs.source != 'manual'
+        if: (failure() || cancelled()) && inputs.source != 'manual'
         continue-on-error: true
         uses: ./.github/actions/notify
         with:
           level: ${{ steps.probe.outputs.level || 'P2' }}
-          title: ${{ steps.probe.outputs.title || '付款頁探測 job 失敗' }}
-          body: ${{ steps.probe.outputs.body || '探測沒有跑到，詳見 run' }}
+          title: ${{ steps.probe.outputs.title || '付款頁探測無法執行' }}
+          body: ${{ steps.probe.outputs.body || '探測逾時、被取消或沒有跑到，詳見 run' }}
           run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           line_channel_token: ${{ secrets.LINE_CHANNEL_TOKEN }}
           line_to: ${{ secrets.LINE_ALERT_TO }}
