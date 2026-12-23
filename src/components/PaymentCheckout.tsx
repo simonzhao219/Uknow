@@ -55,14 +55,16 @@ import { StatusCallout } from './ui/status-callout';
 import { BreakableEmail } from './common/BreakableEmail';
 import { LINE_OFFICIAL_ACCOUNT_HANDLE, PROFILE_LOCKED_FIELDS } from '../utils/constants';
 
-/** 付款頁打不開時怎麼辦：固定小字與提示框共用同一份文案。 */
+/** 付款頁打不開時怎麼辦：固定小字與提示框共用同一份文案。用 span：<p> 的全域字級會蓋掉外層字級。 */
 function PaymentHelpText() {
   return (
     <>
-      <p>付款頁超過 1 分鐘沒打開？請換另一個網路（Wi-Fi 或行動網路），再重新開啟 Uknow 付款。</p>
-      <p>
+      <span className="block">
+        付款頁超過 1 分鐘沒打開？請換另一個網路（Wi-Fi 或行動網路），再重新開啟 Uknow 付款。
+      </span>
+      <span className="block">
         輸入過卡號或收到刷卡通知，請先不要再付，聯絡 LINE 官方帳號 {LINE_OFFICIAL_ACCOUNT_HANDLE}。
-      </p>
+      </span>
     </>
   );
 }
@@ -140,14 +142,16 @@ export function PaymentCheckout() {
   const renewal = subscriptionData?.renewal ?? null;
   const hasPendingWithdrawal = subscriptionData?.hasPendingWithdrawal ?? false;
 
-  // 付款提示框：有還沒結果的嘗試才顯示。畫面上已有其他提示（送單被拒、讀取失敗）時讓位，
-  // 免得與「付款已完成，開通處理中」互相矛盾；讓位時固定小字仍在。
+  // 付過補繳的人背景重抓失敗：畫面上的進度可能已過期，要明講（下方警示與付款提示框共用）。
+  const showStaleBackfillNotice = !!renewal?.hasPaidAnyBackfill && renewalFetchFailed;
+
+  // 付款提示框：有未完成的嘗試才顯示。畫面上已有其他提示時讓位，免得與「付款已完成，開通處理中」
+  // 互相矛盾；確認會員狀態期間也先不出（可能已付款、即將導走）。讓位時固定小字仍在。
   const hasOtherNotice =
     checkoutNotice !== null ||
+    suspensionPending ||
     serverProfileUnconfirmed ||
-    (!!pendingUser?.subscriptionEndDate &&
-      !isRenewalInfoLoading &&
-      (!renewal || renewalFetchFailed));
+    (!!pendingUser?.subscriptionEndDate && (!renewal || showStaleBackfillNotice));
   const showUnfinishedNotice = hasUnfinishedAttempt && !hasOtherNotice;
 
   // ✅ 新增：定期檢查用戶狀態（每 5 秒）
@@ -1080,7 +1084,7 @@ export function PaymentCheckout() {
 
               {/* plan §4 第 4 列：曾有資料、本次背景重整失敗。已付過補繳時
                   不得靜默降級——畫面上的進度可能已過期，明講並給重試。 */}
-              {renewal?.hasPaidAnyBackfill && renewalFetchFailed && (
+              {showStaleBackfillNotice && (
                 <StatusCallout
                   data-testid="backfill-progress-stale"
                   variant="warning"

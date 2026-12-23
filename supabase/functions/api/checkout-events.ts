@@ -95,8 +95,13 @@ export function makeCheckoutEventHandler(deps: CheckoutEventDeps) {
 export const REPEATED_CHECKOUT_SOURCE = 'checkout_repeated_no_result';
 const REPEATED_CHECKOUT_THRESHOLD = 3;
 const REPEATED_CHECKOUT_WINDOW_MS = 30 * 60 * 1000;
-/** 整段告警的時限：資料庫變慢時也不能拖住付款。 */
-const REPEATED_CHECKOUT_BUDGET_MS = 2000;
+/**
+ * 各步時限（合計 2 秒）：資料庫變慢時也不能拖住付款。分開計時，去重查詢卡住時寫入仍有自己的時間，
+ * 「查不到就照寫」才成立。
+ */
+const COUNT_TIMEOUT_MS = 800;
+const DEDUPE_TIMEOUT_MS = 500;
+const INSERT_TIMEOUT_MS = 700;
 
 /** LINE 只推 message 前 60 字：單號、次數、該做什麼、手冊小節都要在裡面。 */
 function repeatedCheckoutMessage(tradeNo: string, count: number): string {
@@ -107,7 +112,7 @@ function repeatedCheckoutMessage(tradeNo: string, count: number): string {
 }
 
 /**
- * best-effort：不擲錯，最多等 REPEATED_CHECKOUT_BUDGET_MS。
+ * best-effort：不擲錯，最多等 2 秒（三步時限合計）。
  *
  * 去重不用 logSystemAlertOnce：那支只看未處理的告警，標處理後同日會再推一次；這裡一人一天一則，
  * 不看 resolved_at。查詢與寫入之間有競態（兩分頁同時建單可能多一則），取捨同 logSystemAlertOnce。
@@ -117,8 +122,6 @@ export async function alertRepeatedCheckout(
   userId: string,
   tradeNo: string,
 ): Promise<void> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), REPEATED_CHECKOUT_BUDGET_MS);
   const logFailure = (stage: string, error: unknown) =>
     console.error(
       `[${REPEATED_CHECKOUT_SOURCE}] ${stage}失敗`,
@@ -133,7 +136,7 @@ export async function alertRepeatedCheckout(
       .in('status', ['pending', 'expired'])
       .is('payuni_response', null)
       .gt('created_at', new Date(Date.now() - REPEATED_CHECKOUT_WINDOW_MS).toISOString())
-      .abortSignal(abort.signal);
+      .abortSignal(AbortSignal.timeout(COUNT_TIMEOUT_MS));
     if (countError) return logFailure('計數', countError);
     if ((count ?? 0) < REPEATED_CHECKOUT_THRESHOLD) return;
 
@@ -144,7 +147,7 @@ export async function alertRepeatedCheckout(
       .eq('context->>user_id', userId)
       .eq('context->>tw_day', twDay)
       .limit(1)
-      .abortSignal(abort.signal);
+      .abortSignal(AbortSignal.timeout(DEDUPE_TIMEOUT_MS));
     // 查不到就照寫：多一則重複好過漏掉。
     if (dedupeError) logFailure('去重查詢', dedupeError);
     else if (existing?.length) return;
@@ -156,11 +159,9 @@ export async function alertRepeatedCheckout(
         message: repeatedCheckoutMessage(tradeNo, count),
         context: { user_id: userId, tw_day: twDay, tradeNo, order_count: count },
       })
-      .abortSignal(abort.signal);
+      .abortSignal(AbortSignal.timeout(INSERT_TIMEOUT_MS));
     if (insertError) logFailure('告警寫入', insertError);
   } catch (e) {
     logFailure('告警', e);
-  } finally {
-    clearTimeout(timer);
   }
 }
