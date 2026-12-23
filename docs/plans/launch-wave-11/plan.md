@@ -31,6 +31,7 @@
 | W11-7 | #579 獨立審查（P0 0／P1 1／P2 3／nit 4，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7924623607)） | 主 session 定：P2-1～3、nit 1～4 同 PR 修，改完請審查員複核差異。**W11-5 的理由更正**：接住 57014 後 `statement_timeout` 不再觸發，但 `lock_timeout` 仍有效（每次等鎖最多 8 秒），不是「無上限等鎖」；分類結論不變。P1-1（業主裁見 W11-9）：第 3 段 57014 告警是否由 warning 改 error（推 LINE）＋行動句——審查實測鎖競爭持續時自癒也逾時、首次發獎閘門的 error 會隨回滾消失 |
 | W11-8 | S1 同類掃描第四處：Edge 付款失敗標 `failed` 的 update 沒接 `error`；notify／return 把整包 PayUni 解密回應寫進 Edge log | 主 session 定：前者本 PR 補 `console.error`，線上是否中招（PostgREST 42703）待業主在場代跑查詢；後者列第 12 波候選 |
 | W11-9 | #579 審查 P1-1：第 3 段接住 57014 後的告警等級（業主 2026-12-22 對話中就 1A／1B 答「照你建議」） | **1A 推 LINE**：57014 時改 error＋行動句，README〈補發漏發獎金〉加「發獎逾時」處理步驟；自癒補好後不自動標處理（沿 W10-10）（被推翻：維持 warning） |
+| W11-10 | 付款可觀測性四項的時程（業主 2026-12-23 對話中選「排進第 11 波」） | **排進第 11 波**：①記錄付款卡在哪一步 ②多次付款沒結果推 LINE ③付款前先顯示怎麼辦 ④客服排查卡（被推翻：留到第 12 波）。規劃書 `../payment-observability/plan.md` |
 
 ## 1. 時程
 
@@ -48,6 +49,7 @@
 | ID | 流程／分支 | 模型 | 撞檔 |
 |---|---|---|---|
 | S1 金流 57014 盤點＋告警最後防線（W10-12、W10-6(a)） | `/fix-bug`，`fix/payment-path-timeout-and-alert-lastline` | Opus＋獨立審查 | 新 migration（重定義盤點①類函式、`log_system_alert`）、Deno DB 測試、`supabase/README.md` 告警章節 |
+| S2 付款可觀測性（W11-10） | `/tdd-implement`，`feature/payment-observability` | Opus＋獨立審查 | `PaymentCheckout.tsx`、`PaymentResult.tsx`、`index.ts`、新 migration（重定義 `resolve_order_open_alerts`）、`supabase/README.md`、規格書 §6／§15 |
 | R10 補修 | 待 R10 交件 | 待定 | 待定 |
 | R11 | 審查 session | Opus | 本波晉升後開；兼 `launch-wave-10/` 退場（R10 §6.2） |
 
@@ -73,11 +75,11 @@
 | 12/22 04:25 | #579 獨立審查：先不合併（P1 1）。S1 修完 P2／nit（head 63e0a7b5，紅 80cfc78b／綠 63e0a7b5）。主 session 定 **W11-7、W11-8** | 業主裁 P1-1、在場時代跑兩站查詢（`log_min_messages`、付款失敗單狀態分布）→ S1 改 → 複核 → 合 |
 | 12/22 11:22 | 業主裁 **W11-9**。S1 完成（紅 b9783bca／綠 87358675，CI 全綠）。S1 查出付款失敗標 failed 的 42703 是 PostgREST v14.1～14.3 的問題、14.4 起正常（S1 本機實測），線上版本未確認。請審查員複核 `afd9f7d8..87358675`。兩站唯讀查詢因核准視窗被 worker 重啟關掉、未跑 | 等複核 → 合 #579；業主在場時代跑兩站查詢（不擋合併） |
 | 12/22 11:45 | #579 複核可合併（87358675；P2-4 手冊漏查推薦連結，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7935735651)）→ S1 補 README（673bca23，主 session 核對差異只有文件＋統計檔）→ 合併 **486fa80c**。晉升時帶 migration `20261222000001` | 確認 develop 部署；等 R10 交件 → 晉升；業主在場時代跑兩站查詢（PostgREST 版本、`log_min_messages`、付款失敗單狀態分布） |
-| 12/23 18:45 | develop 部署 #579 成功（run 50966929513，migration 已套、`/health` sha 相符）。**正式站唯讀查詢完成**：PostgREST **14.5**（不在 42703 有問題的 14.1～14.3）、`log_min_messages`＝warning（WARNING 會進 postgres log）、`payment_orders` completed 53／expired 9／failed 5／pending 5，failed 全有回應內容。develop 那邊未查。**付款連線事件**（業主回報影片）：同一會員 12/23 17:21～17:27 建單 5 次皆 200（iPhone Safari／Google App、台灣大哥大同一 IP），無 return／notify；18:07 對帳 5 筆皆 notFound、正控正常。最近一次付款成功是 12/15，其後另有 12/16 一位會員建單 1 次未付。12/08 → 現行 main 的付款頁與送 PayUni 內容無差異；容器以假資料 POST `/api/upp` 皆 1.2 秒內 200（不證明真訂單可開）。原因未定 | 等業主以任一裝置測真訂單能否開付款頁，或向 PayUni 查 5 筆；原因確定後把 §9 付款可觀測性四項交業主裁 |
+| 12/23 18:45 | develop 部署 #579 成功（run 50966929513，migration 已套、`/health` sha 相符）。**正式站唯讀查詢完成**：PostgREST **14.5**（不在 42703 有問題的 14.1～14.3）、`log_min_messages`＝warning（WARNING 會進 postgres log）、`payment_orders` completed 53／expired 9／failed 5／pending 5，failed 全有回應內容。develop 那邊未查。**付款連線事件**（業主回報影片）：同一會員 12/23 17:21～17:27 建單 5 次皆 200（iPhone Safari／Google App、台灣大哥大同一 IP），無 return／notify；18:07 對帳 5 筆皆 notFound、正控正常。最近一次付款成功是 12/15，其後另有 12/16 一位會員建單 1 次未付。12/08 → 現行 main 的付款頁與送 PayUni 內容無差異；容器以假資料 POST `/api/upp` 皆 1.2 秒內 200（不證明真訂單可開）。原因未定 | 等業主以任一裝置測真訂單能否開付款頁，或向 PayUni 查 5 筆；原因確定後把付款可觀測性四項交業主裁 |
+| 12/23 19:00 | 業主以 Android（Edge、中華電信）18:49 測正式站：統一金流付款頁可開，非全面故障；客人那次原因仍未定。統一金流官網公告（至 12/22）無 12/23 異常；測試環境 12/24～1/4 維護。業主裁 **W11-10**；規劃書寫成、四視角審查 P0 0，P1 已修訂 | 業主裁規劃 §6 三題並核准 → 開 S2 |
 
 ## 9. 第 12 波候選（本波新增）
 
-- 付款可觀測性（12/23 連線事件，待業主裁）：①記錄送出付款、離站、中途返回（含瀏覽器與電信）；②同一人短時間多次建單無結果推 LINE；③付款頁卡住提示，須在送出前就顯示（影片中 iPhone 送出後倒數停住，Chromium 模擬則會續跳，iOS 未實測）；④客服排查卡與給 PayUni 的訊息範本。
 - notify／return 在訂單處理失敗時把整包 PayUni 解密回應 `JSON.stringify` 進 Edge log（W11-8）：評估收斂成單號＋狀態。
 - 自癒補好後自動核銷「發獎逾時」告警：本波依 W10-10 口徑不做，視實際推播量再議。
 - 本波未收的其餘候選見 §A-1。
