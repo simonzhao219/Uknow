@@ -128,7 +128,8 @@ def small_phone_screen(page):
 
 @when("I scroll the pay button into view")
 def scroll_to_pay_button(payment_checkout_page):
-    payment_checkout_page.pay_button().scroll_into_view_if_needed()
+    # scroll_into_view_if_needed 在鈕已可見時不會捲，量到的會是首屏；這裡要真的捲過去。
+    payment_checkout_page.pay_button().evaluate("el => el.scrollIntoView({ block: 'center', behavior: 'instant' })")
 
 
 @when("the PayUni page has opened")

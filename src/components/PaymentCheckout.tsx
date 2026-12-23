@@ -55,6 +55,18 @@ import { StatusCallout } from './ui/status-callout';
 import { BreakableEmail } from './common/BreakableEmail';
 import { LINE_OFFICIAL_ACCOUNT_HANDLE, PROFILE_LOCKED_FIELDS } from '../utils/constants';
 
+/** 付款頁打不開時怎麼辦：固定小字與提示框共用同一份文案。 */
+function PaymentHelpText() {
+  return (
+    <>
+      <p>付款頁超過 1 分鐘沒打開？請換另一個網路（Wi-Fi 或行動網路），再重新開啟 Uknow 付款。</p>
+      <p>
+        輸入過卡號或收到刷卡通知，請先不要再付，聯絡 LINE 官方帳號 {LINE_OFFICIAL_ACCOUNT_HANDLE}。
+      </p>
+    </>
+  );
+}
+
 export function PaymentCheckout() {
   console.log('PaymentCheckout: Component rendering');
 
@@ -108,7 +120,7 @@ export function PaymentCheckout() {
 
   // 付款嘗試只認目前登入的會員（session 的 uid）；讀到 session 前是 null，不判斷。
   const [accountId, setAccountId] = useState<string | null>(null);
-  const { beginAttempt } = useCheckoutAttempt(accountId);
+  const { hasUnfinishedAttempt, beginAttempt } = useCheckoutAttempt(accountId);
 
   const { setUser, ingestProfile } = useContext(UserContext);
   const funnelLogout = useFunnelLogout();
@@ -127,6 +139,16 @@ export function PaymentCheckout() {
   } = useSubscription();
   const renewal = subscriptionData?.renewal ?? null;
   const hasPendingWithdrawal = subscriptionData?.hasPendingWithdrawal ?? false;
+
+  // 付款提示框：有還沒結果的嘗試才顯示。畫面上已有其他提示（送單被拒、讀取失敗）時讓位，
+  // 免得與「付款已完成，開通處理中」互相矛盾；讓位時固定小字仍在。
+  const hasOtherNotice =
+    checkoutNotice !== null ||
+    serverProfileUnconfirmed ||
+    (!!pendingUser?.subscriptionEndDate &&
+      !isRenewalInfoLoading &&
+      (!renewal || renewalFetchFailed));
+  const showUnfinishedNotice = hasUnfinishedAttempt && !hasOtherNotice;
 
   // ✅ 新增：定期檢查用戶狀態（每 5 秒）
   useEffect(() => {
@@ -1365,6 +1387,23 @@ export function PaymentCheckout() {
                 </>
               )}
             </Button>
+
+            {/* 送出後畫面可能停住，所以這兩句在按付款之前就要看得到，不收合。外層常駐、只換內容，
+                讀屏才會念；播報交給外層，提示框自己的 role="status" 拿掉以免念兩次。 */}
+            <div aria-live="polite" data-testid="payment-help">
+              {showUnfinishedNotice ? (
+                <StatusCallout
+                  variant="warning"
+                  role="none"
+                  title="付款頁沒有打開嗎？"
+                  description={<PaymentHelpText />}
+                />
+              ) : (
+                <div className="text-sm text-muted-foreground">
+                  <PaymentHelpText />
+                </div>
+              )}
+            </div>
 
             {suspensionPending && (
               <p className="text-sm text-center text-muted-foreground" role="status">
