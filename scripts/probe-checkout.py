@@ -101,6 +101,13 @@ def seconds_to_wait(runs: list[dict], current_run_id: str, now: float) -> int:
     return int(wait + 0.999)
 
 
+def required_wait(runs: list[dict], current_run_id: str, attempt: int, now: float) -> int:
+    """Re-run 沿用同一個 run id，前一次嘗試建的單在清單裡查不到——一律等滿間隔。"""
+    if attempt > 1:
+        return SPACING_SECONDS
+    return seconds_to_wait(runs, current_run_id, now)
+
+
 def judge_gateway(url: str, status: int | None, markers: dict[str, bool]) -> str | None:
     """按付款後最後停在哪一頁 → 失敗代碼；None＝付款頁有打開。"""
     parsed = urlparse(url)
@@ -340,7 +347,12 @@ def cmd_wait() -> int:
         )
         with urllib.request.urlopen(request, timeout=30) as response:
             runs = json.load(response)["workflow_runs"]
-        wait = seconds_to_wait(runs, os.environ.get("GITHUB_RUN_ID", ""), datetime.now(timezone.utc).timestamp())
+        wait = required_wait(
+            runs,
+            os.environ.get("GITHUB_RUN_ID", ""),
+            int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")),
+            datetime.now(timezone.utc).timestamp(),
+        )
     except Exception:  # noqa: BLE001
         _summary("讀不到先前的探測紀錄，保守等滿間隔")
         wait = SPACING_SECONDS
@@ -349,7 +361,7 @@ def cmd_wait() -> int:
         _write("GITHUB_OUTPUT", "skip=true")
         return 0
     if wait > 0:
-        _summary(f"距上一次探測不足 31 分鐘，等待 {wait} 秒")
+        _summary(f"距上一次探測不足 31 分鐘（或本次是重跑），等待 {wait} 秒")
         time.sleep(wait)
     return 0
 

@@ -154,3 +154,8 @@ def test_spacing_waits_until_31_minutes_after_last_run():
     assert probe.seconds_to_wait(runs, "9", now + 60) == probe.SPACING_SECONDS - 60
     assert probe.seconds_to_wait(runs, "1", now + 60) == 0  # 自己與被跳過的不算
     assert probe.seconds_to_wait([], "9", now) == 0
+
+
+def test_rerun_waits_full_spacing_even_with_no_visible_runs():
+    assert probe.required_wait([], "9", 2, 0.0) == probe.SPACING_SECONDS
+    assert probe.required_wait([], "9", 1, 0.0) == 0
