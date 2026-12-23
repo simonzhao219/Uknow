@@ -48,6 +48,7 @@ import {
   isRegistrationLocked,
 } from '../utils/registrationFlow';
 import { useSubscription } from '../hooks/useSubscription';
+import { useCheckoutAttempt } from '../hooks/useCheckoutAttempt';
 import { useRetryFocus } from '../hooks/useRetryFocus';
 import { LoadErrorCallout } from './common/LoadErrorCallout';
 import { StatusCallout } from './ui/status-callout';
@@ -104,6 +105,10 @@ export function PaymentCheckout() {
   >(null);
   // 續約者的個資極少變動：預設摺疊成一行摘要，點開才看明細（首購維持全展開）。
   const [profileExpanded, setProfileExpanded] = useState(false);
+
+  // 付款嘗試只認目前登入的會員（session 的 uid）；讀到 session 前是 null，不判斷。
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const { beginAttempt } = useCheckoutAttempt(accountId);
 
   const { setUser, ingestProfile } = useContext(UserContext);
   const funnelLogout = useFunnelLogout();
@@ -245,6 +250,7 @@ export function PaymentCheckout() {
           navigate('/login', { replace: true });
           return;
         }
+        setAccountId(session.user?.id ?? null);
 
         try {
           const result = await fetchProfileForSession(session, {
@@ -337,6 +343,7 @@ export function PaymentCheckout() {
           }, 500);
           return;
         }
+        setAccountId(session.user?.id ?? null);
         // 快照沒有停權欄位（W5-5）：背景以 /profile 確認，回來前付款鈕停用；
         // 暫時讀不到就不擋（後端 prepare 的 403 兜底）。
         confirmServerProfile(session, !!userData.subscriptionEndDate);
@@ -765,6 +772,7 @@ export function PaymentCheckout() {
 
         document.body.appendChild(form);
         console.log('PaymentCheckout: Submitting form to PayUni:', result.data.mode);
+        beginAttempt(session.user?.id, result.data.tradeNo);
         form.submit(); // 提交後會跳轉到 PayUni
       } else {
         showToast(

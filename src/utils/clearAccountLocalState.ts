@@ -5,6 +5,7 @@
 // 不清邀請 token／待用推薦碼（訪客帶進來的，登出不該丟）、也不清與帳號無關的偏好
 // （首頁檢視模式、推薦網路排序、QR 分頁、公告已讀）。
 import { resetAnalytics } from './analytics/analyticsRuntime';
+import { CHECKOUT_ATTEMPT_KEY } from './checkoutTrace';
 import { clearProfileDraft } from './formDraft';
 
 /** 含個資或會被下一位使用者誤用的 localStorage 鍵。 */
@@ -13,6 +14,8 @@ const ACCOUNT_KEYS = [
   'withdrawalBankData',
   // 註冊／結帳流程暫存的個資 JSON。
   'pendingUser',
+  // 還沒結果的付款嘗試（會員 id＋單號；留著會讓下一位看到「付款頁沒有打開」）。
+  CHECKOUT_ATTEMPT_KEY,
   // 升版前的殘留鍵（write-only、零讀者）。
   'user',
   'pendingSession',

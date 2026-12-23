@@ -21,14 +21,47 @@ export interface CheckoutAttempt {
 export const CHECKOUT_ATTEMPT_KEY = 'uknow:checkout-attempt';
 export const CHECKOUT_ATTEMPT_TTL_MS = 24 * 60 * 60 * 1000;
 
-export function sendCheckoutEvent(_tradeNo: string, _step: CheckoutStep, _beacon?: Beacon): void {
-  void buildApiUrl;
+function defaultBeacon(url: string, body: string): boolean {
+  return navigator.sendBeacon(url, body);
 }
 
-export function saveCheckoutAttempt(_userId: string, _tradeNo: string): void {}
-
-export function readCheckoutAttempt(_userId: string): CheckoutAttempt | null {
-  return null;
+export function sendCheckoutEvent(
+  tradeNo: string,
+  step: CheckoutStep,
+  beacon: Beacon = defaultBeacon,
+): void {
+  try {
+    beacon(buildApiUrl('/payuni/checkout-event'), JSON.stringify({ tradeNo, step }));
+  } catch {
+    // 不支援 beacon 或被擋：少一筆診斷紀錄，付款照常。
+  }
 }
 
-export function clearCheckoutAttempt(): void {}
+export function saveCheckoutAttempt(userId: string, tradeNo: string): void {
+  try {
+    const attempt: CheckoutAttempt = { userId, tradeNo, at: Date.now() };
+    localStorage.setItem(CHECKOUT_ATTEMPT_KEY, JSON.stringify(attempt));
+  } catch {
+    // 無痕模式寫不進去：回來時不會出現提示框，固定小字仍在。
+  }
+}
+
+/** 這位會員 24 小時內、還沒有結果的付款嘗試；沒有、毀損、過期或屬於別人都回 null。 */
+export function readCheckoutAttempt(userId: string): CheckoutAttempt | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHECKOUT_ATTEMPT_KEY) ?? 'null');
+    if (typeof raw?.tradeNo !== 'string' || typeof raw.at !== 'number') return null;
+    if (raw.userId !== userId || Date.now() - raw.at >= CHECKOUT_ATTEMPT_TTL_MS) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function clearCheckoutAttempt(): void {
+  try {
+    localStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
+  } catch {
+    // 清不掉無妨：24 小時後失效。
+  }
+}
