@@ -71,6 +71,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `repair_orphaned_payments` / `repair_orphaned_claim_rewards` / `repair_orphaned_forfeitures` | 付款／任務續約／新約清帳本的自癒補償。**必須帶 `p_user_id` 逐人呼叫**（Edge `repairOrphanedPaymentsBestEffort`）；null 全量路徑一個交易跨多位會員會與線上付款互鎖，第 7 波 S4 起擲 `U6R02`。前兩支的候選閘門＝`referral_heal_gate_ok`，與後台查帳同一規則（第 9 波 S4）：付款人或第 1、2 代的推薦人在事件後才變動／實際寫入、或第 1、2 代推薦人與推薦邊不一致 → 整筆不補（含缺推薦碼的修復）。`repair_orphaned_payments` 跑完若該會員仍「有已完成付款卻無推薦碼」，寫 error【推薦碼未建立・請開 Claude 補建】（`kind=referral_code_missing`；同會員寫過、且其後沒有新付款就不再寫，**不論是否已標處理**——見〈補建推薦碼〉，第 9 波 S9） |
 | `referral_event_gate` / `referral_heal_gate_ok` | 事件能否依現況推薦鏈判定的唯一規則（回 null 或 `changed_after`／`referrer_mismatch`），後台 `admin_referral_evaluate_event` 與兩支自癒共用；後者以 `referral_award_chain` 取收獎人。供內部呼叫；不授權 anon／authenticated（service_role 依 default privileges 持有）。兩支自癒在候選查詢與迴圈內取鎖後各判一次，同一次呼叫內前一筆補綁推薦人後，後續單照擋 |
 | `log_referral_reward_gated` | 首次發獎被閘門擋下的 error 告警（第 9 波 S9；第 10 波 S1 擴及任務續約，5 參數 `p_claim_id default null`）：`kind=reward_gated`、`reason`（`changed_after`／`referrer_mismatch`／`gate_error`）、`recipients`。付款：`source=apply_referral_side_effects`、同事件（`referee`＋`subscription_id`）未處理就不重寫；任務續約：`source=claim_referral_king_reward`（與同 source 的發獎失敗告警以 `kind` 區分）、context 帶 `claim_id`、同 `claim_id` 未處理就不重寫。該事件已有任一代獎金列就不寫；寫入失敗退回精簡版（`degraded=true`）——完整版與精簡版都直接 insert `system_alerts`（不經吞錯的 `log_system_alert`，退路才接得到；付款第 10 波 S3、任務續約 S1）。訊息結尾兩口徑同句「目前不發放；推薦資料修好後自癒可能自動補發，告警仍須人工核銷」；`gate_error` 的括號句寫後台「可能顯示『缺漏』」。context 沒有 `amount`／`generation`／`beneficiary`。處理見〈補發漏發獎金〉 |
+| `rule_reward_no_pay` / `revoke_reward_no_pay` / `reward_ruling_preview` | 業主裁「不補」的記錄、撤回與裁決前唯讀預覽（第 11 波 S4；步驟見〈裁「不補」〉）。裁決存 `referral_reward_rulings`，以訂閱或 `claim_id` 為鍵、同事件最多一筆有效；`referral_reward_ruled_no_pay` 是發獎、自癒、告警共用的唯一查詢。`pay_referral_generations` 遇裁決回 `{no_pay_ruling}`（沒有推薦人回空陣列），不擲錯也不告警；只給 service_role 與 SQL Editor，anon／authenticated 無權 |
 | `log_referral_reward_failure` | 三代獎金沒發出的 error 告警（訊息含單號／第幾代／點數／推薦碼／下一步；補發步驟見〈補發漏發獎金〉） |
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、57014 逾時或被取消、其他系統錯誤），不讓 sqlerrm 進 message |
@@ -164,7 +165,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 （`context.kind=reward_gated`，第 9 波 S9；任務續約第 10 波 S1）——付款（或任務續約領取）後推薦關係有變動（`reason=changed_after`）、
 推薦人資料兩處不一致（`referrer_mismatch`）或閘門判定出錯（`gate_error`），三代一筆都沒發，**一律走第 2 步交業主裁**。
 資料維持原狀時自癒不會補；但暫時性的 `gate_error` 消失、或推薦資料修好（例如補回推薦連結）後，會員下次載入個人頁時自癒依現況重判，
-可判定就**自動補發**，告警不會自行消失——補發後照第 4 步核銷（W10-6；業主 2026-12-19 Q4 維持）。`gate_error` 在後台沒有對應標籤（查帳依現況重判，
+可判定就**自動補發**（業主已裁「不補」並照〈裁「不補」〉記下的除外，第 11 波 S4），告警不會自行消失——補發後照第 4 步核銷（W10-6；業主 2026-12-19 Q4 維持）。`gate_error` 在後台沒有對應標籤（查帳依現況重判，
 可能顯示「缺漏」），以告警為準，不要因後台寫「缺漏」就直接補。該事件若當初已發過部分代數（例如只補了第 1 代），之後被擋時其餘各代
 **不另告警**，以後台推薦樹為準。
 
@@ -172,13 +173,15 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 
 **已知限制（W9-24）**：某位有推薦碼的會員 R 的「會員資料推薦人」與推薦邊不一致時（`reason=referrer_mismatch`），R 推薦的會員（R 為第 1 代）
 與其推薦的會員（R 為第 2 代）**每一筆付款（含續約）都會被擋、逐筆推一則**，直到把 R 修成一致——依〈補寫推薦連結〉以會員資料為準補寫
-推薦邊（或依業主裁示改會員資料），修好後各筆依第 2 步判定補發。預設推薦人帳號若處於此狀態，每筆首購補綁都會被擋，優先處理。
+推薦邊（或依業主裁示改會員資料）。修好後自癒會重判，通過才自動補發；仍被時間條件擋住的不會補；已裁不補的不會補發。裁決逐筆記，
+沒裁到的那幾筆修好後照舊自動補。預設推薦人帳號若處於此狀態，每筆首購補綁都會被擋，優先處理。
 他們領取推薦王 credit（任務續約）的三代獎金同樣會被擋（第 10 波 S1）。
 **已知限制（第 10 波 S1）**：任務續約的閘門與發獎是兩個語句、不鎖領取者的會員資料列（付款路徑先鎖會員資料再鎖訂閱，領取已先鎖訂閱，
 再鎖會員資料會反序互鎖）。毫秒級視窗內若有人同時改推薦人，判定與發放可能看到不同快照（同付款路徑的已知限制，W9-15）。
 
 **會員詢問（客服口徑，W9-21）**：被擋的事件推薦人看不到這筆獎金（任務進度照常會動）。裁決前回「這筆獎金審核中」；
-原因涉及其他會員的推薦關係變動，**僅供內部、不對會員說**。業主裁補並補完後回「審核完成，獎金已入帳」；裁不補回「審核完成，這筆付款不符合發放條件」。
+原因涉及其他會員的推薦關係變動，**僅供內部、不對會員說**。業主裁補並補完後回「審核完成，獎金已入帳」；裁不補要**先照〈裁「不補」〉記進系統**，
+再回「審核完成，這筆付款不符合發放條件」——只標處理沒記裁決，資料修好後點數仍會入帳，與這句矛盾。
 任務續約（告警寫「任務續約 <8 碼>」）改用「這筆任務獎勵還在確認，確認後會通知您」，與提領「審核中」無關、不要混用；收尾回「確認完成，獎金已入帳」
 或「確認完成，這筆不符合發放條件」（業主 2026-12-19 Q5）。
 
@@ -197,10 +200,12 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 
 2. 先在後台推薦樹打開這位付款人（`referee`；任務續約為領取者），看該筆付款（或該筆任務續約）三代的判定：**「無法判定」**（付款後推薦人或推薦連結變過、
    含晚到開通（推薦人在付款後才實際寫入）、或付款單找不到訂閱）就停下回報業主——現況推薦關係已不是付款當下的樣子，照現況補可能補給換線後的新推薦人。
-   資料維持原狀時，自癒對「無法判定」的事件同樣不補（同一閘門）；資料修好後自癒可能已自動補發（見本節開頭）。兩種情形告警都不會自行消失：業主裁「不補」就直接跳到第 4 步標處理，並在回報裡註記原因；
+   資料維持原狀時，自癒對「無法判定」的事件同樣不補（同一閘門）；資料修好後自癒可能已自動補發（見本節開頭）。兩種情形告警都不會自行消失：業主裁「不補」就照下面〈裁「不補」〉記下裁決（會一併標處理），**不要只標處理**；
    任務續約的 `gate_error` 告警若 `context.recipients` 為 null，代表當時收獎人查詢本身出錯（閘門一律擋）：先以 `referral_award_chain` 重查，第 1 代為 null（領取者沒有推薦人）就無錢可補，直接第 4 步核銷；
    裁「照現況補」才走第 3 步。
    **`reason=gate_error` 的【判定】告警一律視同「無法判定」停下回報業主**——後台此時可能顯示「缺漏」而非「無法判定」，不要依後台字面直接補（見本節開頭）。
+   後台顯示「缺漏」也可能是業主已裁不補的那筆：先查 `select * from public.referral_reward_rulings where referee_user_id = '<referee>' and revoked_at is null;`，
+   對得上這筆就停手，不補。
    不是無法判定，才以 `referral_award_chain` 回的收獎人為準（`beneficiary` 只是第 1 代；第 2、3 代不要自己沿
    `referral_edges` 找——chain 與發獎函式同一套讀法與成環停發條件）：
 
@@ -219,23 +224,59 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    ```
 
 3. 沒有就依同一冪等鍵補一列（點數取 context 的 `amount`）。冪等唯一索引保證自癒與人工任一方先寫，另一方撞索引、
-   不會重複發：
+   不會重複發。最後一行是前置條件：**插入 0 列＝業主已裁不補**，停手；業主改裁要補，先照〈裁「不補」〉撤回再跑：
 
    ```sql
    insert into public.reward_transactions
      (user_id, type, amount, generation, referee_user_id, subscription_id, source_claim_id,
       description, referee_name, referee_referrer_name)
-   values ('<beneficiary>', 'referral_reward', <amount>, <generation>, '<referee>',
+   select '<beneficiary>', 'referral_reward', <amount>, <generation>, '<referee>',
            '<subscription_id>', null, '推薦獎勵（第 <generation> 代，人工補發）',
            (select name from public.profiles where id = '<referee>'),
-           <第 1 代填 null；第 2、3 代填第 1 代推薦人的姓名>);
+           <第 1 代填 null；第 2、3 代填第 1 代推薦人的姓名>
+    where not public.referral_reward_ruled_no_pay('<subscription_id>', null);
    ```
 
-   任務續約路徑改成 `subscription_id` 填 null、`source_claim_id` 填 context 的 `claim_id`。
+   任務續約路徑改成 `subscription_id` 填 null、`source_claim_id` 填 context 的 `claim_id`，最後一行改 `(null, '<claim_id>')`。
    被擋告警（`kind=reward_gated`）的 context 沒有 `amount`／`generation`／`beneficiary`：點數取
    `select referral_reward_amount from public.reward_config where id = true`，收獎人與代數取第 2 步 `referral_award_chain`。
 
-4. 標成已處理：`update public.system_alerts set resolved_at = now() where id = <告警 id>;`
+4. 標成已處理：`update public.system_alerts set resolved_at = now() where id = '<告警 id>';`
+   這只表示告警看過了，**不等於裁「不補」**。
+
+### 裁「不補」
+
+業主裁不補時照這裡做（第 11 波 S4；W10-15）。系統以事件為單位記下裁決，之後推薦資料怎麼變，自癒都不發這筆的三代獎金；
+推薦碼、推薦連結、任務計數、推薦王照常補，同一會員的其他付款與任務續約不受影響。只收兩種告警：【獎金未發・請開 Claude **判定**】，
+以及「發獎逾時」中閘門目前仍不放行的。【獎金未發・請開 Claude **補發**】是系統發放失敗、屬於應發，會被拒絕。
+
+1. 先預覽（唯讀），把會員、付款時間、金額、被擋原因、已發獎金回報業主：
+
+   ```sql
+   select * from public.reward_ruling_preview('<告警 id>');
+   ```
+
+   0 列＝不是可裁的告警。`gated_reason` 是當時原因，`gate_now` 是現況（null＝已放行，會員下次載入個人頁就會補，要裁得快）；
+   `existing_rewards` 不是 `[]` 就停下回報業主；`active_ruling_id` 有值＝已裁過。
+2. 業主同意後執行；第二個參數照抄預覽的 `identifier`（付款＝單號、任務續約＝完整 `claim_id`、查無單號＝訂閱 id），第三個寫原因：
+
+   ```sql
+   select public.rule_reward_no_pay('<告警 id>', '<identifier>', '<業主裁決日期與原因>');
+   ```
+
+   對不上、已有獎金入帳、或不是可裁的告警都會報錯，**什麼都不寫**。「正被其他作業使用」（`55P03`）＝付款或自癒正在跑，同樣沒寫入，稍後重跑。
+   成功時同事件的【判定】告警一併標處理；重複執行回 `already_ruled: true`。「發獎逾時」告警**不會**被標掉，任務、推薦碼、推薦連結核對完再照第 4 步核銷。
+   以前只標處理、沒記裁決的，用同一則告警 id 補記即可。
+
+**撤回**（業主改裁要補）：
+
+```sql
+select public.revoke_reward_no_pay(
+  (select id from public.referral_reward_rulings where identifier = '<identifier>' and revoked_at is null),
+  '<identifier>', '<改裁日期與原因>');
+```
+
+回傳的 `gate_now` 為 null＝會員下次載入個人頁自癒就會補；有值＝仍被擋，要補走上面第 3 步。裁決紀錄保留（`revoked_at`、`revoke_note`）。
 
 ### 發獎逾時（【獎金可能未發・請開 Claude 核對】）
 
@@ -262,7 +303,8 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    **已補齊**＝有推薦碼、`referral_award_chain` 每一代有收獎人（`stop_reason='none'`）的都有獎金列、任務有配對紀錄、
    推薦連結等於 `referrer_id`（查無列或指向別人都算缺）。`referrer_id` 為 null（沒有推薦人）時本來就沒有獎金、任務與推薦連結，只看推薦碼。已補齊 → 照上面主流程第 4 步核銷（告警不會自動消失）。
 2. **沒補齊、`gate_ok` 為 false**＝這筆會被首次發獎閘門擋下（原本的【獎金未發・請開 Claude 判定】已隨逾時回滾，所以只看得到這則）：
-   自癒不會補，重新載入個人頁也沒用。**不要直接補發**，照主流程第 2 步的「無法判定」停下回報業主；裁補才走主流程第 3 步。
+   自癒不會補，重新載入個人頁也沒用。**不要直接補發**，照主流程第 2 步的「無法判定」停下回報業主；裁補才走主流程第 3 步，
+   裁不補照〈裁「不補」〉記下（這則告警要等下面幾項也核對完才標處理）。
    缺推薦碼看〈補建推薦碼〉、缺任務看〈補計任務進度〉、**缺推薦連結看〈補寫推薦連結〉**（只被閘門擋時連結照寫，逾時才會一起沒寫；
    漏補的話，這位會員推薦的人之後每筆付款都會被閘門擋下）。
 3. **沒補齊、`gate_ok` 為 true**：請付款人重新載入個人頁；等不到人時，回報業主同意後手動跑同一支自癒
@@ -299,7 +341,8 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 3. 找出告警之後、以這位會員為第 1 代推薦人的付款有沒有缺第 2、3 代（後台推薦樹這位會員的下游節點標「付款未發獎」，或逐位查）：
 
    ```sql
-   select p.id as referee, s.id as subscription_id, rt.generation
+   select p.id as referee, s.id as subscription_id, rt.generation,
+          public.referral_reward_ruled_no_pay(s.id, null) as ruled_no_pay
      from public.profiles p
      join public.subscriptions s on s.user_id = p.id and s.created_at >= '<告警 created_at>'
      left join public.reward_transactions rt
@@ -309,7 +352,8 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
    ```
 
    判讀：每組 `(referee, subscription_id)` 應有 generation 1～3；缺的那代再以 `referral_award_chain('<referee>')` 確認該代
-   有收獎人（`stop_reason='none'`）才算漏發——該代本來就沒人（`no_referrer`）或成環停發（`cycle`）不補。
+   有收獎人（`stop_reason='none'`）才算漏發——該代本來就沒人（`no_referrer`）或成環停發（`cycle`）不補；
+   `ruled_no_pay` 為 true 的是業主已裁不補，也不補。
 4. 缺的照〈補發漏發獎金〉第 2、3 步補（收獎人以 `referral_award_chain` 為準）。
 5. **確認**：`select referrer_user_id from public.referral_edges where referee_user_id = '<user_id>';` 等於 `referrer_id`；標告警處理。
 
@@ -724,6 +768,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261212000001_payment_gated_alert_fallback` | 付款被擋告警收尾：`log_referral_reward_gated` 付款分支與 `apply_referral_side_effects` 精簡版退路改直接 insert（`log_system_alert` 吞錯，退路原本失效）；付款結尾改與任務續約同句（Q4）；`gate_error` 括號句改「可能顯示『缺漏』」 |
 | `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉）；`process_successful_payment` 第 3、4 段多接 57014（付款照完成、周邊交自癒，W11-5；第 3 段逾時寫 error＋行動句，W11-9） |
 | `20261224000001_payment_checkout_events` | 付款頁事件表與 90 天清理；`resolve_order_open_alerts` 的 `completed` 分支多標該會員的 `checkout_repeated_no_result` |
+| `20261225000001_reward_no_pay_ruling` | 業主裁「不補」由系統記住（W10-15）：`referral_reward_rulings` 與裁決／撤回／預覽函式；`pay_referral_generations`、`log_referral_reward_gated`、兩支自癒遇裁決不發三代、其餘照補 |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
