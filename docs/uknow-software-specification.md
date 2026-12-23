@@ -1084,7 +1084,7 @@ email。
 
 〔實作〕`src/utils/analytics/`（`analyticsGate.ts`、`analytics.ts`、`analyticsRuntime.ts` 在 entry；`analyticsConfig.ts`、`posthogClient.ts` 與 SDK 在動態 chunk）、`src/hooks/usePageview.ts`、`src/components/common/PrivateRegion.tsx`、`config/posthogTarget.ts`。
 
-**付款頁事件（自有資料庫，不經 PostHog）**：會員按付款後記三個步驟——`submit`（送往統一金流前）、`leave`（離開結帳頁）、`back`（又回到結帳頁），用來判斷付款卡在哪一段。存在 `payment_checkout_events`：訂單、步驟、時間；不存瀏覽器資訊、IP、姓名、Email、電話，90 天後刪除，只有後端讀得到。端點 `POST /payuni/checkout-event` 不需登入（換頁當下的 `sendBeacon` 帶不了登入憑證），憑單號寫入、只收 24 小時內的單、每 IP 每 10 分鐘 1500 次，一律回 204，不透露單號是否存在。限流計數會短暫存 IP（既有機制，最多 2 天）。
+**付款頁事件（自有資料庫，不經 PostHog）**：會員按付款後記三個步驟——`submit`（送往統一金流前）、`leave`（離開結帳頁）、`back`（又回到結帳頁），用來判斷付款卡在哪一段。存在 `payment_checkout_events`：訂單、步驟、瀏覽器字串（最多 300 字）、時間；不存 IP、姓名、Email、電話，90 天後刪除，只有後端讀得到。端點 `POST /payuni/checkout-event` 不需登入（換頁當下的 `sendBeacon` 帶不了登入憑證），憑單號寫入、只收 24 小時內的單、每 IP 每 10 分鐘 1500 次，一律回 204，不透露單號是否存在。限流計數會短暫存 IP（既有機制，最多 2 天）。
 
 〔實作〕`supabase/functions/api/checkout-events.ts`、`src/utils/checkoutTrace.ts`、`20261224000001_payment_checkout_events.sql`
 

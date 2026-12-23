@@ -8,13 +8,14 @@
 --   leave   結帳頁被卸載（pagehide）
 --   back    回到結帳頁（bfcache 還原，或重新載入時仍有未完成的嘗試）
 -- 每單每步一列（重送不重複），時間一律用伺服器時間。只供診斷，不參與付款、對帳或開通。
--- 不記瀏覽器資訊、IP、姓名、Email、電話。
+-- 不記 IP、姓名、Email、電話。
 -- ============================================================
 
 create table public.payment_checkout_events (
   id         bigint generated always as identity primary key,
   order_id   uuid not null references public.payment_orders (id) on delete cascade,
   step       text not null check (step in ('submit', 'leave', 'back')),
+  user_agent text check (char_length(user_agent) <= 300),
   created_at timestamptz not null default now(),
   unique (order_id, step)
 );

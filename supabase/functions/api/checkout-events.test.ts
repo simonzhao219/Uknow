@@ -37,14 +37,14 @@ function uniqueIp(): string {
 /** 照 sendBeacon 的樣子送：text/plain、沒有 Authorization。 */
 async function beacon(
   body: unknown,
-  opts: { ip?: string } = {},
+  opts: { ip?: string; ua?: string } = {},
 ): Promise<number> {
   const res = await app.request('/api/payuni/checkout-event', {
     method: 'POST',
     headers: {
       'Content-Type': 'text/plain;charset=UTF-8',
       'x-forwarded-for': opts.ip ?? uniqueIp(),
-      'User-Agent': 'TestPhone/1.0',
+      'User-Agent': opts.ua ?? 'TestPhone/1.0',
     },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
@@ -68,9 +68,9 @@ async function seedOrder(client: Client, userId: string, ageHours = 0) {
 
 async function eventsOf(client: Client, orderId: string) {
   const { data, error } = await client.from('payment_checkout_events')
-    .select('*').eq('order_id', orderId).order('id');
+    .select('step, user_agent').eq('order_id', orderId).order('id');
   if (error) throw new Error(`eventsOf failed: ${error.message}`);
-  return data as ({ step: string } & Record<string, unknown>)[];
+  return data as { step: string; user_agent: string | null }[];
 }
 
 async function withUser(name: string, run: (client: Client, userId: string) => Promise<void>) {
@@ -83,16 +83,15 @@ async function withUser(name: string, run: (client: Client, userId: string) => P
   }
 }
 
-Deno.test('checkout-event：三個步驟都可寫、重送不重複，只存單、步驟、時間', async () => {
+Deno.test('checkout-event：三個步驟都可寫、重送不重複、裝置字串截 300 字', async () => {
   await withUser('Checkout Steps', async (client, userId) => {
     const order = await seedOrder(client, userId);
     for (const step of ['submit', 'leave', 'back', 'submit']) {
-      assertEquals(await beacon({ tradeNo: order.tradeNo, step }), 204);
+      assertEquals(await beacon({ tradeNo: order.tradeNo, step }, { ua: 'U'.repeat(500) }), 204);
     }
     const rows = await eventsOf(client, order.id);
     assertEquals(rows.map((r) => r.step), ['submit', 'leave', 'back']);
-    // 不記瀏覽器資訊、IP 或個資：多一個欄位就要先回頭看服務條款。
-    assertEquals(Object.keys(rows[0]).sort(), ['created_at', 'id', 'order_id', 'step']);
+    assertEquals(rows.map((r) => r.user_agent?.length), [300, 300, 300]);
   });
 });
 

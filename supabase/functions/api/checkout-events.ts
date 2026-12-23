@@ -17,6 +17,7 @@ export const CHECKOUT_EVENT_RATE_WINDOW_SECONDS = 10 * 60;
 /** 只收建立未滿 24 小時的單。 */
 const ORDER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const BODY_MAX_BYTES = 1024;
+const USER_AGENT_MAX = 300;
 /** generateTradeNo 的格式：14 位台灣時間＋6 碼英數。不符就不查資料庫。 */
 const TRADE_NO = /^\d{14}[A-Z0-9]{6}$/;
 const STEPS: readonly string[] = ['submit', 'leave', 'back'];
@@ -92,6 +93,7 @@ async function recordEvent(c: any, deps: CheckoutEventDeps): Promise<void> {
   const { error } = await client.from('payment_checkout_events').upsert({
     order_id: order.id,
     step: event.step,
+    user_agent: c.req.header('user-agent')?.slice(0, USER_AGENT_MAX) ?? null,
   }, { onConflict: 'order_id,step', ignoreDuplicates: true });
   if (error) {
     console.error('[checkout-event] 寫入失敗', event.tradeNo, event.step, error.message);

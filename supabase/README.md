@@ -44,7 +44,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `system_alerts` | 背景失敗告警（error 級推 LINE，見下方〈告警 severity〉） | N |
 | `rate_limits` | 端點限流計數（pg_cron 每小時清掉超過 2 天的列） | N |
 | `scheduled_job_runs` | 排程端點（對帳、刊登照片清理）的執行帳本兼租約；GitHub 看門狗與準時度量測都讀它（見下方〈排程〉） | N |
-| `payment_checkout_events` | 會員按付款後走到哪一步（`submit`／`leave`／`back`，每單最多 3 列；只有單、步驟與時間，不記瀏覽器與 IP；90 天清理；判讀見〈會員說付款頁打不開〉） | ≤3/單 |
+| `payment_checkout_events` | 會員按付款後走到哪一步（`submit`／`leave`／`back`，每單最多 3 列；只有單、步驟、瀏覽器字串與時間，不記 IP；90 天清理；判讀見〈會員說付款頁打不開〉） | ≤3/單 |
 | `payuni_query_controls` | PayUni 交易查詢正控紀錄（約每日 1 列）；最近一次 success 且 36 小時內，對帳才把 `QUERY03001` 判棄單（見〈告警 severity〉） | N |
 
 ## 衍生 View / 函數（即時計算）
@@ -568,7 +568,8 @@ with target as (
   select o.id,
     min(c.created_at) filter (where c.step = 'submit') as submit_at,
     min(c.created_at) filter (where c.step = 'leave') as leave_at,
-    min(c.created_at) filter (where c.step = 'back') as back_at
+    min(c.created_at) filter (where c.step = 'back') as back_at,
+    max(c.user_agent) as user_agent
   from o left join public.payment_checkout_events c on c.order_id = o.id
   group by o.id
 )
@@ -583,7 +584,7 @@ select o.transaction_id as 單號, o.status as 訂單狀態,
     else '無法區分：可能等不到而關掉，也可能到了又回來'
   end as 判讀,
   round(extract(epoch from e.leave_at - e.submit_at)::numeric, 1) as 離開距送出秒數,
-  e.back_at is not null as 有回到結帳頁, o.reordered as 之後又建新單
+  e.back_at is not null as 有回到結帳頁, o.reordered as 之後又建新單, e.user_agent as 裝置與瀏覽器
 from o join e on e.id = o.id
 order by o.created_at;
 ```
@@ -596,9 +597,9 @@ order by o.created_at;
   以會員截圖為準。
 - 事件只留 90 天。
 
-### 4. 查會員用哪一家電信、哪種瀏覽器
+### 4. 查會員用哪一家電信
 
-會員說不清楚時才查。事件表不記瀏覽器與 IP，要看 Edge 的執行紀錄（`function_edge_logs`），保存期約 7 天（2026-12-23 實查），**盡早查**。
+會員說不清楚時才查。事件表不記 IP，要看 Edge 的執行紀錄（`function_edge_logs`），保存期約 7 天（2026-12-23 實查），**盡早查**。
 請 Claude 用 Supabase MCP `query_logs` 跑（唯讀；第 11 波正式站實跑可跑）。每次時間窗最多 24 小時，用 `iso_timestamp_start`／`iso_timestamp_end`（UTC）指定，
 拿第 3 步的建單時間對 `timestamp`（相差約 0.1 秒）：
 
