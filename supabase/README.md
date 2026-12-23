@@ -596,9 +596,25 @@ order by o.created_at;
 
 ### 4. 查會員用哪一家電信
 
-會員說不清楚時才查。事件表不記 IP，只能從 Supabase 的執行紀錄找，保存期只有約 7 天，**當天就要查**。
-請 Claude 用唯讀的 log 查詢，以單號的建單時間（第 3 步）找 `POST /api/payuni/prepare` 那一次請求的來源 IP，再查 IP 屬於哪一家電信。
-IP 只用來判斷電信業者，不要寫進 repo、告警或給統一金流的訊息。
+會員說不清楚時才查。事件表不記 IP，要看 Edge 的執行紀錄（`function_edge_logs`），保存期約 7 天（2026-12-23 實查），**盡早查**。
+請 Claude 用 Supabase MCP `query_logs` 跑（唯讀；第 11 波正式站實跑可跑）。每次時間窗最多 24 小時，用 `iso_timestamp_start`／`iso_timestamp_end`（UTC）指定，
+拿第 3 步的建單時間對 `timestamp`（相差約 0.1 秒）：
+
+```sql
+select timestamp,
+       log_attributes['request.cf.asOrganization'] as network,
+       log_attributes['request.headers.user_agent'] as ua,
+       cityHash64(log_attributes['request.headers.cf_connecting_ip']) as ip_hash
+from logs
+where source = 'function_edge_logs'
+  and event_message like 'POST%payuni/prepare%'
+order by timestamp
+```
+
+- `network` 是 IP 所屬網路業者的英文名（例 Taiwan Mobile、Chunghwa Telecom），**看不出是 Wi-Fi 還是行動網路**，這點仍要問會員。
+- `ip_hash` 相同＝同一個 IP。只比對雜湊，不要印出 IP，也不要寫進 repo、告警或給統一金流的訊息。
+- `ua` 有 `Line/` 是 LINE 內建瀏覽器，有 `GSA/` 是 Google App。
+- Dashboard 的 Logs Explorer 語法不同，這段沒在那裡試過。
 
 ### 5. 給統一金流的範本
 
