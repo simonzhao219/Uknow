@@ -44,6 +44,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `system_alerts` | 背景失敗告警（error 級推 LINE，見下方〈告警 severity〉） | N |
 | `rate_limits` | 端點限流計數（pg_cron 每小時清掉超過 2 天的列） | N |
 | `scheduled_job_runs` | 排程端點（對帳、刊登照片清理）的執行帳本兼租約；GitHub 看門狗與準時度量測都讀它（見下方〈排程〉） | N |
+| `payment_checkout_events` | 會員按付款後走到哪一步（`submit`／`leave`／`back`，每單最多 3 列；只有單、步驟、瀏覽器字串與時間，不記 IP；90 天清理；判讀見〈會員說付款頁打不開〉） | ≤3/單 |
 | `payuni_query_controls` | PayUni 交易查詢正控紀錄（約每日 1 列）；最近一次 success 且 36 小時內，對帳才把 `QUERY03001` 判棄單（見〈告警 severity〉） | N |
 
 ## 衍生 View / 函數（即時計算）
@@ -74,7 +75,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `log_referral_side_effect_failure` | `apply_referral_side_effects` 周邊寫入失敗的 error 告警：預設推薦人（step `default_referrer`）、推薦連結（`referral_edge`）、任務進度／推薦王（`task_king`）；同 step＋同訂閱未處理就不重寫，本體與呼叫端各包一層 exception，告警壞掉不連坐三代發獎（處理見〈補綁預設推薦人〉〈補寫推薦連結〉〈補計任務進度〉） |
 | `classify_alert_sqlstate` | 告警「原因」的固定分類字串（40P01 資料庫互鎖、40001 序列化衝突、57014 逾時或被取消、其他系統錯誤），不讓 sqlerrm 進 message |
 | `list_paid_pending_order_ids` / `complete_paid_pending_order` | 「已付款待開通」單的自癒：Edge（`paid-pending-heal.ts`）逐筆呼叫，一筆一個交易，不與線上付款互鎖；排程 reconcile 掃全站，`/profile`、`/payuni/result` 只掃本人（W6-13），兩條同一支逐筆迴圈；單筆在委派前以 `lock_timeout` 3s 預取付款人 profiles 鎖，拿不到記 `skipped_locked`（只給 service_role）。單筆開通失敗（含 `statement_timeout`／取消的 57014，第 9 波 S5）寫 error（message 是行動句、sqlerrm 只進 context，`kind=open_failed` 同單去重，寫完當場再收斂一次——同單已被 notify 開通就標掉（第 9 波 S1），之後開通成功也自動標處理；見〈已付款未開通〉）。告警 `source` 仍是 `complete_paid_pending_orders`——歷史名，舊的單交易 wrapper 已於第 7 波 S4 drop |
-| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）與對帳單筆例外 warning（`kind=reconcile_exception`，第 9 波 S5）標處理，回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單 `expired`／`failed` 只標例外 warning（第 10 波 S2）、`pending`／查無回 0（只給 service_role；見〈告警 severity〉） |
+| `resolve_order_open_alerts` | 同單已 `completed` 就把三種開通失敗告警（`open_failed`、`resolve_failed`、「付款處理失敗」）與對帳單筆例外 warning（`kind=reconcile_exception`，第 9 波 S5）標處理，也標掉該會員的 `checkout_repeated_no_result`（第 11 波 S2），回傳筆數；heal（`complete_paid_pending_order`）與 Edge `resolveOrderFromPayUni`（notify／對帳查詢）共用；訂單 `expired`／`failed` 只標例外 warning（第 10 波 S2）、`pending`／查無回 0（只給 service_role；見〈告警 severity〉） |
 | ~~`referral_tree`~~ | 已於 20261110000002 移除(無呼叫者,且曾以真名暴露三代下線;三代樹由 Edge Function 組出並遮罩) |
 | `validate_referral_code` | 註冊頁推薦碼驗證（排除停權推薦人；只給 service_role，經 `GET /referrals/validate/:code`） |
 | `find_auth_user_by_email` | 以 email 精確查 auth.users 的帳號狀態（只給 service_role；由 `/auth/check-email` 與 Email 邀請的 `/referrals/invites`、`/auth/invite/accept` 呼叫） |
@@ -85,6 +86,7 @@ SQL / Edge / 前端皆讀它，不各自硬編（見 `20260719000002` 檔頭的�
 | `invoke_internal_endpoint(p_job, p_trigger default 'pg_cron')` | pg_cron 呼叫對帳／清理端點：讀 Vault 兩筆、經 pg_net 送 POST；Vault 缺值寫 `skipped/vault_missing`。人工驗證帶 `'manual'`，帳本不冒充 pg_cron（不開放任何 API 角色） |
 | `scheduler_health` | `GET /internal/scheduler-health` 的資料來源（帳本、`cron.job`、`net._http_response`）；形狀由 `scripts/fixtures/scheduler-health/shape.json` 釘住。reconcile 另回 `healFailedStreak`／`healSkippedStreak`（最近連續幾輪 pg_cron 的 heal 有失敗／被跳過；`skippedLocked` 與舊版同樣混計「被換線鎖跳過」與「重讀時已被他處完成」，可能偶爾虛高；金額不符不計；只供人看、不推 LINE） |
 | `prune_scheduled_job_runs` / `pause_scheduled_jobs` / `resume_scheduled_jobs` | 帳本 90 天清理（pg_cron 排程 `prune-scheduled-job-runs`）／一鍵停與恢復（只切 `cron.job.active`） |
+| `prune_payment_checkout_events` | 付款頁事件 90 天清理（pg_cron 排程 `prune-payment-checkout-events`；只給 service_role） |
 | `delete_auth_audit_for_users` | 刪除指向指定使用者的 GoTrue 稽核列（purge 同交易呼叫；補償路徑在 GoTrue `deleteUser` 之後呼叫；只給 service_role） |
 | `referral_invite_issued_at` | 從 `app_metadata.referral_invite` 取出寄出時間；壞值回 null 讓 purge 跳過該列而不中斷整批（purge 內部用；不開放任何角色） |
 | `has_active_subscription` | 會籍有效判斷（公開瀏覽用） |
@@ -110,7 +112,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 **告警 severity**：`system_alerts` 分 info／warning／error，**只有 error 會推 LINE**（`reconcile-payments.yml` 的看門狗
 每小時呼叫 `/internal/system-alerts/recent` 撈 error），warning 只在後台「系統告警」頁看得到。
 - **error**：錢或會籍需要人確認的——已付款但收斂失敗、找不到訂單、金額不符、查詢層失敗下將標 expired、PayUni 查詢正控失敗、notify／return
-  驗章失敗、SQL 側 `repair_*` 失敗、首次發獎被閘門擋下（【獎金未發・請開 Claude 判定】）、自癒後仍缺推薦碼（【推薦碼未建立・請開 Claude 補建】）、付款周邊整段逾時（【獎金可能未發・請開 Claude 核對】，見〈補發漏發獎金〉「發獎逾時」）、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗，以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
+  驗章失敗、SQL 側 `repair_*` 失敗、首次發獎被閘門擋下（【獎金未發・請開 Claude 判定】）、自癒後仍缺推薦碼（【推薦碼未建立・請開 Claude 補建】）、付款周邊整段逾時（【獎金可能未發・請開 Claude 核對】，見〈補發漏發獎金〉「發獎逾時」）、付款周邊寫入失敗（預設推薦人、推薦連結、任務進度——`apply_referral_side_effects` 的 `default_referrer`／`referral_edge`／`task_king`）、Email 邀請寄送失敗、同一會員 30 分鐘內第 3 次建單都沒有付款結果（【付款頁多次沒結果・請開 Claude 處理】，見〈會員說付款頁打不開〉），以及 PayUni 拒絕中「每個人都付不了」的兩種：商店級
   （`payuni-merchant`：`DEF01006`、`UPP02085`、或非 SUCCESS 且無 `ResCode`，碼表在 `payuni-rejection.ts` 檔頭）與
   一小時內 ≥3 位不同使用者連續失敗（`payuni-failure-burst`）。
   排程類：對帳查詢**擲錯**全滅（`checked ≥ 2`，502）或過半（`checked ≥ 3`）——`query_all_failed`／`query_majority_failed`，
@@ -465,6 +467,7 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
 | `reconcile-pending-payments` | `7 * * * *` | `invoke_internal_endpoint('reconcile')` → `POST /internal/reconcile-pending-payments`（先跑 heal：逐筆自癒待開通單，結果寫進帳本 `summary.heal`） | `20261112000001`、`20261115000001` |
 | `purge-orphan-listing-photos` | `17 19 * * *` | `invoke_internal_endpoint('purge-photos')` → `POST /internal/purge-orphan-listing-photos`；實刪看 Edge secret `PHOTO_PURGE_LIVE` | `20261112000001` |
 | `prune-scheduled-job-runs` | `41 4 * * *` | 帳本 90 天清理 | `20261112000001` |
+| `prune-payment-checkout-events` | `53 4 * * *` | 付款頁事件 90 天清理 | `20261224000001` |
 | `prune-rate-limits` | `17 * * * *` | 限流計數清理 | `20261017000001` |
 | `purge-stale-referral-invites` | `23 3 * * *` | Email 邀請空殼帳號清理 | `20261025000011` |
 
@@ -504,6 +507,115 @@ WARNING 進 log 的前提是 `log_min_messages` ≤ warning（PG 預設值；本
   - `cron.job_run_details` join `cron.job`：pg_cron 有沒有準時排進請求。
   - `scheduled_job_runs`：端點有沒有做完。判準以這張為準：pg_cron 完成列 24 小時 ≥ 23 列，相鄰間隔 ≤ 70 分鐘，`trigger='github'` 補跑為 0，`abandoned` 為 0。
   - `net._http_response`：非 200 為 0（只保留約 6 小時）。
+
+## 會員說付款頁打不開
+
+**何時看這裡**：會員反映按了付款卻打不開，或收到 LINE「【付款頁多次沒結果・請開 Claude 處理】單號末 6 碼 …」
+（`source=checkout_repeated_no_result`）：同一會員 30 分鐘內第 3 次建單，都沒有付款結果。銀行拒絕不算。
+一人一天（台灣日）最多一則，標處理後同日也不再推；會員付款成功後自動標處理。
+推播沿用 GitHub 排程，通常 1～2 小時、最久 6 小時多。
+
+### 1. 先問會員四件事
+
+1. **截圖**：卡住的畫面，要看得到網址列。
+2. **時間**：大約幾點幾分按的付款。
+3. **網路**：行動網路（哪一家電信）還是 Wi-Fi。
+4. **有沒有輸入過卡號，或收到刷卡通知**。有的話先請會員**不要再付**，用第 3 步查這張單有沒有付成。
+
+畫面是統一金流的「發生錯誤，請稍後再試」時：付款網址不帶訂單資料開啟（載入途中改用 Safari 開、直接貼網址）就會出現，
+**不等於付款系統故障**。請會員回 Uknow 重新按付款。
+
+### 2. 給會員的訊息
+
+> 您好，付款頁打不開可能和當下的網路有關，請試試：
+> 1. 換一個網路：用行動網路的請改連 Wi-Fi，用 Wi-Fi 的請改用行動網路。
+> 2. 重新開啟 Uknow，登入後再按一次「前往統一金流付款」。
+> 3. 如果您輸入過卡號，或收到刷卡通知，請先不要再付，把通知畫面傳給我們，我們先確認有沒有扣款。
+>
+> 還是打不開的話，請傳：卡住的畫面截圖、大約時間、用的是哪一家電信或 Wi-Fi。
+
+依據：2026-12-23 一位會員 7 分鐘內建單 5 次都沒付成，同一支手機改連 Wi-Fi 後付款成功。
+最可能是當時的行動網路連不到統一金流（推論，未證實）。
+
+### 3. 查卡在哪一步
+
+單號從告警的 context（`tradeNo`）拿；會員反映的，用 Email 找：
+
+```sql
+select o.transaction_id as 單號, o.status, o.created_at at time zone 'Asia/Taipei' as 建單時間
+from public.payment_orders o join auth.users u on u.id = o.user_id
+where u.email = '<會員 Email>' order by o.created_at desc limit 10;
+```
+
+把 `<單號>` 換掉再跑，會列出該會員前後 24 小時內的每一張單：
+
+```sql
+with target as (
+  select user_id, created_at from public.payment_orders where transaction_id = '<單號>'
+), o as (
+  select p.id, p.transaction_id, p.status, p.created_at,
+    exists (
+      select 1 from public.payment_orders n
+      where n.user_id = p.user_id and n.created_at > p.created_at
+        and n.created_at < p.created_at + interval '24 hours'
+    ) as reordered
+  from public.payment_orders p join target t on t.user_id = p.user_id
+  where p.created_at between t.created_at - interval '24 hours' and t.created_at + interval '24 hours'
+), e as (
+  select o.id,
+    min(c.created_at) filter (where c.step = 'submit') as submit_at,
+    min(c.created_at) filter (where c.step = 'leave') as leave_at,
+    min(c.created_at) filter (where c.step = 'back') as back_at,
+    max(c.user_agent) as user_agent
+  from o left join public.payment_checkout_events c on c.order_id = o.id
+  group by o.id
+)
+select o.transaction_id as 單號, o.status as 訂單狀態,
+  o.created_at at time zone 'Asia/Taipei' as 建單時間,
+  case
+    when coalesce(e.submit_at, e.leave_at, e.back_at) is null
+      then '無法判斷：紀錄沒送到，或頁面是舊版'
+    when e.leave_at is null and e.back_at is null then '多半卡在開啟統一金流頁'
+    when e.leave_at <= e.submit_at + interval '10 seconds' and e.back_at is null and not o.reordered
+      then '多半已到統一金流頁'
+    else '無法區分：可能等不到而關掉，也可能到了又回來'
+  end as 判讀,
+  round(extract(epoch from e.leave_at - e.submit_at)::numeric, 1) as 離開距送出秒數,
+  e.back_at is not null as 有回到結帳頁, o.reordered as 之後又建新單, e.user_agent as 裝置與瀏覽器
+from o join e on e.id = o.id
+order by o.created_at;
+```
+
+- **先看訂單狀態**：`completed` 就是付成了，不用看判讀。會員說刷過卡但不是 `completed`：不要請會員再付，
+  先等每小時的對帳，或開 Claude 查〈已付款未開通〉。
+- 判讀只是推測，不能當成「沒扣款」的依據。iPhone 換頁時 `leave` 是否一定送得出來還沒驗證，
+  所以 iPhone 的「多半卡在開啟統一金流頁」要再打折扣。
+- 連線很快失敗、瀏覽器跳出自己的錯誤頁（例如「無法連上這個網站」）時，結帳頁一樣算離開，會被判成「多半已到統一金流頁」。
+  以會員截圖為準。
+- 事件只留 90 天。
+
+### 4. 查會員用哪一家電信
+
+會員說不清楚時才查。事件表不記 IP，只能從 Supabase 的執行紀錄找，保存期只有約 7 天，**當天就要查**。
+請 Claude 用唯讀的 log 查詢，以單號的建單時間（第 3 步）找 `POST /api/payuni/prepare` 那一次請求的來源 IP，再查 IP 屬於哪一家電信。
+IP 只用來判斷電信業者，不要寫進 repo、告警或給統一金流的訊息。
+
+### 5. 給統一金流的範本
+
+同一時段有**兩位以上**會員、或換網路也打不開時才需要問。不要附姓名、Email、電話、身分證字號。
+
+> 您好，我們是 Uknow（商店代號：＿＿＿）。會員從我們網站開啟整合式支付頁時打不開，請協助查詢是否有收到請求。
+> - 商店訂單編號：＿＿＿（可列多筆）
+> - 時間：＿＿＿年＿月＿日＿時＿分（台灣時間）
+> - 裝置與瀏覽器：＿＿＿（例：iPhone／Safari）
+> - 網路：＿＿＿（例：某電信行動網路；換 Wi-Fi 後正常／仍打不開）
+> - 現象：＿＿＿（例：一直停在載入中，沒有出現付款頁）
+>
+> 想請教：這幾筆貴公司有沒有收到開啟付款頁的請求？當時該網路或貴公司服務有沒有異常？
+
+### 6. 收尾
+
+會員付成後告警會自動標處理。會員決定不付，或已聯絡完：在後台「系統告警」把這則標處理。
 
 ## 付款頁探測
 
@@ -591,6 +703,7 @@ migration 的檔名即時序（`YYYYMMDDNNNNNN_描述.sql`，版本號唯一由
 | `20261211000001_referral_king_claim_gate` | 任務續約領獎閘門：`claim_referral_king_reward` 發三代前過 `referral_event_gate`（事件時點＝本次領取），被擋只不發三代（續約照完成）並寫告警；`log_referral_reward_gated` 改 5 參數（`p_claim_id`），付款口徑不變 |
 | `20261212000001_payment_gated_alert_fallback` | 付款被擋告警收尾：`log_referral_reward_gated` 付款分支與 `apply_referral_side_effects` 精簡版退路改直接 insert（`log_system_alert` 吞錯，退路原本失效）；付款結尾改與任務續約同句（Q4）；`gate_error` 括號句改「可能顯示『缺漏』」 |
 | `20261222000001_payment_timeout_alert_lastline` | 金流路徑出錯時看得見：`log_system_alert` 寫不進去時 `raise warning`（不再無聲、仍不擲錯；見〈告警寫不進去時〉）；`process_successful_payment` 第 3、4 段多接 57014（付款照完成、周邊交自癒，W11-5；第 3 段逾時寫 error＋行動句，W11-9） |
+| `20261224000001_payment_checkout_events` | 付款頁事件表與 90 天清理；`resolve_order_open_alerts` 的 `completed` 分支多標該會員的 `checkout_repeated_no_result` |
 
 > **不要編輯已套用的 migration。** 修正一律新增一個 migration，並在檔頭寫明
 > 基準版本與唯一差異——這是本專案覆寫金流函數時的既定寫法。
