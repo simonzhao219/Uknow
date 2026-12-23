@@ -42,7 +42,7 @@ export function saveCheckoutAttempt(userId: string, tradeNo: string): void {
     const attempt: CheckoutAttempt = { userId, tradeNo, at: Date.now() };
     localStorage.setItem(CHECKOUT_ATTEMPT_KEY, JSON.stringify(attempt));
   } catch {
-    // 無痕模式寫不進去：回來時不會出現提示框，固定小字仍在。
+    // 無痕模式寫不進去：回來時不會出現提示框。
   }
 }
 

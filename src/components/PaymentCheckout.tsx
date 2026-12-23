@@ -51,21 +51,26 @@ import { useSubscription } from '../hooks/useSubscription';
 import { useCheckoutAttempt } from '../hooks/useCheckoutAttempt';
 import { useRetryFocus } from '../hooks/useRetryFocus';
 import { LoadErrorCallout } from './common/LoadErrorCallout';
-import { StatusCallout } from './ui/status-callout';
+import { StatusCallout, statusCalloutVariants } from './ui/status-callout';
+import { cn } from './ui/utils';
 import { BreakableEmail } from './common/BreakableEmail';
 import { LINE_OFFICIAL_ACCOUNT_HANDLE, PROFILE_LOCKED_FIELDS } from '../utils/constants';
 
-/** 付款頁打不開時怎麼辦：固定小字與提示框共用同一份文案。用 span：<p> 的全域字級會蓋掉外層字級。 */
-function PaymentHelpText() {
+/** 按過付款、沒完成又回到這頁時的提示：兩組問答放同一框（業主 2026-12-24）。 */
+function UnfinishedPaymentHelp() {
   return (
-    <>
-      <span className="block">
-        付款頁超過 1 分鐘沒打開？請換另一個網路（Wi-Fi 或行動網路），再重新開啟 Uknow 付款。
-      </span>
-      <span className="block">
-        輸入過卡號或收到刷卡通知，請先不要再付，聯絡 LINE 官方帳號 {LINE_OFFICIAL_ACCOUNT_HANDLE}。
-      </span>
-    </>
+    <div className={cn(statusCalloutVariants({ variant: 'warning' }), 'block space-y-3')}>
+      <div className="space-y-1">
+        <p className="font-medium">付款頁沒有打開嗎？</p>
+        <p className="text-sm">請換另一個網路（Wi-Fi 或行動網路），再重新付款。</p>
+      </div>
+      <div className="space-y-1 border-t border-warning-border pt-3">
+        <p className="font-medium">付款沒有成功嗎？</p>
+        <p className="text-sm">
+          請先不要再付款，聯絡 LINE 官方帳號 {LINE_OFFICIAL_ACCOUNT_HANDLE}。
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -146,7 +151,7 @@ export function PaymentCheckout() {
   const showStaleBackfillNotice = !!renewal?.hasPaidAnyBackfill && renewalFetchFailed;
 
   // 付款提示框：有未完成的嘗試才顯示。畫面上已有其他提示時讓位，免得與「付款已完成，開通處理中」
-  // 互相矛盾；確認會員狀態期間也先不出（可能已付款、即將導走）。讓位時固定小字仍在。
+  // 互相矛盾；確認會員狀態期間也先不出（可能已付款、即將導走）。
   const hasOtherNotice =
     checkoutNotice !== null ||
     suspensionPending ||
@@ -1392,21 +1397,13 @@ export function PaymentCheckout() {
               )}
             </Button>
 
-            {/* 送出後畫面可能停住，所以這兩句在按付款之前就要看得到，不收合。外層常駐、只換內容，
-                讀屏才會念；播報交給外層，提示框自己的 role="status" 拿掉以免念兩次。 */}
-            <div aria-live="polite" data-testid="payment-help">
-              {showUnfinishedNotice ? (
-                <StatusCallout
-                  variant="warning"
-                  role="none"
-                  title="付款頁沒有打開嗎？"
-                  description={<PaymentHelpText />}
-                />
-              ) : (
-                <div className="text-sm text-muted-foreground">
-                  <PaymentHelpText />
-                </div>
-              )}
+            {/* 外層常駐、只換內容，讀屏才會念；空的時候用 sr-only 脫離版面，平常不多出間距。 */}
+            <div
+              aria-live="polite"
+              data-testid="payment-help"
+              className={showUnfinishedNotice ? undefined : 'sr-only'}
+            >
+              {showUnfinishedNotice && <UnfinishedPaymentHelp />}
             </div>
 
             {suspensionPending && (
