@@ -142,6 +142,25 @@ def payment_help_shows(payment_checkout_page, text):
     expect(payment_checkout_page.payment_help()).to_contain_text(text, timeout=5_000)
 
 
+@then("the pay button is ready")
+def pay_button_ready(payment_checkout_page):
+    # 狀態確認完鈕才可按；提示框也是那之後才會出現，太早量會恆真。
+    expect(payment_checkout_page.pay_button()).to_be_enabled(timeout=10_000)
+
+
+@then("no payment help should take up space")
+def no_payment_help(payment_checkout_page):
+    expect(payment_checkout_page.payment_help()).to_be_empty()
+    gap = payment_checkout_page.pay_button().evaluate(
+        """button => {
+          const help = document.querySelector('[data-testid="payment-help"]');
+          const next = help.nextElementSibling.getBoundingClientRect().top;
+          return next - button.getBoundingClientRect().bottom;
+        }"""
+    )
+    assert abs(gap - 12) < 1, f"space under the pay button changed: {gap}px"
+
+
 @then("the whole payment help and the pay button should fit on the screen together")
 def help_and_button_fit(page, payment_checkout_page):
     button = payment_checkout_page.pay_button().bounding_box()

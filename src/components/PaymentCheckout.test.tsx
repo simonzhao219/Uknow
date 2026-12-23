@@ -1677,12 +1677,16 @@ describe('PaymentCheckout 付款事件', () => {
   });
 });
 
-// 付款頁打不開時怎麼辦（規格書 §6）：送出後畫面可能停住，所以內容必須在按付款之前就看得到。
+// 按過付款、沒完成又回到這頁時怎麼辦（規格書 §6）。其他時候這頁不多出任何內容（業主 2026-12-24）。
 describe('PaymentCheckout 付款提示', () => {
   const TRADE = '20261223172100ABC123';
-  const NETWORK = /付款頁超過 1 分鐘沒打開？請換另一個網路（Wi-Fi 或行動網路）/;
-  const NO_REPAY = /輸入過卡號或收到刷卡通知，請先不要再付，聯絡 LINE 官方帳號 @uknow/;
   const TITLE = '付款頁沒有打開嗎？';
+  const QA = [
+    TITLE,
+    '請換另一個網路（Wi-Fi 或行動網路），再重新付款。',
+    '付款沒有成功嗎？',
+    '請先不要再付款，聯絡 LINE 官方帳號 @uknow。',
+  ];
 
   /** /profile 回 200（profile）或失敗；prepare 的回應可自訂。 */
   function setup({ profileOk = true, prepare }: { profileOk?: boolean; prepare?: unknown } = {}) {
@@ -1729,34 +1733,39 @@ describe('PaymentCheckout 付款提示', () => {
       Promise.resolve({ data: { session: { access_token: 'test-token' } } });
   });
 
-  it('按付款前就看得到換網路、別重複付款、客服帳號，且緊接在付款鈕之後', async () => {
-    setup();
-    const btn = await ready();
+  /** 沒有提示：讀屏用的常駐容器是空的，而且不佔版面。 */
+  function expectNoHelp() {
     const help = screen.getByTestId('payment-help');
-    expect(help.textContent).toMatch(NETWORK);
-    expect(help.textContent).toMatch(NO_REPAY);
-    expect(btn.nextElementSibling).toBe(help);
-    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(help.childNodes).toHaveLength(0);
+    expect(help.className).toBe('sr-only');
+    for (const text of QA) expect(screen.queryByText(text)).toBeNull();
+  }
+
+  it('平常不出現任何提示，也不佔版面', async () => {
+    setup();
+    await ready();
+    expectNoHelp();
   });
 
-  it('有未完成的付款嘗試時換成明顯提示框，內容相同、付款鈕仍可按', async () => {
+  it('有未完成的付款嘗試時，付款鈕下方一個提示框放兩組問答，付款鈕仍可按', async () => {
     setup();
     seedAttempt();
     const btn = await ready();
     expect(await screen.findByText(TITLE)).toBeTruthy();
     const help = screen.getByTestId('payment-help');
-    expect(help.querySelector('[data-slot="status-callout"]')).toBeTruthy();
-    expect(screen.getAllByText(NETWORK)).toHaveLength(1);
-    expect(help.textContent).toMatch(NO_REPAY);
+    expect(help.children).toHaveLength(1);
+    expect(help.textContent).toBe(QA.join(''));
+    expect(help.querySelector('svg')).toBeNull();
+    expect(help.classList.contains('sr-only')).toBe(false);
+    expect(btn.nextElementSibling).toBe(help);
     expect(btn.hasAttribute('disabled')).toBe(false);
   });
 
-  it('別的會員留下的嘗試不出提示框，只有固定小字', async () => {
+  it('別的會員留下的嘗試不出提示框', async () => {
     setup();
     seedAttempt('someone-else');
     await ready();
-    expect(screen.getByTestId('payment-help').textContent).toMatch(NETWORK);
-    expect(screen.queryByText(TITLE)).toBeNull();
+    expectNoHelp();
   });
 
   it('由上一頁快取還原時在同一個常駐區塊內換成提示框，讀屏才會念', async () => {
@@ -1772,24 +1781,22 @@ describe('PaymentCheckout 付款提示', () => {
     expect(help.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('會員狀態讀取失敗的提示存在時不出提示框，固定小字保留', async () => {
+  it('會員狀態讀取失敗的提示存在時不出提示框', async () => {
     setup({ profileOk: false });
     seedAttempt();
     await ready();
     expect(await screen.findByText('暫時無法確認會員狀態')).toBeTruthy();
-    expect(screen.queryByText(TITLE)).toBeNull();
-    expect(screen.getByTestId('payment-help').textContent).toMatch(NO_REPAY);
+    expectNoHelp();
   });
 
-  it('續約資訊載入失敗的提示存在時不出提示框，固定小字保留', async () => {
+  it('續約資訊載入失敗的提示存在時不出提示框', async () => {
     setup();
     seedPendingUser({ registrationStep: 3, subscriptionEndDate: recentEnd });
     setSubscription(null, false, { lastFetchFailed: true });
     seedAttempt();
     await ready();
     expect(screen.getByTestId('renewal-info-retry')).toBeTruthy();
-    expect(screen.queryByText(TITLE)).toBeNull();
-    expect(screen.getByTestId('payment-help').textContent).toMatch(NO_REPAY);
+    expectNoHelp();
   });
 
   it('還在確認會員狀態時不出提示框（可能已付款、即將導走），確認完才出', async () => {
@@ -1809,8 +1816,7 @@ describe('PaymentCheckout 付款提示', () => {
     );
     renderPage();
     expect(await screen.findByText('正在確認您的會員狀態…')).toBeTruthy();
-    expect(screen.queryByText(TITLE)).toBeNull();
-    expect(screen.getByTestId('payment-help').textContent).toMatch(NETWORK);
+    expectNoHelp();
     release();
     expect(await screen.findByText(TITLE)).toBeTruthy();
   });
