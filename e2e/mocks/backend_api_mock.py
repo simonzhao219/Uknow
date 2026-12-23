@@ -86,6 +86,15 @@ class BackendApiMock:
 
     def __init__(self, context: BrowserContext):
         self._context = context
+        # (trade_no, step) of every checkout beacon the page managed to send.
+        self.checkout_events: list = []
+        self._route("/payuni/checkout-event", self._record_checkout_event)
+
+    def _record_checkout_event(self, route):
+        # sendBeacon sends text/plain; the real endpoint always answers 204.
+        body = json.loads(route.request.post_data or "{}")
+        self.checkout_events.append((body.get("tradeNo"), body.get("step")))
+        route.fulfill(status=204, body="")
 
     def _route(self, path: str, handler):
         self._context.route(f"{API_BASE}{path}**", handler)
@@ -366,6 +375,16 @@ class BackendApiMock:
             route.fulfill(status=302, headers={"Location": redirect_url}, body="")
 
         self._context.route(f"{MOCK_PAYUNI_GATEWAY}**", gateway_handler)
+
+    def mock_prepare_with_stuck_gateway(self, trade_no: str):
+        """The order is created and the browser reaches the gateway, but no
+        result ever comes back — the member then returns to checkout alone."""
+        self.mock_prepare_and_redirect(trade_no, "UNUSED")
+        # Registered later, so it wins over the redirecting gateway handler.
+        self._context.route(
+            f"{MOCK_PAYUNI_GATEWAY}**",
+            lambda route: route.fulfill(status=200, content_type="text/html", body="<h1>gateway stub</h1>"),
+        )
 
     def mock_prepare_that_never_resolves(self):
         """Leaves POST /payuni/prepare permanently pending (no fulfill/abort)

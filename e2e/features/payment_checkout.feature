@@ -93,3 +93,34 @@ Feature: Payment checkout
     When I visit "/payment/checkout"
     Then I should see the text "帳號已停權"
     And the pay button is not shown
+
+  # 送出後畫面可能停住（12/23 事故的影片），所以換網路、別重複付款、客服帳號
+  # 必須在按付款之前就看得到，不能等到送出之後才出現。
+  Scenario: The payment help is on screen with the pay button before paying
+    Given I am logged in with registration step 1
+    When I use a 360 by 640 phone screen
+    And I visit "/payment/checkout"
+    Then the payment help should show "請換另一個網路（Wi-Fi 或行動網路）"
+    And the payment help should show "請先不要再付，聯絡 LINE 官方帳號 @uknow"
+    When I scroll the pay button into view
+    Then the whole payment help and the pay button should fit on the screen together
+
+  Scenario: Coming back from a PayUni page without a result shows the warning
+    Given I am logged in with registration step 1
+    And PayUni opens but never reports a result for trade number "20261223172100ABC123"
+    When I visit "/payment/checkout"
+    And I click pay
+    And the PayUni page has opened
+    And I visit "/payment/checkout"
+    Then the payment help should show "付款頁沒有打開嗎？"
+    And the checkout events for "20261223172100ABC123" should include "submit" then "back"
+
+  Scenario: A declined payment does not leave the warning behind
+    Given I am logged in with registration step 1
+    And PayUni will report a failed payment for trade number "20261223172100DEF456"
+    When I visit "/payment/checkout"
+    And I click pay
+    Then I should see the payment result "failed"
+    When I visit "/payment/checkout"
+    Then the payment help should show "付款頁超過 1 分鐘沒打開？"
+    And I should not see the text "付款頁沒有打開嗎？"
