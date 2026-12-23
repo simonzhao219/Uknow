@@ -31,7 +31,7 @@
 | W11-7 | #579 獨立審查（P0 0／P1 1／P2 3／nit 4，[留言](https://github.com/simonzhao219/uknow/pull/579#issuecomment-7924623607)） | 主 session 定：P2-1～3、nit 1～4 同 PR 修，改完請審查員複核差異。**W11-5 的理由更正**：接住 57014 後 `statement_timeout` 不再觸發，但 `lock_timeout` 仍有效（每次等鎖最多 8 秒），不是「無上限等鎖」；分類結論不變。P1-1（業主裁見 W11-9）：第 3 段 57014 告警是否由 warning 改 error（推 LINE）＋行動句——審查實測鎖競爭持續時自癒也逾時、首次發獎閘門的 error 會隨回滾消失 |
 | W11-8 | S1 同類掃描第四處：Edge 付款失敗標 `failed` 的 update 沒接 `error`；notify／return 把整包 PayUni 解密回應寫進 Edge log | 主 session 定：前者本 PR 補 `console.error`，線上是否中招（PostgREST 42703）待業主在場代跑查詢；後者列第 12 波候選 |
 | W11-9 | #579 審查 P1-1：第 3 段接住 57014 後的告警等級（業主 2026-12-22 對話中就 1A／1B 答「照你建議」） | **1A 推 LINE**：57014 時改 error＋行動句，README〈補發漏發獎金〉加「發獎逾時」處理步驟；自癒補好後不自動標處理（沿 W10-10）（被推翻：維持 warning） |
-| W11-10 | 付款可觀測性四項的時程（業主 2026-12-23 對話中選「排進第 11 波」） | **排進第 11 波**：①記錄付款卡在哪一步 ②多次付款沒結果推 LINE ③付款前先顯示怎麼辦 ④客服排查卡（被推翻：留到第 12 波）。規劃書 `../payment-observability/plan.md` |
+| W11-10 | 付款可觀測性四項的時程（業主 2026-12-23 對話中選「排進第 11 波」） | **排進第 11 波**：①記錄付款卡在哪一步 ②多次付款沒結果推 LINE ③付款前先顯示怎麼辦 ④客服排查卡（被推翻：留到第 12 波）。規劃書在 `git show origin/feature/payment-observability:docs/plans/payment-observability/plan.md`（S2 收尾時刪，之後從該分支歷史取） |
 | W11-11 | 付款可觀測性規劃 Q1～Q3 與測試帳號部署後驗證（業主 2026-12-23 對話中就 1A／2A／3A／4A 答「記錄並照建議進行」） | **1A** 與 #579 同一次晉升，R10 先交件則不互等（被推翻：一律分兩次）；**2A** LINE 沿用既有排程（被推翻：後端直接推）；**3A** 電信業者由客服問，附 7 天內查 log 的方法（被推翻：記 IP 反查）；**4A** 測試帳號部署後驗證排進本波＝S3，獨立小 PR，Sonnet 施工＋Opus 審查，正式站每次部署後＋每日一次（被推翻：只手動） |
 
 ## 1. 時程
@@ -66,7 +66,7 @@
 | S1 | `session_01MQovbCTSCUxsWaFucKseNw` | Opus | `fix/payment-path-timeout-and-alert-lastline` | #579（(B) 紅 57086e5／綠 2b9ad04；(A) 紅 f7660d3／綠 d220c417；head 673bca23） | ✅ 486fa80c 收工（下一次晉升上正式站） |
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
 | S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | — | 開局準備 → 等業主親打 `/tdd-implement payment-observability` |
-| S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | — | 規劃中，交主 session 審 |
+| S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | — | 規劃已核准（修改 7 點），施工中 |
 
 ## 8. 進度與異動紀錄（主 session 每次被事件喚醒記一列；hash 以 PR 內文為準）
 
@@ -83,6 +83,7 @@
 | 12/23 19:00 | 業主以 Android（Edge、中華電信）18:49 測正式站：統一金流付款頁可開，非全面故障；客人那次原因仍未定。統一金流官網公告（至 12/22）無 12/23 異常；測試環境 12/24～1/4 維護。業主裁 **W11-10**；規劃書寫成、四視角審查 P0 0，P1 已修訂 | 業主裁規劃 §6 三題並核准 → 開 S2 |
 | 12/23 19:25 | **付款連線事件：會員已付款成功**（19:22 建單、19:23:17 完成，NT$1,200，會籍開通、無重複扣款）。與 17:21～17:27 失敗的 5 筆同一會員帳號；業主確認是**同一支手機改連 Wi-Fi**。差別只剩網路（失敗 5 筆同一個台灣大哥大 IP → 成功走中華電信）與時間（晚 2 小時），手機、帳號、瀏覽器版本、Edge 版本皆同。業主以測試帳號開付款頁：Android／中華、Android／台灣大、iPhone Safari／中華、iPhone Safari／台灣大皆可開（台灣大測試走的 IP 與會員不同）；另有 19:20 iPhone LINE 內建瀏覽器建單 1 次，結果未回報。**判斷（推論，未證實）**：最可能是會員當時的行動網路連不到統一金流，不排除統一金流短暫異常。影片裡的錯誤頁＝付款網址不帶訂單資料開啟時的正常回應（容器 GET `/api/upp` → 302 `MethodNotAllowedHttpException`），多半是載入途中改用 Safari 開啟造成，不是卡住的原因 | 業主寄信請統一金流查 5 筆與該 IP 是否被擋；會員可關 Wi-Fi 開 `/api/upp` 測現在通不通 |
 | 12/23 19:50 | 業主裁 **W11-11**（1A 2A 3A 4A，「記錄並照建議進行」）；開 S2、S3 | S2：業主在該 session 親打 `/tdd-implement payment-observability`；S3：先交規劃 |
+| 12/23 19:40 | S2 已帶入規劃檔並推分支（62e71433），主 session 核對內容一致後從 #578 移除重複資料夾。S3 交規劃 → 主 session 核准附 7 點：只留「Edge 部署煙霧通過後」與每日一次兩個自動觸發、dispatch 失敗不影響部署、secrets 只給探測 step、判準定案前不開 `CHECKOUT_PROBE_ENABLED` | S2 等業主親打；S3 交 PR → 獨立 Opus 審查；業主設 `CHECKOUT_PROBE_EMAIL`／`CHECKOUT_PROBE_PASSWORD` 兩個 GitHub Secrets |
 
 ## 9. 第 12 波候選（本波新增）
 
