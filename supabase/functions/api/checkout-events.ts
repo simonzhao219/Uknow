@@ -4,7 +4,11 @@
 // POST /payuni/checkout-event 由結帳頁以 navigator.sendBeacon 送（text/plain、帶不了 Authorization），
 // 所以不需登入、憑單號寫入；一律回 204，不透露單號是否存在。這是診斷紀錄，不參與付款流程：
 // 任何失敗只留 console.error。
+//
+// alertRepeatedCheckout：/payuni/prepare 建單成功後呼叫。同一會員 30 分鐘內第 3 次建單、都沒有付款結果
+// → 一則 error 告警（推 LINE），業主不用等客人反映。
 // ============================================================
+import { twDayOf } from './tw-dates.ts';
 
 /** 每 IP 每 10 分鐘 1500 次：活動現場 500 人共用同一出口 IP × 每單 3 個事件。 */
 export const CHECKOUT_EVENT_RATE_MAX = 1500;
@@ -86,4 +90,77 @@ export function makeCheckoutEventHandler(deps: CheckoutEventDeps) {
     }
     return c.body(null, 204);
   };
+}
+
+export const REPEATED_CHECKOUT_SOURCE = 'checkout_repeated_no_result';
+const REPEATED_CHECKOUT_THRESHOLD = 3;
+const REPEATED_CHECKOUT_WINDOW_MS = 30 * 60 * 1000;
+/** 整段告警的時限：資料庫變慢時也不能拖住付款。 */
+const REPEATED_CHECKOUT_BUDGET_MS = 2000;
+
+/** LINE 只推 message 前 60 字：單號、次數、該做什麼、手冊小節都要在裡面。 */
+function repeatedCheckoutMessage(tradeNo: string, count: number): string {
+  return `【付款頁多次沒結果・請開 Claude 處理】單號末 6 碼 ${
+    tradeNo.slice(-6)
+  }，已建單 ${count} 次。` +
+    '見〈會員說付款頁打不開〉（supabase/README）。同一會員 30 分鐘內多次按付款都沒有付款結果；付款完成後會自動標處理。';
+}
+
+/**
+ * best-effort：不擲錯，最多等 REPEATED_CHECKOUT_BUDGET_MS。
+ *
+ * 去重不用 logSystemAlertOnce：那支只看未處理的告警，標處理後同日會再推一次；這裡一人一天一則，
+ * 不看 resolved_at。查詢與寫入之間有競態（兩分頁同時建單可能多一則），取捨同 logSystemAlertOnce。
+ */
+export async function alertRepeatedCheckout(
+  client: any,
+  userId: string,
+  tradeNo: string,
+): Promise<void> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REPEATED_CHECKOUT_BUDGET_MS);
+  const logFailure = (stage: string, error: unknown) =>
+    console.error(
+      `[${REPEATED_CHECKOUT_SOURCE}] ${stage}失敗`,
+      tradeNo,
+      (error as { message?: string })?.message ?? error,
+    );
+  try {
+    // failed（銀行拒絕）不算：會員已看到原因，不是「沒有結果」。
+    const { count, error: countError } = await client.from('payment_orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .in('status', ['pending', 'expired'])
+      .is('payuni_response', null)
+      .gt('created_at', new Date(Date.now() - REPEATED_CHECKOUT_WINDOW_MS).toISOString())
+      .abortSignal(abort.signal);
+    if (countError) return logFailure('計數', countError);
+    if ((count ?? 0) < REPEATED_CHECKOUT_THRESHOLD) return;
+
+    const twDay = twDayOf();
+    const { data: existing, error: dedupeError } = await client.from('system_alerts')
+      .select('id')
+      .eq('source', REPEATED_CHECKOUT_SOURCE)
+      .eq('context->>user_id', userId)
+      .eq('context->>tw_day', twDay)
+      .limit(1)
+      .abortSignal(abort.signal);
+    // 查不到就照寫：多一則重複好過漏掉。
+    if (dedupeError) logFailure('去重查詢', dedupeError);
+    else if (existing?.length) return;
+
+    const { error: insertError } = await client.from('system_alerts')
+      .insert({
+        source: REPEATED_CHECKOUT_SOURCE,
+        severity: 'error',
+        message: repeatedCheckoutMessage(tradeNo, count),
+        context: { user_id: userId, tw_day: twDay, tradeNo, order_count: count },
+      })
+      .abortSignal(abort.signal);
+    if (insertError) logFailure('告警寫入', insertError);
+  } catch (e) {
+    logFailure('告警', e);
+  } finally {
+    clearTimeout(timer);
+  }
 }
