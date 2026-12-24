@@ -1,6 +1,6 @@
 # 第 10 波：#564／#563 晉升＋推薦王續約閘門＋R9 小修
 
-<!-- plans-keep: 跨 session 鷹架（第 10 波主／執行／審查 session 的共同事實來源）；退場條件＝第 10 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
+<!-- plans-keep: 跨 session 鷹架（第 10 波主／執行／審查 session 的共同事實來源）；本檔與裁決表收尾後保留、路徑不變（業主 2026-12-24，見 docs/README.md〈慣例〉「波次裁決表不刪」）；第 10 波審查 session 結案後，值得長留的升級進規格書／friction-log，裁決表以外的章節與同目錄其他檔才可刪 -->
 
 寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
 派工 prompt 在同目錄的 `dispatch-prompts.md`。主 session 是 `session_01MQovbDenLvXC7GWTVtbkY8`，分支 `claude/uknow-wave-10-lead`。

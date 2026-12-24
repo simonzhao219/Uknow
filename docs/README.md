@@ -53,8 +53,9 @@
 |---|---|
 | [`_templates/`](_templates/) | `plan.md` / `review.md` / `progress.md` / `fix.md`——由 skill 實例化，勿手動複製 |
 | `plans/<slug>/` | 施工中的規劃書。**PR 前刪除**（`/tdd-implement` 收尾負責）；值得長期保存的決策要升級進規格書或 friction-log |
+| `plans/launch-wave-<N>/plan.md` | 每一波的計畫與裁決表。**收尾時保留**，見〈慣例〉「波次裁決表不刪」 |
 
-`docs/plans/` 平常**只該有 `friction-log.md`**。看到別的目錄，代表有 feature
+`docs/plans/` 平常**只該有 `friction-log.md` 與各波的 `launch-wave-<N>/plan.md`**。看到別的目錄，代表有 feature
 正在施工，或有人忘了收尾。
 
 ---
@@ -87,6 +88,13 @@
 > 當時的正確紀錄，不要為了讓連結有效而去改已套用的 migration，
 > 需要原文時用 `git log --diff-filter=D -- <path>` 找回。
 
+**波次裁決表不刪。**（業主 2026-12-24，第 10 波起）每一波的裁決表在
+`docs/plans/launch-wave-<N>/plan.md`，收尾時保留，檔案路徑不改——跨專案的總索引會直接連過去。
+收尾時：(1) 值得長留的規則照舊升級進規格書等長期文件；(2) 刪同目錄的 `dispatch-prompts.md`、`review.md`
+與 plan 裡裁決表以外的一次性章節；(3) 裁決表原樣留下，被取代的標「已被 W<N>-x 取代」，不刪列；
+(4) 檔頭註明「已結案，現行規則以規格書與程式碼為準」。
+裁決表記的是當時決定了什麼、否決了什麼，不是現行規格。由 `scripts/check-plans-scaffold.py` 機械把關。
+
 **已知落差集中在一處。** 規格與實作的差距列在規格書 §14，不要在各測試
 套件的 README 各存一份——那樣修好了也不會有人記得把三份都刪掉。
 
@@ -99,7 +107,7 @@
 **每一波更新三種 session。**（業主 2026-10-27）一波＝一次晉升 develop→main
 的內容。波開始起**新的主 session**：讀 `docs/plans/<wave>/plan.md`、派工、
 審每個 PR、用互動問題收業主裁決並留言在 PR、rebase 與解衝突（業主授權它
-push 執行分支）、開晉升 PR、清理鷹架；它不寫產品碼、不跨波。每個工項各開
+push 執行分支）、開晉升 PR、清理鷹架（裁決表保留）；它不寫產品碼、不跨波。每個工項各開
 **執行 session**，只動自己的分支、PR 回 develop、不裁決。波結束另開**審查
 session**，審該波合進 main 的全部變動（四視角＋事實核對＋上線後現場），
 報告寫 `docs/plans/<wave>/review.md`，P0 回主 session 開 hotfix。理由：
@@ -109,7 +117,7 @@ dispatch-prompts.md 的開局 prompt、PR 留言），不靠記憶。
 
 | 角色 | 做 | 不做 | 交接物 |
 |---|---|---|---|
-| 主 session（每波一個） | 讀 plan、派工（`create_session` 帶 `source_url`）、審每支 PR、收業主裁決、rebase／解衝突、開晉升 PR、代跑要人核准的 MCP 查詢、部署後 24～48 小時跑上線後現場查詢（W4-26）、波末開審查 session、刪鷹架 | 寫產品碼（例外：≤10 行的 CI／文件修補，記進 plan §8）；跨波 | plan.md（裁決表、名冊、進度表）、dispatch-prompts.md、PR 留言 |
+| 主 session（每波一個） | 讀 plan、派工（`create_session` 帶 `source_url`）、審每支 PR、收業主裁決、rebase／解衝突、開晉升 PR、代跑要人核准的 MCP 查詢、部署後 24～48 小時跑上線後現場查詢（W4-26）、波末開審查 session、清理鷹架（裁決表保留） | 寫產品碼（例外：≤10 行的 CI／文件修補，記進 plan §8）；跨波 | plan.md（裁決表、名冊、進度表）、dispatch-prompts.md、PR 留言 |
 | 執行 session（一工項一個） | 照 prompt 施工、自己的 PR 推到 CI 綠、回報 PR 號／偏離／未驗項 | 改別人分支；裁決；接第二個工項 | PR（內文照 `.github/pull_request_template.md`） |
 | 審查 session（每波一個） | 審該波合進 main 的全部變動：四視角＋未驗項核對＋上線後現場（讀主 session 寫在 plan §8 的數字）；寫 `review.md` 與「升級進長期文件」表 | 改產品碼；直接用要人核准的 MCP；提現場查詢請主 session 代跑（W4-26） | `review.md`、friction-log 條目 |
 

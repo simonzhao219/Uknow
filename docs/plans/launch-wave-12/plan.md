@@ -1,6 +1,6 @@
 # 第 12 波：交接（第 11 波主 session 寫，2026-12-24 台北）
 
-<!-- plans-keep: 跨 session 鷹架（第 12 波主／執行／審查 session 的共同事實來源）；退場條件＝第 12 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
+<!-- plans-keep: 跨 session 鷹架（第 12 波主／執行／審查 session 的共同事實來源）；本檔與裁決表收尾後保留、路徑不變（業主 2026-12-24，見 docs/README.md〈慣例〉「波次裁決表不刪」）；第 12 波審查 session 結案後，值得長留的升級進規格書／friction-log，裁決表以外的章節與同目錄其他檔才可刪 -->
 
 寫給**第 12 波主 session**：你沒有對話記憶，照這份就能接手。先讀 `CLAUDE.md`、`docs/README.md`〈慣例〉，再讀 `docs/plans/launch-wave-11/plan.md` §0（裁決 W11-1～21，標「已被取代」的除外，其餘仍有效，**已裁的不要再問業主**）。
 派工共用開頭沿用 `docs/plans/launch-wave-11/dispatch-prompts.md`，換波號、主 session、分支。行號與狀態一律現查。
@@ -58,7 +58,7 @@
 
 截圖（業主帳號可開）：#583 <https://claude.ai/artifact/21Y2SwGzVb9GrepMG1MUTL>；#582 <https://claude.ai/artifact/WXCTrLKxrch6LbC6w7ZqN2>。
 
-晉升後：付款頁探測會在部署後自動觸發一次；24～48 小時正式站現場查核；開 **R11/R12 審查**（一併審第 11 波，依 `launch-wave-10/review.md` §6.2 讓 `launch-wave-10/` 退場，再讓 `launch-wave-11/` 退場）；合 #582，並排第二次晉升。
+晉升後：付款頁探測會在部署後自動觸發一次；24～48 小時正式站現場查核；開 **R11/R12 審查**（一併審第 11 波，依 `launch-wave-10/review.md` §6.2 收尾 `launch-wave-10/`，再收尾 `launch-wave-11/`；**兩波的 `plan.md` 與裁決表都保留不刪**，見 `docs/README.md`〈慣例〉「波次裁決表不刪」）；合 #582，並排第二次晉升。
 **#582 上線步驟**：舊前端不認得「已裁不補」，正式站 migration、前端、Edge 全部換版完成前，**不得執行 `rule_reward_no_pay`**。上線後後台會員詳情對已裁事件顯示「已裁不補」（會員端不變）。
 
 ## 4. 業主待辦

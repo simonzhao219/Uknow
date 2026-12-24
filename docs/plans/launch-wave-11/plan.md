@@ -1,11 +1,11 @@
 # 第 11 波：金流路徑 57014 盤點＋告警最後防線
 
-<!-- plans-keep: 跨 session 鷹架（第 11 波主／執行／審查 session 的共同事實來源）；退場條件＝第 11 波審查 session 結案後，值得長留的升級進規格書／friction-log，其餘隨 commit 刪除 -->
+<!-- plans-keep: 跨 session 鷹架（第 11 波主／執行／審查 session 的共同事實來源）；本檔與裁決表收尾後保留、路徑不變（業主 2026-12-24，見 docs/README.md〈慣例〉「波次裁決表不刪」）；第 11 波審查 session 結案後，值得長留的升級進規格書／friction-log，裁決表以外的章節與同目錄其他檔才可刪 -->
 
 寫給**本波任何新開的 session**：開局只有 repo 和這份檔，沒有對話記憶。三種 session 的分工與凍結規則見 `docs/README.md`〈慣例〉；
 派工 prompt 在同目錄的 `dispatch-prompts.md`（共用開頭已照抄第 10 波版本並換波號、主 session、分支；第 10 波原版在 `git show origin/claude/uknow-wave-10-lead:docs/plans/launch-wave-10/dispatch-prompts.md`，#570 合併後在 develop）。
 主 session 是 `session_01MQovbEBts3DkFPVKmwS8Pz`，分支 `claude/uknow-wave-11-lead`。由第 10 波主 session（`session_01MQovbDenLvXC7GWTVtbkY8`）依 W10-14 代開。
-行號一律現算。第 10 波主 session 寫的交接原文保留在下方 §A 起。`launch-wave-10/` 由本波審查 session（R11）依 R10 §6.2 退場。
+行號一律現算。第 10 波主 session 寫的交接原文保留在下方 §A 起。`launch-wave-10/` 由本波審查 session（R11）依 R10 §6.2 收尾，`plan.md` 的裁決表保留不刪。
 
 ## 0. 目標與裁決
 
@@ -56,7 +56,7 @@
 | 12/22 | 本檔擴寫、開本波紀錄 PR（draft）；向業主提 W11-1、W11-2 |
 | 業主裁後 | 落 `dispatch-prompts.md`、開執行 session（tag `uknow-wave-11`） |
 | R10 交件 | 收 R10 §6.3 補遺排進本波；確認可晉升 |
-| 本波晉升後 24～48 小時 | 上線後現場（〈慣例〉）→ 開 R11（兼 `launch-wave-10/` 退場） |
+| 本波晉升後 24～48 小時 | 上線後現場（〈慣例〉）→ 開 R11（兼 `launch-wave-10/` 收尾，裁決表保留） |
 
 ## 2. 工作分解
 
@@ -68,7 +68,7 @@
 | S2 付款可觀測性（W11-10） | `/tdd-implement`，`feature/payment-observability` | Opus＋獨立審查 | `PaymentCheckout.tsx`、`PaymentResult.tsx`、`index.ts`、新 migration（重定義 `resolve_order_open_alerts`）、`supabase/README.md`、規格書 §6／§15 |
 | S3 正式站付款頁部署後驗證（W11-11 4A） | 對話內規劃 → 主 session 審 → 施工，`fix/post-deploy-checkout-check` | Sonnet＋獨立 Opus 審查 | `.github/workflows/deploy-smoke.yml`（或新 workflow）、`e2e/` 或 `scripts/` 探測腳本、`supabase/README.md` |
 | S4 系統記住「不補」＋R10 小項（W10-15、W11-14） | 對話內規劃 → 主 session 審 → `/fix-bug` 施工，`fix/reward-no-pay-ruling` | Opus＋獨立審查 | 新 migration（`repair_orphaned_payments`、`repair_orphaned_claim_rewards` 等）、`supabase/README.md`〈補發漏發獎金〉、規格書 §8.3、`index.ts` 對帳段（S2 合併後 rebase） |
-| R11 | 審查 session | Opus | 本波晉升後開；兼 `launch-wave-10/` 退場（R10 §6.2） |
+| R11 | 審查 session | Opus | 本波晉升後開；兼 `launch-wave-10/` 收尾，裁決表保留（R10 §6.2） |
 
 ## 4. 晉升清單（主 session）
 

@@ -24,6 +24,14 @@
 **機器可讀的標記**而不是靠讀中文散文判斷——`.claude/rules/document-writing.md`
 已經記過教訓:關鍵字比對分不出語意,硬擋只會製造假陽性。
 
+## 波次裁決表:反方向的檢查
+
+業主 2026-12-24 裁決:每一波 `launch-wave-<N>/plan.md` 的裁決表收尾時保留,
+跨專案總索引會直接連過去。所以這支除了抓「該刪沒刪」,也抓「不該刪卻刪了」:
+從第 10 波(裁決當時還在的最早一波)到現存最大波號,每一波的 plan.md 都要在;
+已有下一波的,還要至少留著一列裁決(`| W<N>-x`)。最新一波可能剛開、還沒有
+裁決,只要求檔案存在。
+
 決策邏輯放在純函式裡,好讓表格案例直接驗行為(與 check-document-naming.py、
 check-workflows.py、check-test-names.py、.claude/hooks/ 的 decide() 同慣例)。
 刻意不 import 任何第三方套件——framework-check 的契約是免依賴安裝。
@@ -36,6 +44,7 @@ framework-check.sh 會依序呼叫兩者。
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -48,6 +57,28 @@ ALLOWED = {"friction-log.md"}
 # 宣告「這份不是施工鷹架,不要依生命週期清掉」的標記。放在檔案任一行即可,
 # 冒號後面寫理由與退場條件——寫得出退場條件,才不會變成永久豁免。
 KEEP_MARKER = "<!-- plans-keep:"
+
+
+# 裁決表保留的起點:更早的波次在業主裁決前就已依舊流程刪除。
+FIRST_KEPT_WAVE = 10
+WAVE_DIR = re.compile(r"^launch-wave-(\d+)$")
+
+
+def missing_rulings(wave_plans: dict[int, str | None]) -> list[str]:
+    """回傳裁決表遺失的波次說明。輸入是波號 → plan.md 內文(目錄在但檔案不在為 None)。"""
+    kept = [n for n in wave_plans if n >= FIRST_KEPT_WAVE]
+    if not kept:
+        return []
+    latest = max(kept)
+    problems: list[str] = []
+    for n in range(FIRST_KEPT_WAVE, latest + 1):
+        text = wave_plans.get(n)
+        path = f"docs/plans/launch-wave-{n}/plan.md"
+        if text is None:
+            problems.append(f"{path} 不存在")
+        elif n < latest and not re.search(rf"^\| *W{n}-\d+", text, re.MULTILINE):
+            problems.append(f"{path} 沒有任何 W{n}-x 裁決")
+    return problems
 
 
 def has_keep_marker(text: str) -> bool:
@@ -92,6 +123,19 @@ MARKER_CASES: list[tuple[str, str, bool]] = [
     ("只有中文散文說不要刪 → 不認(語意比對不可靠)", "> ⚠️ 本檔不得刪除", False),
 ]
 
+_W10 = "| # | 題 | 裁決 |\n|---|---|---|\n| W10-1 | 範圍 | 甲 |"
+
+RULING_CASES: list[tuple[str, dict[int, str | None], int]] = [
+    ("沒有任何波次 → 通過", {}, 0),
+    ("只有裁決前的舊波次 → 不管", {9: None}, 0),
+    ("舊波有裁決、最新波還沒有裁決 → 通過", {10: _W10, 11: "# 剛開"}, 0),
+    ("中間整個目錄被刪 → 違規", {10: _W10, 12: "# 剛開"}, 1),
+    ("最早一波被刪 → 違規", {11: "# 剛開"}, 1),
+    ("目錄還在但 plan.md 被刪 → 違規", {10: None, 11: "# 剛開"}, 1),
+    ("plan.md 還在但裁決表被清空 → 違規", {10: "# 已結案", 11: "# 剛開"}, 1),
+    ("只在內文提到裁決編號、沒有表格列 → 違規", {10: "見 W10-1", 11: "# 剛開"}, 1),
+]
+
 
 def self_test() -> int:
     failures: list[str] = []
@@ -105,11 +149,16 @@ def self_test() -> int:
         if got != want:
             failures.append(f"  FAIL: {label} — 預期 {want},實得 {got}")
 
+    for label, plans, count in RULING_CASES:
+        got = missing_rulings(plans)
+        if len(got) != count:
+            failures.append(f"  FAIL: {label} — 預期 {count} 項,實得 {got}")
+
     if failures:
         print("check-plans-scaffold 表格案例未過:")
         print("\n".join(failures))
         return 1
-    total = len(CASES) + len(MARKER_CASES)
+    total = len(CASES) + len(MARKER_CASES) + len(RULING_CASES)
     print(f"check-plans-scaffold self-test: OK（{total} 條案例）")
     return 0
 
@@ -126,6 +175,16 @@ def _declares_keep(entry: Path) -> bool:
     return False
 
 
+def _wave_plans(entries: list[Path]) -> dict[int, str | None]:
+    plans: dict[int, str | None] = {}
+    for e in entries:
+        m = WAVE_DIR.match(e.name)
+        if m:
+            plan = e / "plan.md"
+            plans[int(m.group(1))] = plan.read_text(encoding="utf-8") if plan.is_file() else None
+    return plans
+
+
 def scan() -> int:
     if not PLANS_DIR.is_dir():
         return 0  # 沒有 docs/plans 視為通過
@@ -134,7 +193,19 @@ def scan() -> int:
     kept = {e.name for e in entries if _declares_keep(e)}
     offenders = offending_entries([e.name for e in entries], kept)
 
+    lost = missing_rulings(_wave_plans(entries))
+
+    if lost:
+        print("FAIL: 波次裁決表收尾時要保留(業主 2026-12-24,見 docs/README.md〈慣例〉):")
+        for problem in lost:
+            print(f"  {problem}")
+        print("從刪除前的 commit 取回:git log --diff-filter=D -- <path>")
+        if offenders:
+            print("")
+
     if not offenders:
+        if lost:
+            return 1
         print("check-plans-scaffold: OK")
         return 0
 
