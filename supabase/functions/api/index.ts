@@ -2801,7 +2801,8 @@ async function resolveOrderFromPayUni(
         markFailedError.message,
       );
     }
-    // 第 10 波 S2（#572 審查）：真的轉成 failed 的單，先前對帳寫的例外 warning 不會再有後續——標掉。
+    // 第 10 波 S2（#572 審查）：真的轉成 failed 的單，對帳不再撿它，先前寫的例外 warning 不必再等——標掉。
+    // 單仍可能因遲到的付款成功轉 completed；那條路開通失敗會另寫 error，不靠這則 warning。
     for (const row of failedRows ?? []) await resolveOrderOpenAlertsBestEffort(row.id);
     await alertOnPayUniRejection(data);
     return { ok: true, status: 'FAILED' };
@@ -3126,7 +3127,8 @@ export async function reconcilePendingOrders(
             });
           } else {
             summary.expired++;
-            // 第 10 波 S2：單已是終態，先前的單筆例外 warning 不會再有後續——標掉（best-effort）。
+            // 第 10 波 S2：對帳不再撿 expired 單，先前的單筆例外 warning 不必再等——標掉（best-effort）。
+            // 單仍可能因遲到的付款成功轉 completed（同 resolveOrderFromPayUni 失敗分支的說明）。
             await resolveOrderOpenAlertsBestEffort(order.id, client);
           }
         } else {
@@ -3137,8 +3139,8 @@ export async function reconcilePendingOrders(
       const outcome = await resolveFn(result.data);
       if (outcome.ok) {
         summary.resolved++;
-        // 第 10 波 S2：PayUni 明確失敗→單轉 failed，同單的例外 warning 一併標掉（completed 路徑
-        // 已在 resolveOrderFromPayUni 內收斂；函式對 pending 單是 no-op）。
+        // 第 10 波 S2：PayUni 明確失敗→單轉 failed，同單的例外 warning 一併標掉。resolveOrderFromPayUni
+        // 的失敗分支多半已標過，這裡是補一次：單由別條路徑先轉 failed 時，那邊不會標（冪等；pending 單是 no-op）。
         if (outcome.status === 'FAILED') await resolveOrderOpenAlertsBestEffort(order.id, client);
       } else {
         // PayUni 說已付、我方收斂失敗：錢已收、會籍沒開。error 才推得到 LINE

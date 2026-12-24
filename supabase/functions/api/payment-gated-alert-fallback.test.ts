@@ -70,7 +70,7 @@ async function openGatedAlerts(sql: Sql, referee: string) {
       and context->>'referee' = ${referee} and resolved_at is null`;
 }
 
-/** before-insert trigger 故障注入（只存在於呼叫端的交易內）。p_only_full＝只擋完整版（沒有 degraded 鍵者）。 */
+/** before-insert trigger 故障注入（只存在於呼叫端的交易內）。onlyFull＝只擋完整版（沒有 degraded 鍵者）。 */
 async function blockGatedInsert(tx: Sql, onlyFull: boolean) {
   await tx.unsafe(`
     create function pg_temp.s3_block() returns trigger language plpgsql as $$

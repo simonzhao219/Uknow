@@ -136,6 +136,7 @@ export const ADMIN_REFERRAL_GEN_RESULTS = [
   'not_applicable',
   'cycle_stopped',
   'undeterminable',
+  'ruled_no_pay',
 ] as const;
 
 export const AdminReferralGenerationSchema = obj({
