@@ -84,8 +84,8 @@
 | S1 審 | `session_01MQovbD684kvVY6saRkGnyk` | Opus | — | 審 #579 | 收工（afd9f7d8 P1 1 → 87358675 可合併） |
 | S2 | `session_01MQovbBjECDvjMi1okfDbqG` | Opus | `feature/payment-observability` | #583（head 626eb900） | ✅ 6033ef1b 收工 |
 | S2 審 | `session_01MQovbDZgXDvvbPFf9SbhvQ` | Opus | — | 審 #583 | 收工（1c9779bf → 626eb900 可合併） |
-| S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | #582（head e793d844） | 交件（draft，等 #583 合併後補註解）；晉升後才合，轉第 12 波 |
-| S4 審 | `session_01MQovbEwmLmiSESjKvs15Bq` | Opus | — | 審 #582 | 1a029279 可合併（晉升後）；待看 rebase 後的註解差異 |
+| S4 | `session_01MQovbBFe17hEKGtp832149` | Opus | `fix/reward-no-pay-ruling` | #582（head e3329ec3） | ✅ 完成，等晉升後合（第 12 波） |
+| S4 審 | `session_01MQovbEwmLmiSESjKvs15Bq` | Opus | — | 審 #582 | 收工（e3329ec3 可合併，晉升後） |
 | S3 | `session_01MQovbFHC8SARQbBAPcXgTH` | Sonnet | `fix/post-deploy-checkout-check` | #580（head 148348cb） | ✅ 36d9c1a5 收工；待業主設 Secrets → 手動跑 → 開關 |
 | S3 審 | `session_01MQovbCtyMHZe8vnG6hsyFm` | Opus | — | 審 #580 | 收工（b4a80d7f P1 2／P2 5 → 148348cb 可合併） |
 
@@ -110,6 +110,7 @@
 | 12/24 04:50 | **R10 交件**（#581，P0 0／P1 0／P2 2，報告在 `../launch-wave-10/review.md`）；排進本波：README〈已知限制（W9-24）〉措辭、對帳段與 journey 小項；P2-1（裁「不補」後自癒仍可能發三代獎金）業主已裁 W10-15 → S4。12/23 兩筆真付款（0beb594b、dbcd063e）發獎代數與收獎人唯讀核對相符。12/24 04:07 那輪對帳 10 筆查詢全回統一金流「系統異常」（03:07 正常），告警 ba8bb3e4。S2 階段 1～4 綠；業主裁 **W11-13**；主 session 定 **W11-14**、開 S4 | 統一金流測試環境 12/24～1/4 維護、`journey-full` 固定走 sandbox，晉升時點請業主裁；下一輪對帳確認是否恢復 |
 | 12/24 05:05 | S4 規劃核准（裁決獨立成表、以事件為鍵；補充 7 點）。業主裁 **W11-16～18**，已通知 S2、S4 | S2 交 PR → 獨立審查；業主把條款那句給律師看；5:15 查統一金流查詢是否恢復 |
 | 12/24 05:50 | S2 交 #583、S4 交 #582，派兩個獨立審查。05:07 那輪對帳仍 10 筆全失敗，代碼變 `DEF01005`（告警 20f7e1ed）。業主裁 **W11-19** → **第 11 波結案** | 第 12 波依 `../launch-wave-12/plan.md` §2 接手 |
+| 12/24 19:50 | #583（6033ef1b）、#584（f7c6157c）已合併並部署 develop；#582 完成等晉升。業主：「你工作先到這吧，因為我想要用 project 去追蹤了」→ 主 session 停止追蹤，統一金流查詢狀況寫進第 12 波 §2 | 第 12 波接手 |
 
 ## 9. 第 12 波候選（本波新增）
 
