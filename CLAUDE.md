@@ -17,7 +17,7 @@
 
 ## 規劃檔生命週期:鷹架,不是文件
 
-`docs/plans/` 平常只該有 `friction-log.md`。規劃檔是施工鷹架:
+`docs/plans/` 平常只該有 `friction-log.md` 與各波 `launch-wave-<N>/plan.md`(**裁決表收尾不刪**,見 `docs/README.md`〈慣例〉)。規劃檔是施工鷹架:
 
 - **預設不落檔**——輕量改動用 Plan Mode 規劃(對話內),審完直接做,
   分支用 `fix/*` 或 `claude/*`(用 `feature/*` 會觸發需要規劃檔的守衛)
@@ -47,7 +47,7 @@
 | `python3 scripts/check-spec-drift.py` | 規格書漂移(改業務常數/路由/狀態機後必跑) |
 | `python3 scripts/check-migration-versions.py` | migration 版本號唯一(**rebase 後必跑**——撞號 git 不標成衝突、CI 也抓不到,只在正式站部署時靜默跳過一支) |
 | `python3 scripts/check-context-budget.py` | context 預算與讀取成本(改 CLAUDE.md/rules 後必跑) |
-| `python3 scripts/check-plans-scaffold.py` | `docs/plans/` 只留 friction-log 與宣告保留的檔(收尾清理後必跑) |
+| `python3 scripts/check-plans-scaffold.py` | `docs/plans/` 只留 friction-log 與宣告保留的檔,且各波裁決表還在(收尾清理後必跑) |
 | `scripts/tdd-unlock.sh` | TDD 紅燈期唯一合法解鎖(check 綠才刪鎖) |
 | `python3 scripts/harness-metrics.py` | hook 決策彙總(誤擋率、skill 命中率)——計數由 pre-commit 落檔成 `.claude/metrics/sessions/<分支>.jsonl` 並自動暫存,一分支一檔的理由與 `HARNESS_METRICS=0` 開關見 `.claude/hooks/decision_log.py` docstring |
 

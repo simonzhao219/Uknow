@@ -1,6 +1,6 @@
 # 第 10 波開局 prompt（執行 session）
 
-<!-- plans-keep: 跨 session 派工鷹架；退場條件＝對應 session 開完、PR 合併後刪該段；全部合併後隨 plan.md 一起刪 -->
+<!-- plans-keep: 跨 session 派工鷹架；退場條件＝對應 session 開完、PR 合併後刪該段；全部合併後刪本檔（plan.md 保留）-->
 
 主 session 用 `create_session`（`source_url=https://github.com/simonzhao219/Uknow`、`source_revision=develop`、tag `uknow-wave-10`）開時，
 **先貼「共用開頭」再貼工項段**。工項與裁決見同目錄 `plan.md`。
